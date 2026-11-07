@@ -1,0 +1,630 @@
+{
+  "jobs": [
+    {
+      "id": 6,
+      "title": "Senior Cloud Architect",
+      "company": "7CodeArena Technologies Pvt. Ltd.",
+      "dept": "Engineering",
+      "loc": "Bengaluru",
+      "mode": "Remote",
+      "type": "Full-time",
+      "exp": "0–2 years",
+      "pay": "₹24–30 LPA",
+      "skills": [
+        "React",
+        "Node.js"
+      ],
+      "deadline": "31 Dec 2026",
+      "status": "Active",
+      "match": 82,
+      "why": "Matches required technical criteria",
+      "verified": true,
+      "elig": "Min CGPA 7.0 · Max backlogs 0",
+      "openings": 1,
+      "cgpa": "7.0",
+      "backlogs": "0",
+      "apps": 1,
+      "desc": ""
+    },
+    {
+      "id": 1,
+      "title": "Frontend Engineer",
+      "company": "Northwind Labs",
+      "dept": "Engineering",
+      "loc": "Kolkata",
+      "mode": "Hybrid",
+      "type": "Full-time",
+      "exp": "0–2 years",
+      "pay": "₹6–8 LPA",
+      "skills": [
+        "React",
+        "JavaScript",
+        "CSS"
+      ],
+      "deadline": "30 Nov 2026",
+      "status": "Active",
+      "match": 92,
+      "why": "Matches your React and JavaScript skills",
+      "verified": true,
+      "elig": "B.Tech/MCA · CGPA 7.0+ · 2026 batch",
+      "openings": 3,
+      "cgpa": "7.0",
+      "backlogs": "0",
+      "apps": 148,
+      "desc": "Build and maintain modern web interfaces using React, JavaScript, and accessible CSS. Collaborate closely with product managers and backend engineers to craft responsive experiences."
+    },
+    {
+      "id": 2,
+      "title": "Backend Intern",
+      "company": "Brightpath Systems",
+      "dept": "Engineering",
+      "loc": "Remote",
+      "mode": "Remote",
+      "type": "Intern",
+      "exp": "Fresher",
+      "pay": "₹25,000/month",
+      "skills": [
+        "Node.js",
+        "SQL"
+      ],
+      "deadline": "15 Nov 2026",
+      "status": "Active",
+      "match": 86,
+      "why": "Your Node.js project fits this role",
+      "verified": true,
+      "elig": "Any degree · CGPA 6.5+",
+      "openings": 2,
+      "cgpa": "6.5",
+      "backlogs": "1",
+      "apps": 212,
+      "desc": "Assist in developing RESTful microservices and optimizing database queries using Node.js and SQL databases."
+    },
+    {
+      "id": 3,
+      "title": "Data Analyst",
+      "company": "Meridian Analytics",
+      "dept": "Analytics",
+      "loc": "Bengaluru",
+      "mode": "On-site",
+      "type": "Full-time",
+      "exp": "1–3 years",
+      "pay": "₹7–9 LPA",
+      "skills": [
+        "Python",
+        "SQL",
+        "Tableau"
+      ],
+      "deadline": "10 Dec 2026",
+      "status": "Paused",
+      "match": 74,
+      "why": "You listed SQL and Python",
+      "verified": false,
+      "elig": "Any degree · CGPA 7.0+",
+      "openings": 1,
+      "cgpa": "7.0",
+      "backlogs": "0",
+      "apps": 64,
+      "desc": "Extract insights from company databases, construct analytical dashboards in Tableau, and report findings to business leaders."
+    },
+    {
+      "id": 4,
+      "title": "QA Automation Intern",
+      "company": "Pixel Forge",
+      "dept": "Quality",
+      "loc": "Pune",
+      "mode": "Hybrid",
+      "type": "Intern",
+      "exp": "Fresher",
+      "pay": "₹18,000/month",
+      "skills": [
+        "Selenium",
+        "Java"
+      ],
+      "deadline": "20 Oct 2026",
+      "status": "Closed",
+      "match": 61,
+      "why": "Java appears in your skills",
+      "verified": true,
+      "elig": "B.Tech · CGPA 6.0+",
+      "openings": 2,
+      "cgpa": "6.0",
+      "backlogs": "1",
+      "apps": 87,
+      "desc": "Write automated browser test scripts using Selenium with Java and report regression test results."
+    },
+    {
+      "id": 5,
+      "title": "Full Stack Developer",
+      "company": "Lumen Works",
+      "dept": "Engineering",
+      "loc": "Hyderabad",
+      "mode": "On-site",
+      "type": "Full-time",
+      "exp": "0–1 years",
+      "pay": "₹8–10 LPA",
+      "skills": [
+        "React",
+        "Node.js",
+        "MongoDB"
+      ],
+      "deadline": "05 Dec 2026",
+      "status": "Active",
+      "match": 88,
+      "why": "Strong match on React and Node.js",
+      "verified": true,
+      "elig": "B.Tech/MCA · CGPA 7.5+",
+      "openings": 4,
+      "cgpa": "7.5",
+      "backlogs": "0",
+      "apps": 95,
+      "desc": "Build scalable full stack features using modern React frontend and Node.js backend with MongoDB."
+    }
+  ],
+  "candidates": [
+    {
+      "id": 1,
+      "name": "Aarav Mehta",
+      "role": "Senior Cloud Architect",
+      "email": "aarav@example.com",
+      "phone": "+91 98765 43210",
+      "college": "IIT Kharagpur",
+      "cgpa": 8.9,
+      "ai": 92,
+      "status": "New",
+      "skills": {
+        "React": 90,
+        "Node.js": 72,
+        "SQL": 60,
+        "JavaScript": 88
+      }
+    },
+    {
+      "id": 2,
+      "name": "Diya Sharma",
+      "role": "Backend Intern",
+      "email": "diya@example.com",
+      "phone": "+91 98765 43211",
+      "college": "Jadavpur University",
+      "cgpa": 8.4,
+      "ai": 86,
+      "status": "Under review",
+      "skills": {
+        "Node.js": 88,
+        "SQL": 80,
+        "Docker": 55
+      }
+    },
+    {
+      "id": 3,
+      "name": "Rohan Das",
+      "role": "Data Analyst",
+      "email": "rohan@example.com",
+      "phone": "+91 98765 43212",
+      "college": "NIT Durgapur",
+      "cgpa": 7.8,
+      "ai": 74,
+      "status": "Pending",
+      "skills": {
+        "Python": 85,
+        "SQL": 78,
+        "Tableau": 60
+      }
+    },
+    {
+      "id": 4,
+      "name": "Ishita Roy",
+      "role": "Frontend Engineer",
+      "email": "ishita@example.com",
+      "phone": "+91 98765 43213",
+      "college": "IIEST Shibpur",
+      "cgpa": 8.1,
+      "ai": 81,
+      "status": "New",
+      "skills": {
+        "React": 78,
+        "CSS": 84,
+        "TypeScript": 66
+      }
+    },
+    {
+      "id": 5,
+      "name": "Kabir Singh",
+      "role": "Backend Intern",
+      "email": "kabir@example.com",
+      "phone": "+91 98765 43214",
+      "college": "Heritage Institute",
+      "cgpa": 7.2,
+      "ai": 63,
+      "status": "Under review",
+      "skills": {
+        "Java": 70,
+        "SQL": 58,
+        "Spring": 52
+      }
+    }
+  ],
+  "applications": [
+    {
+      "id": "APP-1004",
+      "jobId": 6,
+      "candidateId": 1,
+      "candidateName": "Aarav Mehta",
+      "role": "Senior Cloud Architect",
+      "company": "7CodeArena Technologies Pvt. Ltd.",
+      "status": "Applied",
+      "applied": "Today",
+      "updated": "Today",
+      "next": "Wait for the employer to review",
+      "resume": "Aarav_Mehta_Resume.pdf",
+      "coverNote": "",
+      "why": "Matches required technical criteria"
+    },
+    {
+      "id": "APP-1001",
+      "jobId": 1,
+      "candidateId": 1,
+      "candidateName": "Aarav Mehta",
+      "role": "Frontend Engineer",
+      "company": "Northwind Labs",
+      "status": "Shortlisted",
+      "applied": "12 Oct 2026",
+      "updated": "28 Oct 2026",
+      "next": "Complete the coding assessment by 06 Nov",
+      "resume": "Aarav_Mehta_Resume.pdf",
+      "why": "Strong fit for React frontend architecture"
+    },
+    {
+      "id": "APP-1002",
+      "jobId": 3,
+      "candidateId": 1,
+      "candidateName": "Aarav Mehta",
+      "role": "Data Analyst",
+      "company": "Meridian Analytics",
+      "status": "Under Review",
+      "applied": "20 Oct 2026",
+      "updated": "25 Oct 2026",
+      "next": "No action needed",
+      "resume": "Aarav_Mehta_Resume.pdf",
+      "why": "Strong analytical skills"
+    },
+    {
+      "id": "APP-1003",
+      "jobId": 4,
+      "candidateId": 1,
+      "candidateName": "Aarav Mehta",
+      "role": "QA Automation Intern",
+      "company": "Pixel Forge",
+      "status": "Rejected",
+      "applied": "02 Oct 2026",
+      "updated": "18 Oct 2026",
+      "next": "Position closed",
+      "resume": "Aarav_Mehta_Resume.pdf",
+      "why": "Role filled"
+    }
+  ],
+  "savedJobs": [
+    1,
+    5
+  ],
+  "assessments": [
+    {
+      "id": 1,
+      "title": "Frontend Coding Round",
+      "employer": "Northwind Labs",
+      "job": "Frontend Engineer",
+      "mins": 10,
+      "deadline": "06 Nov 2026, 11:59 PM IST",
+      "attempts": "1 of 1",
+      "status": "Assigned"
+    },
+    {
+      "id": 2,
+      "title": "Aptitude Test",
+      "employer": "Meridian Analytics",
+      "job": "Data Analyst",
+      "mins": 30,
+      "deadline": "12 Nov 2026, 11:59 PM IST",
+      "attempts": "1 of 1",
+      "status": "Not Started"
+    },
+    {
+      "id": 3,
+      "title": "SQL MCQ",
+      "employer": "Brightpath Systems",
+      "job": "Backend Intern",
+      "mins": 20,
+      "deadline": "01 Oct 2026",
+      "attempts": "1 of 1",
+      "status": "Evaluated"
+    }
+  ],
+  "questions": [
+    {
+      "id": 1,
+      "q": "Which hook runs code after every render when its dependencies change?",
+      "o": [
+        "useState",
+        "useEffect",
+        "useMemo",
+        "useRef"
+      ],
+      "a": 1
+    },
+    {
+      "id": 2,
+      "q": "What does the CSS property \"gap\" control inside flex and grid layouts?",
+      "o": [
+        "Border width",
+        "Space between items",
+        "Font spacing",
+        "Z-index"
+      ],
+      "a": 1
+    },
+    {
+      "id": 3,
+      "q": "Which HTTP status code means \"resource not found\"?",
+      "o": [
+        "200",
+        "301",
+        "404",
+        "500"
+      ],
+      "a": 2
+    },
+    {
+      "id": 4,
+      "q": "What is the purpose of the key prop in React lists?",
+      "o": [
+        "Adds CSS styles",
+        "Helps React identify which items changed, are added, or removed",
+        "Controls event bubbling",
+        "Stores component state"
+      ],
+      "a": 1
+    },
+    {
+      "id": 5,
+      "q": "Which JavaScript method creates a new array populated with the results of calling a provided function?",
+      "o": [
+        "forEach()",
+        "map()",
+        "filter()",
+        "reduce()"
+      ],
+      "a": 1
+    }
+  ],
+  "submissions": [
+    {
+      "id": 1,
+      "candidateId": 1,
+      "candidateName": "Aarav Mehta",
+      "testTitle": "Coding round",
+      "score": 92,
+      "maxScore": 100,
+      "flags": "Clean",
+      "submittedAt": "28 Oct 2026",
+      "status": "Evaluated"
+    },
+    {
+      "id": 2,
+      "candidateId": 2,
+      "candidateName": "Diya Sharma",
+      "testTitle": "SQL MCQ",
+      "score": 86,
+      "maxScore": 100,
+      "flags": "Clean",
+      "submittedAt": "01 Oct 2026",
+      "status": "Evaluated"
+    },
+    {
+      "id": 3,
+      "candidateId": 3,
+      "candidateName": "Rohan Das",
+      "testTitle": "Coding round",
+      "score": 74,
+      "maxScore": 100,
+      "flags": "Tab switch ×3",
+      "submittedAt": "12 Oct 2026",
+      "status": "Flagged"
+    },
+    {
+      "id": 4,
+      "candidateId": 4,
+      "candidateName": "Ishita Roy",
+      "testTitle": "Coding round",
+      "score": 81,
+      "maxScore": 100,
+      "flags": "Clean",
+      "submittedAt": "29 Oct 2026",
+      "status": "Evaluated"
+    }
+  ],
+  "interviews": [
+    {
+      "id": 1,
+      "time": "10:00",
+      "date": "08 Nov 2026",
+      "name": "Aarav Mehta",
+      "role": "Frontend Engineer",
+      "employer": "Northwind Labs",
+      "round": "Round 1 · Video",
+      "mode": "Online",
+      "duration": "45 min",
+      "status": "Scheduled",
+      "details": "Be ready to share your screen. Keep your resume and ID handy."
+    },
+    {
+      "id": 2,
+      "time": "12:30",
+      "date": "Today",
+      "name": "Diya Sharma",
+      "role": "Backend Intern",
+      "employer": "Brightpath Systems",
+      "round": "Round 2 · Technical",
+      "mode": "Office",
+      "duration": "60 min",
+      "status": "Confirmed",
+      "details": "Technical discussion covering Node.js architecture and SQL schemas."
+    },
+    {
+      "id": 3,
+      "time": "15:00",
+      "date": "Today",
+      "name": "Ishita Roy",
+      "role": "Frontend Engineer",
+      "employer": "Northwind Labs",
+      "round": "Round 1 · Video",
+      "mode": "Online",
+      "duration": "30 min",
+      "status": "Scheduled",
+      "details": "Frontend layout discussion and live CSS exercise."
+    }
+  ],
+  "messages": [
+    {
+      "id": 1,
+      "sender": "recruiter",
+      "senderName": "Northwind Labs",
+      "recipientName": "Aarav Mehta",
+      "candidateId": 1,
+      "text": "Hi Aarav, your coding assessment link is live. Please finish it by 06 Nov.",
+      "time": "10:15 AM",
+      "date": "28 Oct 2026",
+      "read": true
+    },
+    {
+      "id": 2,
+      "sender": "seeker",
+      "senderName": "Aarav Mehta",
+      "recipientName": "Northwind Labs",
+      "candidateId": 1,
+      "text": "Thanks for shortlisting me. When is the coding assessment?",
+      "time": "10:18 AM",
+      "date": "28 Oct 2026",
+      "read": true
+    }
+  ],
+  "notifications": [
+    {
+      "id": 1793853208790,
+      "title": "Application APP-1004 submitted for Senior Cloud Architect at 7CodeArena Technologies Pvt. Ltd.",
+      "read": false,
+      "time": "Just now"
+    },
+    {
+      "id": 1,
+      "title": "Your application for Frontend Engineer was shortlisted",
+      "read": false,
+      "time": "28 Oct 2026"
+    },
+    {
+      "id": 2,
+      "title": "Assessment invitation: Aptitude Test (due 12 Nov)",
+      "read": true,
+      "time": "26 Oct 2026"
+    },
+    {
+      "id": 3,
+      "title": "Reminder: Backend Intern closes in 7 days",
+      "read": true,
+      "time": "24 Oct 2026"
+    }
+  ],
+  "profile": {
+    "name": "Aarav Mehta",
+    "email": "aarav@example.com",
+    "mobile": "+91 98765 43210",
+    "city": "Kolkata, West Bengal, India",
+    "headline": "Frontend developer",
+    "preferredLocations": "Kolkata, Remote",
+    "about": "Passionate frontend engineer specializing in React, modern JavaScript, and building accessible web applications.",
+    "education": {
+      "college": "IIT Kharagpur",
+      "degree": "B.Tech",
+      "branch": "Computer Science",
+      "gradYear": "2026",
+      "cgpa": "8.4",
+      "currentSemester": "7th",
+      "qualificationLevel": "Current qualification"
+    },
+    "skills": [
+      "React",
+      "JavaScript",
+      "SQL",
+      "CSS",
+      "Node.js"
+    ],
+    "experience": [
+      {
+        "company": "Tech Innovators",
+        "title": "Frontend Intern",
+        "type": "Internship",
+        "startDate": "2025-05-01",
+        "endDate": "2025-08-01",
+        "responsibilities": "Engineered responsive UI components with React."
+      }
+    ],
+    "projects": [
+      {
+        "name": "7CodeArena Portal",
+        "tech": "React, Node.js, Express",
+        "github": "https://github.com/aarav/7codearena",
+        "demo": "https://codearena.dev",
+        "description": "Full stack recruitment and job seeker arena."
+      }
+    ],
+    "links": {
+      "github": "https://github.com/aarav",
+      "linkedin": "https://linkedin.com/in/aarav-mehta",
+      "portfolio": "https://aarav.dev",
+      "codingProfile": "https://leetcode.com/aarav",
+      "visibility": "Public"
+    }
+  },
+  "resumes": [
+    {
+      "id": 1,
+      "name": "Aarav_Mehta_Resume.pdf",
+      "size": "240 KB",
+      "uploaded": "12 Oct 2026",
+      "isDefault": true
+    },
+    {
+      "id": 2,
+      "name": "Frontend_Focused.pdf",
+      "size": "198 KB",
+      "uploaded": "20 Oct 2026",
+      "isDefault": false
+    }
+  ],
+  "tickets": [
+    {
+      "id": "TK-201",
+      "category": "Documents",
+      "subject": "Cannot upload resume",
+      "relatedId": "APP-1001",
+      "details": "File size issue resolved",
+      "status": "Resolved"
+    },
+    {
+      "id": "TK-208",
+      "category": "Assessments",
+      "subject": "Assessment timer issue",
+      "relatedId": "APP-1001",
+      "details": "Timer paused during connection check",
+      "status": "In Progress"
+    }
+  ],
+  "company": {
+    "name": "7CodeArena Technologies Pvt. Ltd.",
+    "website": "https://7codearena.dev",
+    "industry": "Software / HR Tech",
+    "size": "51–200",
+    "about": "Connecting the next generation of engineers with leading tech teams.",
+    "hrEmail": "hr@7codearena.dev",
+    "office": "Sector V, Salt Lake, Kolkata, West Bengal, India",
+    "status": "Verified"
+  }
+}
