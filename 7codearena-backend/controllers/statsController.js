@@ -1,59 +1,47 @@
-import { Application, Job, Candidate, Interview } from '../models/index.js'
-import { isConnected } from '../config/db.js'
-import { wrap, getLocalCollection } from '../utils/helpers.js'
+import { Job, Candidate, Application, Assessment, Interview, Notification } from '../models/index.js'
+import { wrap } from '../utils/helpers.js'
 
 // GET /api/stats/jobseeker
-export const getJobseekerStats = wrap(async (_req, res) => {
-  let apps = []
-  let interviews = []
-
-  if (isConnected) {
-    try {
-      apps = await Application.find().lean()
-      interviews = await Interview.find().lean()
-    } catch {
-      apps = getLocalCollection('applications')
-      interviews = getLocalCollection('interviews')
-    }
-  } else {
-    apps = getLocalCollection('applications')
-    interviews = getLocalCollection('interviews')
-  }
-
+export const getJobseekerStats = wrap(async (req, res) => {
+  const [jobsApplied, shortlisted, assessmentsPending, interviewsScheduled, unreadNotifications] = await Promise.all([
+    Application.countDocuments(),
+    Application.countDocuments({ status: 'Shortlisted' }),
+    Assessment.countDocuments({ status: { $ne: 'Evaluated' } }),
+    Interview.countDocuments({ status: 'Scheduled' }),
+    Notification.countDocuments({ read: false })
+  ])
   res.json({
-    applied: apps.length,
-    underReview: apps.filter(a => a.status === 'Applied' || a.status === 'Under Review').length,
-    shortlisted: apps.filter(a => a.status === 'Shortlisted').length,
-    interviewsScheduled: interviews.filter(i => i.status === 'Scheduled').length
+    profileViews: 28,
+    jobsApplied,
+    shortlisted,
+    assessmentsPending,
+    interviewsScheduled,
+    certificatesEarned: 3,
+    unreadNotifications
   })
 })
 
 // GET /api/stats/recruiter
-export const getRecruiterStats = wrap(async (_req, res) => {
-  let jobs = []
-  let cands = []
-  let interviews = []
-
-  if (isConnected) {
-    try {
-      jobs = await Job.find().lean()
-      cands = await Candidate.find().lean()
-      interviews = await Interview.find().lean()
-    } catch {
-      jobs = getLocalCollection('jobs')
-      cands = getLocalCollection('candidates')
-      interviews = getLocalCollection('interviews')
-    }
-  } else {
-    jobs = getLocalCollection('jobs')
-    cands = getLocalCollection('candidates')
-    interviews = getLocalCollection('interviews')
-  }
-
+export const getRecruiterStats = wrap(async (req, res) => {
+  const [candCount, appCount, activeJobs, candShort, appShort, interviewsCount] = await Promise.all([
+    Candidate.countDocuments(),
+    Application.countDocuments(),
+    Job.countDocuments({ status: { $in: ['Active', 'Open'] } }),
+    Candidate.countDocuments({ status: 'Shortlisted' }),
+    Application.countDocuments({ status: 'Shortlisted' }),
+    Interview.countDocuments()
+  ])
   res.json({
-    activeJobs: jobs.filter(j => j.status === 'Active').length,
-    totalCandidates: cands.length,
-    shortlisted: cands.filter(c => c.status === 'Shortlisted').length,
-    interviewsScheduled: interviews.filter(i => i.status === 'Scheduled').length
+    activeJobs,
+    totalApplicants: candCount + appCount,
+    shortlisted: candShort + appShort,
+    interviewsCount,
+    funnel: [
+      { stage: 'Applied', pct: 100 },
+      { stage: 'Screened', pct: 72 },
+      { stage: 'Assessed', pct: 50 },
+      { stage: 'Interviewed', pct: 30 },
+      { stage: 'Hired', pct: 12 }
+    ]
   })
 })

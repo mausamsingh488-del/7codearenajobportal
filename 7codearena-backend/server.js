@@ -62,14 +62,8 @@ app.use((err, req, res, _next) => {
 })
 
 async function start() {
-  const connected = await connectDB()
-  if (connected) {
-    try {
-      await seed() // loads data/db.json into empty collections only
-    } catch (seedErr) {
-      console.warn('Auto-seed notice:', seedErr.message)
-    }
-  }
+  await connectDB()
+  await seed() // loads data/db.json into empty collections only
   app.listen(PORT, () => {
     console.log('=========================================')
     console.log('7CodeArena Backend Running! (Express + MongoDB)')

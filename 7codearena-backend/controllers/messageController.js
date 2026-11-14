@@ -1,47 +1,40 @@
-import { Message } from '../models/index.js'
-import { isConnected } from '../config/db.js'
-import { wrap, clean, cleanAll, OLDEST_FIRST, getLocalCollection, saveLocalCollection } from '../utils/helpers.js'
+import { Message, Notification, Setting } from '../models/index.js'
+import { wrap, clean, cleanAll, getSetting, OLDEST_FIRST } from '../utils/helpers.js'
 
 // GET /api/messages?candidateId=
 export const getMessages = wrap(async (req, res) => {
-  let list = []
-  if (isConnected) {
-    try {
-      list = cleanAll(await Message.find().sort(OLDEST_FIRST).lean())
-    } catch {
-      list = getLocalCollection('messages')
-    }
-  } else {
-    list = getLocalCollection('messages')
-  }
-
-  const { candidateId } = req.query
-  if (candidateId) {
-    list = list.filter(m => !m.candidateId || m.candidateId === parseInt(candidateId, 10))
-  }
-  res.json(list)
+  const candidateId = req.query.candidateId ? parseInt(req.query.candidateId, 10) : 1
+  const filter = candidateId ? { candidateId } : {}
+  res.json(cleanAll(await Message.find(filter).sort(OLDEST_FIRST).lean()))
 })
 
 // POST /api/messages
 export const createMessage = wrap(async (req, res) => {
   const body = req.body || {}
-  const list = getLocalCollection('messages')
-  const newMsg = {
-    id: list.length + 1,
-    candidateId: parseInt(body.candidateId || 1, 10),
+  const profile = await getSetting(Setting, 'profile', {})
+  const count = await Message.countDocuments()
+  const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  const isRecruiter = body.sender === 'recruiter'
+
+  const created = await Message.create({
+    id: count + 1,
     sender: body.sender || 'seeker',
-    senderName: body.senderName || (body.sender === 'recruiter' ? 'Talent Team' : 'Aarav Mehta'),
+    senderName: isRecruiter ? (body.senderName || 'Recruiter HR') : (profile?.name || 'Aarav Mehta'),
+    recipientName: isRecruiter ? 'Aarav Mehta' : 'Recruiter HR',
+    candidateId: body.candidateId ? parseInt(body.candidateId, 10) : 1,
     text: body.text || '',
-    time: 'Just now'
-  }
+    time: timeStr,
+    date: 'Today',
+    read: isRecruiter ? false : true
+  })
 
-  if (isConnected) {
-    try {
-      const created = await Message.create(newMsg)
-      return res.status(201).json(clean(created))
-    } catch {}
+  if (isRecruiter) {
+    await Notification.create({
+      id: Date.now(),
+      title: `New message from ${created.get('senderName')}: "${String(body.text || '').slice(0, 40)}..."`,
+      read: false,
+      time: 'Just now'
+    })
   }
-
-  saveLocalCollection('messages', [...list, newMsg])
-  res.status(201).json(newMsg)
+  res.status(201).json(clean(created))
 })
