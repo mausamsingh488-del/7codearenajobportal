@@ -41,7 +41,12 @@ export async function seed({ reset = false } = {}) {
     console.log(`Seeded ${key}: ${rows.length}`)
   }
 
-  const singletons = { profile: data.profile || {}, company: data.company || {}, savedJobs: data.savedJobs || [] }
+  const singletons = {
+    profile: data.profile || {},
+    company: data.company || {},
+    savedJobs: data.savedJobs || [],
+    jobFilters: data.jobFilters || {}
+  }
   for (const [k, value] of Object.entries(singletons)) {
     const has = await Setting.exists({ key: k })
     if (has && !reset) continue

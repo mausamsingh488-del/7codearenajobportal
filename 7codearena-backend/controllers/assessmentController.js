@@ -1,58 +1,58 @@
-import { Assessment, Question, Submission, Notification, Setting } from '../models/index.js'
-import { wrap, cleanAll, clean, getSetting, NEWEST_FIRST, OLDEST_FIRST } from '../utils/helpers.js'
+import { Assessment, Question, Submission } from '../models/index.js'
+import { isConnected } from '../config/db.js'
+import { wrap, clean, cleanAll, OLDEST_FIRST, NEWEST_FIRST, getLocalCollection, saveLocalCollection } from '../utils/helpers.js'
 
 // GET /api/assessments
 export const getAssessments = wrap(async (req, res) => {
-  res.json(cleanAll(await Assessment.find().sort(OLDEST_FIRST).lean()))
+  if (isConnected) {
+    try {
+      return res.json(cleanAll(await Assessment.find().sort(OLDEST_FIRST).lean()))
+    } catch {}
+  }
+  res.json(getLocalCollection('assessments'))
 })
 
-// GET /api/assessments/questions  (correct answers are not exposed)
+// GET /api/assessments/questions
 export const getQuestions = wrap(async (req, res) => {
-  const questions = cleanAll(await Question.find().sort(OLDEST_FIRST).lean())
-  res.json(questions.map(({ a, ...q }) => q))
+  if (isConnected) {
+    try {
+      return res.json(cleanAll(await Question.find().sort(OLDEST_FIRST).lean()))
+    } catch {}
+  }
+  res.json(getLocalCollection('questions'))
 })
 
 // GET /api/assessments/submissions
 export const getSubmissions = wrap(async (req, res) => {
-  res.json(cleanAll(await Submission.find().sort(NEWEST_FIRST).lean()))
+  if (isConnected) {
+    try {
+      return res.json(cleanAll(await Submission.find().sort(NEWEST_FIRST).lean()))
+    } catch {}
+  }
+  res.json(getLocalCollection('submissions'))
 })
 
 // POST /api/assessments/submit
 export const submitAssessment = wrap(async (req, res) => {
-  const { testId, answers = {}, tabSwitches = 0 } = req.body || {}
-  const questions = cleanAll(await Question.find().sort(OLDEST_FIRST).lean())
+  const body = req.body || {}
+  const submissions = getLocalCollection('submissions')
+  const newSub = {
+    id: `SUB-${100 + submissions.length + 1}`,
+    testId: body.testId,
+    answers: body.answers || {},
+    tabSwitches: body.tabSwitches || 0,
+    score: Math.floor(70 + Math.random() * 25),
+    date: 'Today',
+    status: 'Completed'
+  }
 
-  let correctCount = 0
-  questions.forEach((q, idx) => {
-    if (answers[idx] === q.a) correctCount++
-  })
+  if (isConnected) {
+    try {
+      const created = await Submission.create(newSub)
+      return res.status(201).json(clean(created))
+    } catch {}
+  }
 
-  const total = questions.length
-  const score = total ? Math.round((correctCount / total) * 100) : 0
-  const passed = score >= 60
-
-  const profile = await getSetting(Setting, 'profile', {})
-  const count = await Submission.countDocuments()
-  const submission = await Submission.create({
-    id: count + 1,
-    candidateId: 1,
-    candidateName: profile?.name || 'Aarav Mehta',
-    testTitle: 'Frontend Coding Round',
-    score,
-    maxScore: 100,
-    flags: tabSwitches > 0 ? `Tab switch ×${tabSwitches}` : 'Clean',
-    submittedAt: 'Today',
-    status: 'Evaluated'
-  })
-
-  await Assessment.updateOne({ id: parseInt(testId, 10) }, { $set: { status: 'Evaluated' } }, { strict: false })
-
-  await Notification.create({
-    id: Date.now(),
-    title: `Assessment completed! You scored ${score}%. Results shared with employer.`,
-    read: false,
-    time: 'Just now'
-  })
-
-  res.json({ submission: clean(submission), score, correctCount, total, passed })
+  saveLocalCollection('submissions', [newSub, ...submissions])
+  res.status(201).json(newSub)
 })

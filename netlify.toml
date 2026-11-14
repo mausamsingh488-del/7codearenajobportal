@@ -1,0 +1,21 @@
+# Netlify Configuration for 7CodeArena Job Portal
+
+[build]
+  base = "7codearena-frontend/job-seeker"
+  publish = "dist"
+  command = "npm run build"
+
+# SPA Fallback: Route all client-side navigation to index.html
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
+# Security & Performance Headers
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Frame-Options = "SAMEORIGIN"
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+
