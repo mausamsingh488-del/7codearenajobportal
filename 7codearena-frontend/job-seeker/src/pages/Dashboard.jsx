@@ -65,7 +65,6 @@ export default function Dashboard() {
     : jobs.filter(j => j.status !== 'Closed').slice(0, 4)
 
   const upcomingInterviews = overview?.upcomingInterviews || []
-  const pendingAssessments = overview?.pendingAssessments || []
   const recommendedSkills = overview?.recommendedSkillsToLearn || []
   const recentActivities = overview?.recentActivities || []
   const savedJobsList = jobs.filter(j => saved.includes(j.id))
@@ -143,9 +142,6 @@ export default function Dashboard() {
               <RIcon name="sparkles" size={14} /> Smart Matches
             </Link>
             <Link to="/profile" className="rc-btn">Complete Profile</Link>
-            <Link to="/assessments" className="rc-btn">
-              Assessments ({pendingAssessments.length})
-            </Link>
           </div>
         </div>
 
@@ -340,15 +336,13 @@ export default function Dashboard() {
             ) : (
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7 }}>
                 {recommendedSkills.map(item => (
-                  <Link
+                  <span
                     key={item.skill}
-                    to="/learning"
                     className="rc-skill-chip"
-                    style={{ textDecoration: 'none' }}
                     title={`Requested in ${item.demandCount} active jobs`}
                   >
                     + {item.skill} ({item.demandCount} jobs)
-                  </Link>
+                  </span>
                 ))}
               </div>
             )}

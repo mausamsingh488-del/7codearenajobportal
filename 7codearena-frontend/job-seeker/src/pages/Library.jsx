@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { Card, PageHead, Btn, Status, Tabs, Progress, Field, Empty } from '../components/ui.jsx'
+import { Card, PageHead, Btn, Status, Tabs } from '../components/ui.jsx'
 import { api } from '../api.js'
 
 export function Documents() {
@@ -35,16 +35,6 @@ export function Documents() {
       <Card title="Other documents">{[['Marksheet · Semester 6', 'Verified'], ['Internship letter', 'Verification Pending']].map(([n, s]) => <div className="li" key={n}><div className="grow"><b>{n}</b></div><Status s={s} /></div>)}<Btn v="sm">Add document</Btn></Card>
       <Card title="Resume checklist"><ul className="check"><li>Contact details</li><li>Education</li><li>Skills</li><li className="todo">GitHub or project links</li></ul><p className="muted">These tips improve readability. They do not guarantee ATS results.</p></Card>
     </div>
-  </>)
-}
-export function Learning() {
-  const [enr, setEnr] = useState([1])
-  const C = [[1, 'React in Practice', 'Intermediate · 6 weeks', 'Free', 45], [2, 'SQL for Analysts', 'Beginner · 3 weeks', 'Free', 0], [3, 'TypeScript Essentials', 'Intermediate · 2 weeks', '₹499', 0]]
-  return (<>
-    <PageHead title="Courses and learning" sub="Learning paths based on your career goals" />
-    <Card title="Continue learning"><div className="grid3">{C.map(([id, t, m, p, pr]) => <article className="job" key={id}><h3>{t}</h3><p className="muted">{m} · {p} · Certificate available</p>{enr.includes(id) && <Progress value={pr} label={t + ' progress'} />}
-      <Btn v="sm primary" onClick={() => !enr.includes(id) && setEnr([...enr, id])}>{enr.includes(id) ? (pr ? 'Resume' : 'Start') : 'Enroll'}</Btn></article>)}</div></Card>
-    <Card title="Practice resources"><div className="row wrap"><Btn>Topic tutorials</Btn><Btn>Coding practice</Btn><Btn>Interview questions</Btn><Btn>Mock tests</Btn></div></Card>
   </>)
 }
 export function Certificates() {

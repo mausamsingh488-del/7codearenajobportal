@@ -36,8 +36,6 @@ const SEEKER_NAV_GROUPS = [
   {
     label: 'AI & PRACTICE',
     items: [
-      { to: '/assessments', label: 'Assessments', icon: 'code' },
-      { to: '/learning', label: 'Learning Hub', icon: 'campus' },
       { to: '/guidance', label: 'Career Guidance', icon: 'pipeline' }
     ]
   },

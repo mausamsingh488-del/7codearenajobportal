@@ -15,8 +15,8 @@ import SmartMatches from './pages/SmartMatches.jsx'
 import JobAlerts from './pages/JobAlerts.jsx'
 import SalaryAndReviews from './pages/SalaryAndReviews.jsx'
 import Applications from './pages/Applications.jsx'
-import { Assessments, Interviews } from './pages/Hiring.jsx'
-import { Documents, Learning, Certificates } from './pages/Library.jsx'
+import { Interviews } from './pages/Hiring.jsx'
+import { Documents, Certificates } from './pages/Library.jsx'
 import Messages from './pages/Messages.jsx'
 import { Guidance, Settings, Help } from './pages/More.jsx'
 import Referrals from './pages/Referrals.jsx'
@@ -175,11 +175,9 @@ export default function App() {
         <Route path="salary-insights" element={<SalaryAndReviews />} />
         <Route path="saved" element={<SavedJobs />} />
         <Route path="applications" element={<Applications />} />
-        <Route path="assessments" element={<Assessments />} />
         <Route path="interviews" element={<Interviews />} />
         <Route path="referrals" element={<Referrals />} />
         <Route path="documents" element={<Documents />} />
-        <Route path="learning" element={<Learning />} />
         <Route path="certificates" element={<Certificates />} />
         <Route path="messages" element={<Messages />} />
         <Route path="guidance" element={<Guidance />} />

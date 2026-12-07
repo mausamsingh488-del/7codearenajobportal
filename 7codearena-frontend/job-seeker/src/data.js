@@ -1,7 +1,7 @@
 export const NAV = [
   ['/', 'Dashboard', 'grid'], ['/profile', 'My Profile', 'user'], ['/jobs', 'Find Jobs', 'search'], ['/applications', 'My Applications', 'file'],
-  ['/saved', 'Saved Jobs', 'bookmark'], ['/assessments', 'Assessments', 'code'], ['/interviews', 'Interviews', 'cal'],
-  ['/documents', 'Resume & Documents', 'folder'], ['/learning', 'Courses & Learning', 'book'], ['/certificates', 'Certificates', 'award'],
+  ['/saved', 'Saved Jobs', 'bookmark'], ['/interviews', 'Interviews', 'cal'],
+  ['/documents', 'Resume & Documents', 'folder'], ['/certificates', 'Certificates', 'award'],
   ['/messages', 'Messages & Notifications', 'mail'], ['/guidance', 'Career Guidance', 'compass'], ['/settings', 'Settings', 'gear'], ['/help', 'Help & Support', 'help'],
 ]
 export const ICONS = {
@@ -799,14 +799,4 @@ export const APPS = [
   { id: 'APP-1001', jobId: 1, status: 'Shortlisted', applied: '12 Oct 2026', updated: '28 Oct 2026', next: 'Complete the coding assessment by 06 Nov' },
   { id: 'APP-1002', jobId: 3, status: 'Under Review', applied: '20 Oct 2026', updated: '25 Oct 2026', next: 'No action needed' },
   { id: 'APP-1003', jobId: 4, status: 'Rejected', applied: '02 Oct 2026', updated: '18 Oct 2026', next: 'Position closed' },
-]
-export const ASSESS = [
-  { id: 1, title: 'Frontend Coding Round', employer: 'Northwind Labs', job: 'Frontend Engineer', mins: 10, deadline: '06 Nov 2026, 11:59 PM IST', attempts: '1 of 1', status: 'Assigned' },
-  { id: 2, title: 'Aptitude Test', employer: 'Meridian Analytics', job: 'Data Analyst', mins: 30, deadline: '12 Nov 2026, 11:59 PM IST', attempts: '1 of 1', status: 'Not Started' },
-  { id: 3, title: 'SQL MCQ', employer: 'Brightpath Systems', job: 'Backend Intern', mins: 20, deadline: '01 Oct 2026', attempts: '1 of 1', status: 'Evaluated' },
-]
-export const QUESTIONS = [
-  { q: 'Which hook runs code after every render when its dependencies change?', o: ['useState', 'useEffect', 'useMemo', 'useRef'], a: 1 },
-  { q: 'What does the CSS property "gap" control inside flex and grid layouts?', o: ['Border width', 'Space between items', 'Font spacing', 'Z-index'], a: 1 },
-  { q: 'Which HTTP status code means "resource not found"?', o: ['200', '301', '404', '500'], a: 2 },
 ]

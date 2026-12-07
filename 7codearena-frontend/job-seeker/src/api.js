@@ -118,12 +118,7 @@ export const api = {
     method: 'POST',
     body: JSON.stringify(data)
   }),
-  getQuestions: () => request('/assessments/questions'),
   getSubmissions: () => request('/assessments/submissions'),
-  submitAssessment: (testId, answers, tabSwitches = 0) => request('/assessments/submit', {
-    method: 'POST',
-    body: JSON.stringify({ testId, answers, tabSwitches })
-  }),
 
   // Interviews
   getInterviews: () => request('/interviews'),
