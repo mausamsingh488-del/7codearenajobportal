@@ -1,14 +1,29 @@
-import { useState } from 'react'
-import { useOutletContext } from 'react-router-dom'
+import { useState, useEffect } from 'react'
+import { useOutletContext, useSearchParams } from 'react-router-dom'
 import { Card, Tabs, Badge, Avatar, Btn, Meter, PageHead } from '../../components/ui.jsx'
 import { tone } from '../../recruiterData.js'
 
+const TABS = ['All', 'New', 'Under review', 'Pending', 'Shortlisted', 'Hired', 'Rejected']
+
 export default function Applicants() {
   const { candidates, setCandidates } = useOutletContext()
-  const [tab, setTab] = useState('All'), [sel, setSel] = useState(1)
+  const [searchParams] = useSearchParams()
+
+  const initialStage = searchParams.get('stage')
+  const initialCand = parseInt(searchParams.get('candidate') || '0', 10)
+
+  const [tab, setTab] = useState(TABS.includes(initialStage) ? initialStage : 'All')
+  const [sel, setSel] = useState(initialCand || 1)
   const [feedback, setFeedback] = useState('')
 
-  const list = candidates.filter((c) => tab === 'All' || c.status.toLowerCase() === tab.toLowerCase())
+  useEffect(() => {
+    const st = searchParams.get('stage')
+    const cid = parseInt(searchParams.get('candidate') || '0', 10)
+    if (st && TABS.includes(st)) setTab(st)
+    if (cid) setSel(cid)
+  }, [searchParams])
+
+  const list = candidates.filter((c) => tab === 'All' || (c.status || '').toLowerCase() === tab.toLowerCase())
   const c = candidates.find((x) => x.id === sel) || list[0]
 
   const act = (status) => {
@@ -26,13 +41,13 @@ export default function Applicants() {
 
   return (
     <>
-      <PageHead title="Applicants" sub="Review profiles, then shortlist or reject">
+      <PageHead title="Applicants" sub="Review profiles, then shortlist, hire, or reject">
         <Btn>Download resumes</Btn>
       </PageHead>
       {feedback && <p className="toast" role="status" style={{ marginBottom: 12 }}>{feedback}</p>}
       <div className="split">
         <Card>
-          <Tabs items={['All', 'New', 'Under review', 'Pending', 'Shortlisted', 'Rejected']} value={tab} onChange={setTab} />
+          <Tabs items={TABS} value={tab} onChange={setTab} />
           {list.map((x) => (
             <button key={x.id} className={'li pick' + (c?.id === x.id ? ' on' : '')} onClick={() => setSel(x.id)}>
               <Avatar name={x.name} />
@@ -40,7 +55,7 @@ export default function Applicants() {
                 <b>{x.name}</b>
                 <span className="muted block">{x.role} · {x.college || 'College'}</span>
               </span>
-              <Badge tone={x.ai > 80 ? 'ok' : 'warn'}>AI {x.ai || 85}%</Badge>
+              {x.ai != null && <Badge tone={x.ai > 80 ? 'ok' : 'warn'}>AI {x.ai}%</Badge>}
             </button>
           ))}
           {!list.length && <p className="empty">No applicants in this stage.</p>}
@@ -68,6 +83,7 @@ export default function Applicants() {
             </div>
             <div className="row end">
               <Btn v="danger" onClick={() => act('Rejected')}>Reject and notify</Btn>
+              <Btn onClick={() => act('Hired')}>Mark Hired</Btn>
               <Btn v="primary" onClick={() => act('Shortlisted')}>Shortlist</Btn>
             </div>
           </Card>

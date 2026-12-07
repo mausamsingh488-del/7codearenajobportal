@@ -260,14 +260,20 @@ export const getJobById = wrap(async (req, res) => {
   const id = parseInt(req.params.id, 10)
   if (isConnected) {
     try {
-      const job = await Job.findOne({ id }).lean()
+      const job = await Job.findOneAndUpdate(
+        { id },
+        { $inc: { views: 1 } },
+        { new: true, strict: false }
+      ).lean()
       if (job) return res.json(clean(job))
     } catch {}
   }
   const localJobs = loadLocalJobs()
-  const job = localJobs.find(j => j.id === id)
-  if (!job) return res.status(404).json({ error: 'Job not found' })
-  res.json(job)
+  const idx = localJobs.findIndex(j => j.id === id)
+  if (idx === -1) return res.status(404).json({ error: 'Job not found' })
+  localJobs[idx] = { ...localJobs[idx], views: (localJobs[idx].views || 0) + 1 }
+  saveLocalJobs(localJobs)
+  res.json(localJobs[idx])
 })
 
 // POST /api/jobs
@@ -277,10 +283,14 @@ export const createJob = wrap(async (req, res) => {
   const maxId = localJobs.reduce((m, j) => Math.max(m, j.id || 0), 0)
   const company = isConnected ? await getSetting(Setting, 'company', {}) : {}
 
+  const creatorUid = req.user ? req.user.uid : 'seed_company_uid'
+  const creatorCompany = (req.user && req.user.companyName) || body.company || company.name || '7CodeArena Partner'
+
   const newJob = {
     id: maxId + 1,
     title: body.title || 'Untitled Role',
-    company: body.company || company.name || '7CodeArena Partner',
+    company: creatorCompany,
+    createdBy: creatorUid,
     dept: body.dept || 'Engineering',
     category: body.category || 'Software Development',
     loc: body.location || body.loc || 'Remote',
@@ -333,6 +343,25 @@ export const createJob = wrap(async (req, res) => {
 // PUT/PATCH /api/jobs/:id
 export const updateJob = wrap(async (req, res) => {
   const id = parseInt(req.params.id, 10)
+
+  // Ownership verification: superadmin can edit any job; admin can only edit their own
+  if (req.user && req.user.role !== 'superadmin') {
+    let existingJob = null
+    if (isConnected) {
+      try {
+        existingJob = await Job.findOne({ id }).lean()
+      } catch {}
+    }
+    if (!existingJob) {
+      const localJobs = loadLocalJobs()
+      existingJob = localJobs.find(j => j.id === id)
+    }
+    if (!existingJob) return res.status(404).json({ error: 'Job not found' })
+    if (existingJob.createdBy && existingJob.createdBy !== req.user.uid) {
+      return res.status(403).json({ error: 'Unauthorized: You can only update your own job postings' })
+    }
+  }
+
   if (isConnected) {
     try {
       const updated = await Job.findOneAndUpdate({ id }, { $set: stripId(req.body) }, { new: true, strict: false }).lean()
@@ -346,6 +375,41 @@ export const updateJob = wrap(async (req, res) => {
   localJobs[idx] = { ...localJobs[idx], ...stripId(req.body) }
   saveLocalJobs(localJobs)
   res.json(localJobs[idx])
+})
+
+// DELETE /api/jobs/:id
+export const deleteJob = wrap(async (req, res) => {
+  const id = parseInt(req.params.id, 10)
+
+  let existingJob = null
+  if (isConnected) {
+    try {
+      existingJob = await Job.findOne({ id }).lean()
+    } catch {}
+  }
+  if (!existingJob) {
+    const localJobs = loadLocalJobs()
+    existingJob = localJobs.find(j => j.id === id)
+  }
+  if (!existingJob) return res.status(404).json({ error: 'Job not found' })
+
+  // Ownership check: superadmin can delete any job; admin can only delete their own
+  if (req.user && req.user.role !== 'superadmin') {
+    if (existingJob.createdBy && existingJob.createdBy !== req.user.uid) {
+      return res.status(403).json({ error: 'Unauthorized: You can only delete your own job postings' })
+    }
+  }
+
+  if (isConnected) {
+    try {
+      await Job.findOneAndDelete({ id })
+    } catch {}
+  }
+
+  const localJobs = loadLocalJobs()
+  const filtered = localJobs.filter(j => j.id !== id)
+  saveLocalJobs(filtered)
+  res.json({ message: 'Job deleted successfully', id })
 })
 
 // GET /api/jobs/filters & /api/jobs/metadata - Complete dynamic filter metadata from database

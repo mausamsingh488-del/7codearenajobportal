@@ -21,9 +21,13 @@ import RecruiterDashboard from './pages/recruiter/Dashboard.jsx'
 import PostJob from './pages/recruiter/PostJob.jsx'
 import ManageJobs from './pages/recruiter/ManageJobs.jsx'
 import Applicants from './pages/recruiter/Applicants.jsx'
+import FindCandidates from './pages/recruiter/FindCandidates.jsx'
+import TalentPool from './pages/recruiter/TalentPool.jsx'
+import CampusHiring from './pages/recruiter/CampusHiring.jsx'
+import SuperAdmin from './pages/recruiter/SuperAdmin.jsx'
 import { Shortlisted, Interviews as RecruiterInterviews } from './pages/recruiter/Pipeline.jsx'
 import { Assessments as RecruiterAssessments, Messages as RecruiterMessages } from './pages/recruiter/Tools.jsx'
-import { Company, Analytics, Settings as RecruiterSettings, Help as RecruiterHelp } from './pages/recruiter/Admin.jsx'
+import { Company, Analytics, TeamMembers, Subscription, Settings as RecruiterSettings, Help as RecruiterHelp } from './pages/recruiter/Admin.jsx'
 
 export default function App() {
   const [jobs, setJobs] = useState(JOBS)
@@ -174,19 +178,25 @@ export default function App() {
         {/* =========================================
             RECRUITER ROUTES
             ========================================= */}
-        <Route path="recruiter" element={<RecruiterDashboard />} />
-        <Route path="recruiter/dashboard" element={<RecruiterDashboard />} />
+        <Route path="recruiter" element={<RecruiterDashboard basePath="/recruiter" />} />
+        <Route path="recruiter/dashboard" element={<RecruiterDashboard basePath="/recruiter" />} />
         <Route path="recruiter/post-job" element={<PostJob />} />
         <Route path="recruiter/jobs" element={<ManageJobs />} />
         <Route path="recruiter/applicants" element={<Applicants />} />
         <Route path="recruiter/shortlisted" element={<Shortlisted />} />
+        <Route path="recruiter/find-candidates" element={<FindCandidates basePath="/recruiter" />} />
+        <Route path="recruiter/talent-pool" element={<TalentPool />} />
+        <Route path="recruiter/campus-hiring" element={<CampusHiring />} />
         <Route path="recruiter/interviews" element={<RecruiterInterviews />} />
         <Route path="recruiter/assessments" element={<RecruiterAssessments />} />
         <Route path="recruiter/messages" element={<RecruiterMessages />} />
         <Route path="recruiter/company" element={<Company />} />
+        <Route path="recruiter/team" element={<TeamMembers />} />
+        <Route path="recruiter/subscription" element={<Subscription />} />
         <Route path="recruiter/analytics" element={<Analytics />} />
         <Route path="recruiter/settings" element={<RecruiterSettings />} />
         <Route path="recruiter/help" element={<RecruiterHelp />} />
+        <Route path="recruiter/superadmin" element={<SuperAdmin />} />
       </Route>
     </Routes>
   )

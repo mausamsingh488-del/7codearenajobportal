@@ -60,19 +60,43 @@ export const api = {
   }),
 
   // Assessments
+  getAssessments: () => request('/assessments'),
+  createAssessment: (data) => request('/assessments', {
+    method: 'POST',
+    body: JSON.stringify(data)
+  }),
   getSubmissions: () => request('/assessments/submissions'),
 
-  // Messages
+  // Messages & Notifications
   getMessages: (candidateId) => request(`/messages${candidateId ? `?candidateId=${candidateId}` : ''}`),
   sendMessage: (text, candidateId = 1) => request('/messages', {
     method: 'POST',
-    body: JSON.stringify({ sender: 'recruiter', senderName: 'Recruiter HR', candidateId, text })
+    body: JSON.stringify({ sender: 'recruiter', senderName: 'Talent Team', candidateId, text })
+  }),
+  getNotifications: () => request('/notifications'),
+  toggleNotification: (id) => request(`/notifications/${id}/toggle`, {
+    method: 'POST'
   }),
 
-  // Stats
+  // Stats, AI Assistant & Campus Hiring
   getStats: () => request('/stats/recruiter'),
+  getRecruiterOverview: () => request('/stats/recruiter-overview'),
+  askHiringAssistant: (prompt) => request('/ai/hiring-assistant', {
+    method: 'POST',
+    body: JSON.stringify({ prompt })
+  }),
+  getCampusDrives: () => request('/campus-drives'),
+  createCampusDrive: (data) => request('/campus-drives', {
+    method: 'POST',
+    body: JSON.stringify(data)
+  }),
+  updateCampusDrive: (id, updates) => request(`/campus-drives/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify(updates)
+  }),
 
-  // Company Profile
+  // Profile & Company Profile
+  getProfile: () => request('/profile'),
   getCompany: () => request('/company'),
   updateCompany: (data) => request('/company', {
     method: 'PUT',

@@ -1,16 +1,35 @@
 const API_BASE = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '') + '/api'
 
+let currentAuthToken = localStorage.getItem('7ca_auth_token') || null
+
+export function setAuthToken(token) {
+  currentAuthToken = token
+  if (token) {
+    localStorage.setItem('7ca_auth_token', token)
+  } else {
+    localStorage.removeItem('7ca_auth_token')
+  }
+}
+
+export function getAuthToken() {
+  return currentAuthToken
+}
+
 async function request(path, options = {}) {
   const url = `${API_BASE}${path}`
   const headers = {
     'Content-Type': 'application/json',
+    ...(currentAuthToken ? { Authorization: `Bearer ${currentAuthToken}` } : {}),
     ...(options.headers || {})
   }
   try {
     const res = await fetch(url, { ...options, headers })
     if (!res.ok) {
       const errBody = await res.json().catch(() => ({}))
-      throw new Error(errBody.error || `HTTP error! status: ${res.status}`)
+      const err = new Error(errBody.error || `HTTP error! status: ${res.status}`)
+      err.status = res.status
+      err.data = errBody
+      throw err
     }
     return await res.json()
   } catch (err) {
@@ -20,6 +39,37 @@ async function request(path, options = {}) {
 }
 
 export const api = {
+  // Auth & Profile
+  setAuthToken,
+  getAuthToken,
+  registerProfile: (data) => request('/auth/register-profile', {
+    method: 'POST',
+    body: JSON.stringify(data)
+  }),
+  getMe: () => request('/auth/me'),
+  updateUserProfile: (data) => request('/auth/profile', {
+    method: 'PATCH',
+    body: JSON.stringify(data)
+  }),
+
+  // Admin & Superadmin
+  getAdminUsers: (params = {}) => {
+    const query = new URLSearchParams(params).toString()
+    return request(`/admin/users${query ? `?${query}` : ''}`)
+  },
+  getPendingCompanies: () => request('/admin/pending-companies'),
+  updateUserRole: (uid, role) => request(`/admin/users/${uid}/role`, {
+    method: 'PATCH',
+    body: JSON.stringify({ role })
+  }),
+  updateUserStatus: (uid, status) => request(`/admin/users/${uid}/status`, {
+    method: 'PATCH',
+    body: JSON.stringify({ status })
+  }),
+  deleteAdminUser: (uid) => request(`/admin/users/${uid}`, {
+    method: 'DELETE'
+  }),
+
   // Jobs
   getJobs: (params = {}) => {
     const query = new URLSearchParams(params).toString()
@@ -28,6 +78,21 @@ export const api = {
   getJob: (id) => request(`/jobs/${id}`),
   getJobFilters: () => request('/jobs/filters'),
   getJobMetadata: () => request('/jobs/metadata'),
+  createJob: (jobData) => request('/jobs', {
+    method: 'POST',
+    body: JSON.stringify(jobData)
+  }),
+  postJob: (jobData) => request('/jobs', {
+    method: 'POST',
+    body: JSON.stringify(jobData)
+  }),
+  updateJob: (id, updates) => request(`/jobs/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify(updates)
+  }),
+  deleteJob: (id) => request(`/jobs/${id}`, {
+    method: 'DELETE'
+  }),
 
   // Applications
   getApplications: () => request('/applications'),
@@ -49,7 +114,12 @@ export const api = {
 
   // Assessments
   getAssessments: () => request('/assessments'),
+  createAssessment: (data) => request('/assessments', {
+    method: 'POST',
+    body: JSON.stringify(data)
+  }),
   getQuestions: () => request('/assessments/questions'),
+  getSubmissions: () => request('/assessments/submissions'),
   submitAssessment: (testId, answers, tabSwitches = 0) => request('/assessments/submit', {
     method: 'POST',
     body: JSON.stringify({ testId, answers, tabSwitches })
@@ -57,25 +127,45 @@ export const api = {
 
   // Interviews
   getInterviews: () => request('/interviews'),
+  scheduleInterview: (data) => request('/interviews', {
+    method: 'POST',
+    body: JSON.stringify(data)
+  }),
   updateInterview: (id, updates) => request(`/interviews/${id}`, {
     method: 'PUT',
     body: JSON.stringify(updates)
   }),
 
+  // Candidates
+  getCandidates: (params = {}) => {
+    const query = new URLSearchParams(params).toString()
+    return request(`/candidates${query ? `?${query}` : ''}`)
+  },
+  getCandidate: (id) => request(`/candidates/${id}`),
+  updateCandidateStatus: (id, status) => request(`/candidates/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify({ status })
+  }),
+
   // Messages & Notifications
   getMessages: (candidateId = 1) => request(`/messages?candidateId=${candidateId}`),
-  sendMessage: (text, candidateId = 1) => request('/messages', {
+  sendMessage: (text, candidateId = 1, sender = 'seeker', senderName) => request('/messages', {
     method: 'POST',
-    body: JSON.stringify({ sender: 'seeker', candidateId, text })
+    body: JSON.stringify({ sender, senderName, candidateId, text })
   }),
   getNotifications: () => request('/notifications'),
   toggleNotification: (id) => request(`/notifications/${id}/toggle`, {
     method: 'POST'
   }),
 
-  // Profile
+  // Profile & Company
   getProfile: () => request('/profile'),
   updateProfile: (data) => request('/profile', {
+    method: 'PUT',
+    body: JSON.stringify(data)
+  }),
+  getCompany: () => request('/company'),
+  updateCompany: (data) => request('/company', {
     method: 'PUT',
     body: JSON.stringify(data)
   }),
@@ -94,7 +184,21 @@ export const api = {
     body: JSON.stringify(data)
   }),
 
-  // Stats
-  getStats: () => request('/stats/jobseeker')
+  // Stats, AI Assistant & Campus Hiring
+  getStats: () => request('/stats/jobseeker'),
+  getRecruiterStats: () => request('/stats/recruiter'),
+  getRecruiterOverview: () => request('/stats/recruiter-overview'),
+  askHiringAssistant: (prompt) => request('/ai/hiring-assistant', {
+    method: 'POST',
+    body: JSON.stringify({ prompt })
+  }),
+  getCampusDrives: () => request('/campus-drives'),
+  createCampusDrive: (data) => request('/campus-drives', {
+    method: 'POST',
+    body: JSON.stringify(data)
+  }),
+  updateCampusDrive: (id, updates) => request(`/campus-drives/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify(updates)
+  })
 }
-

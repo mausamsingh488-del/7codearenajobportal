@@ -1,14 +1,41 @@
 import { useState } from 'react'
 import { NavLink, Outlet, useNavigate, useLocation, Link } from 'react-router-dom'
+import { useAuth } from '../context/AuthContext.jsx'
+import AuthModal from './AuthModal.jsx'
+import RecruiterShell from './recruiter/RecruiterShell.jsx'
 
 export default function Layout({ ctx }) {
   const navigate = useNavigate()
   const location = useLocation()
+  const { currentUser, userProfile, role, status, isSuperAdmin, logout, resendVerificationEmail } = useAuth()
+
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+  const [profileDropdownOpen, setProfileDropdownOpen] = useState(false)
+  const [authModalOpen, setAuthModalOpen] = useState(false)
+  const [authModalMode, setAuthModalMode] = useState('login')
+  const [authModalDefaultRole, setAuthModalDefaultRole] = useState('user')
+  const [resendStatus, setResendStatus] = useState('')
 
   const isRecruiter = location.pathname.startsWith('/recruiter')
 
-  // Seeker Navigation Items (Exact match to Image 2)
+  const openAuth = (mode = 'login', defaultRole = 'user') => {
+    setAuthModalMode(mode)
+    setAuthModalDefaultRole(defaultRole)
+    setAuthModalOpen(true)
+  }
+
+  const handleResendVerification = async () => {
+    try {
+      await resendVerificationEmail()
+      setResendStatus('Verification link dispatched! Check your email.')
+      setTimeout(() => setResendStatus(''), 4000)
+    } catch {
+      setResendStatus('Could not resend email right now.')
+      setTimeout(() => setResendStatus(''), 4000)
+    }
+  }
+
+  // Seeker Navigation Items
   const seekerNav = [
     {
       to: '/',
@@ -200,13 +227,171 @@ export default function Layout({ ctx }) {
     }
   ]
 
+  // Add Super Admin menu item if user is superadmin
+  if (isSuperAdmin) {
+    recruiterNav.push({
+      to: '/recruiter/superadmin',
+      label: 'Super Admin',
+      hasNewBadge: true,
+      icon: (
+        <div style={{ position: 'relative', display: 'inline-block' }}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+          </svg>
+          <span className="badge-new-dot" style={{ background: '#a855f7' }}>Master</span>
+        </div>
+      )
+    })
+  }
+
   const currentNav = isRecruiter ? recruiterNav : seekerNav
+
+  // Compute initials or display name
+  const displayName = currentUser ? (userProfile?.name || currentUser.displayName || currentUser.email?.split('@')[0] || 'User') : null
+  const initials = displayName ? displayName.split(' ').map(p => p[0]).slice(0, 2).join('').toUpperCase() : 'AM'
+
+  const portalSwitchPill = (
+    <div className="role-switch-pill" role="tablist" aria-label="Portal Mode Switcher">
+      <button
+        type="button"
+        role="tab"
+        aria-selected={!isRecruiter}
+        className={`role-tab-btn ${!isRecruiter ? 'active-tab' : ''}`}
+        onClick={() => navigate('/')}
+      >
+        <svg className="role-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+          <circle cx="12" cy="7" r="4" />
+        </svg>
+        <span>For Job Seekers</span>
+      </button>
+
+      <button
+        type="button"
+        role="tab"
+        aria-selected={isRecruiter}
+        className={`role-tab-btn ${isRecruiter ? 'active-tab' : ''}`}
+        onClick={() => navigate('/recruiter')}
+      >
+        <svg className="role-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <rect width="20" height="14" x="2" y="7" rx="2" ry="2" />
+          <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" />
+        </svg>
+        <span>For Recruiters</span>
+      </button>
+    </div>
+  )
+
+  const authControls = currentUser ? (
+    <div style={{ position: 'relative' }}>
+      <button
+        type="button"
+        onClick={() => setProfileDropdownOpen(!profileDropdownOpen)}
+        className="user-profile-badge"
+        style={{ background: 'transparent', border: 0, cursor: 'pointer', padding: 0 }}
+        aria-expanded={profileDropdownOpen}
+      >
+        <div className="user-avatar-circle">
+          {userProfile?.photoURL ? (
+            <img src={userProfile.photoURL} alt={displayName} style={{ width: '100%', height: '100%', borderRadius: '50%', objectFit: 'cover' }} />
+          ) : (
+            initials
+          )}
+        </div>
+        <div className="user-meta hide-s" style={{ textAlign: 'left' }}>
+          <span className="user-name">
+            {displayName}{' '}
+            {isSuperAdmin && <span className="rc-badge primary" style={{ fontSize: 9.5, padding: '0 5px' }}>SUPER</span>}
+            {role === 'admin' && status === 'pending' && <span className="rc-badge warn" style={{ fontSize: 9.5, padding: '0 5px' }}>Pending</span>}
+          </span>
+          <span className="user-role">
+            {isSuperAdmin ? 'Super Administrator' : (userProfile?.companyName || (role === 'admin' ? 'Recruiter' : 'Job Seeker'))}
+          </span>
+        </div>
+      </button>
+
+      {profileDropdownOpen && (
+        <div className="rc-popover" style={{ width: 230, padding: 8 }}>
+          <div style={{ padding: '8px 10px', borderBottom: '1px solid #EAEEF2', marginBottom: 6 }}>
+            <div style={{ fontSize: 12.5, fontWeight: 700, color: '#101828' }}>{displayName}</div>
+            <div style={{ fontSize: 11, color: '#667085', overflow: 'hidden', textOverflow: 'ellipsis' }}>{currentUser.email}</div>
+          </div>
+          <Link to="/profile" onClick={() => setProfileDropdownOpen(false)} className="rc-notif-item" style={{ textDecoration: 'none', color: '#344054', fontSize: 12.5 }}>
+            My Profile
+          </Link>
+          {isSuperAdmin && (
+            <Link to="/recruiter/superadmin" onClick={() => setProfileDropdownOpen(false)} className="rc-notif-item" style={{ textDecoration: 'none', color: '#3A0F34', fontWeight: 700, fontSize: 12.5 }}>
+              Superadmin Panel
+            </Link>
+          )}
+          <Link to={isRecruiter ? '/recruiter/settings' : '/settings'} onClick={() => setProfileDropdownOpen(false)} className="rc-notif-item" style={{ textDecoration: 'none', color: '#344054', fontSize: 12.5 }}>
+            Account Settings
+          </Link>
+          <div style={{ borderTop: '1px solid #EAEEF2', margin: '4px 0' }} />
+          <button
+            type="button"
+            onClick={() => { setProfileDropdownOpen(false); logout() }}
+            className="rc-notif-item"
+            style={{ color: '#B42318', fontWeight: 600, fontSize: 12.5 }}
+          >
+            Sign Out
+          </button>
+        </div>
+      )}
+    </div>
+  ) : (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+      <button type="button" onClick={() => openAuth('login')} className="rc-btn sm">Sign In</button>
+      <button type="button" onClick={() => openAuth('signup')} className="rc-btn sm primary hide-s">Sign Up</button>
+    </div>
+  )
+
+  const statusBanners = (
+    <>
+      {currentUser && !currentUser.emailVerified && (
+        <div style={{ background: '#FFFAEB', borderBottom: '1px solid #FEDF89', padding: '8px 20px', fontSize: 12, color: '#B54708', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+          <span>Your email is not verified yet. Please check your inbox at <strong>{currentUser.email}</strong>.</span>
+          <button type="button" onClick={handleResendVerification} className="rc-btn sm">
+            {resendStatus || 'Resend verification link'}
+          </button>
+        </div>
+      )}
+      {currentUser && role === 'admin' && status === 'pending' && isRecruiter && (
+        <div style={{ background: '#FFFAEB', borderBottom: '1px solid #FEDF89', padding: '8px 20px', fontSize: 12, color: '#B54708' }}>
+          Your company account (<strong>{userProfile?.companyName}</strong>) is pending Superadmin approval. Job posting unlocks once approved.
+        </div>
+      )}
+    </>
+  )
+
+  if (isRecruiter) {
+    return (
+      <>
+        <RecruiterShell
+          basePath="/recruiter"
+          candidates={ctx.candidates || []}
+          jobs={ctx.jobs || []}
+          centerSlot={portalSwitchPill}
+          authSlot={authControls}
+          isSuperAdmin={isSuperAdmin}
+          companyStatusBanner={statusBanners}
+        >
+          <Outlet context={ctx} />
+        </RecruiterShell>
+        <AuthModal
+          isOpen={authModalOpen}
+          onClose={() => setAuthModalOpen(false)}
+          initialMode={authModalMode}
+          defaultRole={authModalDefaultRole}
+        />
+      </>
+    )
+  }
 
   return (
     <div className="layout-shell">
-      {/* LEFT SIDEBAR (Styled exactly according to Image 2) */}
+      {/* LEFT SIDEBAR */}
       <aside className={`custom-sidebar ${mobileMenuOpen ? 'mobile-open' : ''}`}>
-        {/* Colorful Swirl Logo at Top */}
         <div className="sidebar-logo-container">
           <Link to="/" className="sidebar-logo-link" title="7CodeArena Home">
             <svg className="swirl-logo-svg" viewBox="0 0 100 100" fill="none">
@@ -221,28 +406,24 @@ export default function Layout({ ctx }) {
                   <stop offset="100%" stopColor="#2563eb" />
                 </linearGradient>
               </defs>
-              {/* Outer swirl arc (warm orange/amber) */}
               <path
                 d="M 24 52 C 24 26, 52 16, 76 26 C 92 34, 94 56, 82 72 C 70 88, 42 92, 26 78 C 18 70, 18 60, 26 52 C 32 46, 44 48, 50 56"
                 stroke="url(#swirlOrange)"
                 strokeWidth="11"
                 strokeLinecap="round"
               />
-              {/* Inner swirl arc (cool cyan/blue) */}
               <path
                 d="M 76 46 C 76 28, 54 22, 40 32 C 28 40, 26 56, 38 70 C 48 82, 70 80, 78 66"
                 stroke="url(#swirlBlue)"
                 strokeWidth="9"
                 strokeLinecap="round"
               />
-              {/* Center nucleus */}
               <circle cx="50" cy="50" r="8" fill="#0f172a" />
               <circle cx="50" cy="50" r="3.5" fill="#38bdf8" />
             </svg>
           </Link>
         </div>
 
-        {/* Vertical Rail Navigation Items */}
         <nav className="sidebar-rail-nav" aria-label="Main Navigation">
           {currentNav.map((item) => (
             <NavLink
@@ -263,9 +444,8 @@ export default function Layout({ ctx }) {
 
       {/* MAIN CONTENT AREA */}
       <div className="layout-main">
-        {/* TOP HEADER (Exact Image 1 Toggle Pill + Search + Profile) */}
+        {/* TOP HEADER */}
         <header className="custom-top-header">
-          {/* Mobile hamburger menu button */}
           <button
             className="mobile-toggle-btn"
             aria-label="Toggle Navigation"
@@ -274,17 +454,14 @@ export default function Layout({ ctx }) {
             ☰
           </button>
 
-          {/* LEFT: Context breadcrumb / Page title */}
           <div className="header-left-title">
             <h2 className="header-role-title">
               {isRecruiter ? 'Recruiter Command Center' : 'Explore Opportunities'}
             </h2>
           </div>
 
-          {/* CENTER: Exact Image 1 Segmented Pill Toggle Switch */}
           <div className="header-pill-toggle-container">
             <div className="role-switch-pill" role="tablist" aria-label="Portal Mode Switcher">
-              {/* For Job Seekers Tab */}
               <button
                 type="button"
                 role="tab"
@@ -299,7 +476,6 @@ export default function Layout({ ctx }) {
                 <span>For Job Seekers</span>
               </button>
 
-              {/* For Recruiters Tab */}
               <button
                 type="button"
                 role="tab"
@@ -316,7 +492,7 @@ export default function Layout({ ctx }) {
             </div>
           </div>
 
-          {/* RIGHT: Notifications & User Avatar */}
+          {/* RIGHT: Notifications & User Avatar or Login Buttons */}
           <div className="header-right-actions">
             <Link to={isRecruiter ? '/recruiter/messages' : '/messages'} className="notif-badge-btn" title="Messages">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -326,23 +502,148 @@ export default function Layout({ ctx }) {
               <span className="notif-dot-count">{ctx.unread || 3}</span>
             </Link>
 
-            <div className="user-profile-badge">
-              <div className="user-avatar-circle">
-                {isRecruiter ? 'HR' : 'AM'}
+            {currentUser ? (
+              <div className="relative">
+                <button
+                  onClick={() => setProfileDropdownOpen(!profileDropdownOpen)}
+                  className="user-profile-badge flex items-center gap-2 cursor-pointer focus:outline-none"
+                  aria-expanded={profileDropdownOpen}
+                >
+                  <div className={`user-avatar-circle ${isSuperAdmin ? 'ring-2 ring-purple-500 shadow-lg shadow-purple-500/20' : ''}`}>
+                    {userProfile?.photoURL ? (
+                      <img src={userProfile.photoURL} alt={displayName} className="w-full h-full rounded-full object-cover" />
+                    ) : (
+                      initials
+                    )}
+                  </div>
+                  <div className="user-meta hide-s text-left">
+                    <span className="user-name flex items-center gap-1.5">
+                      <span>{displayName}</span>
+                      {isSuperAdmin && (
+                        <span className="px-1.5 py-0.2 rounded text-[10px] bg-purple-500/20 text-purple-300 font-bold border border-purple-500/40">
+                          SUPER
+                        </span>
+                      )}
+                      {role === 'admin' && status === 'pending' && (
+                        <span className="px-1.5 py-0.2 rounded text-[10px] bg-amber-500/20 text-amber-300 font-semibold border border-amber-500/40">
+                          Pending
+                        </span>
+                      )}
+                    </span>
+                    <span className="user-role">
+                      {isSuperAdmin ? 'Super Administrator' : (userProfile?.companyName || (role === 'admin' ? 'Recruiter' : 'Job Seeker'))}
+                    </span>
+                  </div>
+                </button>
+
+                {/* Profile Dropdown Menu */}
+                {profileDropdownOpen && (
+                  <div className="absolute right-0 mt-2 w-56 rounded-2xl bg-zinc-950 border border-zinc-800 p-2 shadow-2xl z-50 text-left animate-fadeIn">
+                    <div className="p-2 border-b border-zinc-800/80 mb-1">
+                      <p className="text-xs font-semibold text-white truncate">{displayName}</p>
+                      <p className="text-[11px] text-zinc-400 truncate">{currentUser.email}</p>
+                    </div>
+
+                    <Link
+                      to="/profile"
+                      onClick={() => setProfileDropdownOpen(false)}
+                      className="flex items-center gap-2 px-3 py-2 text-xs text-zinc-300 hover:text-white hover:bg-zinc-900 rounded-xl transition"
+                    >
+                      <span>👤</span> My Profile
+                    </Link>
+
+                    {isSuperAdmin && (
+                      <Link
+                        to="/recruiter/superadmin"
+                        onClick={() => setProfileDropdownOpen(false)}
+                        className="flex items-center gap-2 px-3 py-2 text-xs text-purple-300 hover:text-purple-200 hover:bg-purple-950/40 rounded-xl transition font-semibold"
+                      >
+                        <span>⚡</span> Superadmin Panel
+                      </Link>
+                    )}
+
+                    <Link
+                      to={isRecruiter ? '/recruiter/settings' : '/settings'}
+                      onClick={() => setProfileDropdownOpen(false)}
+                      className="flex items-center gap-2 px-3 py-2 text-xs text-zinc-300 hover:text-white hover:bg-zinc-900 rounded-xl transition"
+                    >
+                      <span>⚙️</span> Account Settings
+                    </Link>
+
+                    <div className="border-t border-zinc-800/80 my-1" />
+
+                    <button
+                      onClick={() => {
+                        setProfileDropdownOpen(false)
+                        logout()
+                      }}
+                      className="w-full flex items-center gap-2 px-3 py-2 text-xs text-rose-400 hover:text-rose-300 hover:bg-rose-950/30 rounded-xl transition"
+                    >
+                      <span>🚪</span> Sign Out
+                    </button>
+                  </div>
+                )}
               </div>
-              <div className="user-meta hide-s">
-                <span className="user-name">{isRecruiter ? 'Talent Team' : 'Aarav Mehta'}</span>
-                <span className="user-role">{isRecruiter ? 'Northwind Labs' : 'Frontend Engineer'}</span>
+            ) : (
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => openAuth('login')}
+                  className="px-3.5 py-1.5 rounded-xl text-xs font-semibold text-zinc-200 hover:text-white bg-zinc-900/80 hover:bg-zinc-800 border border-zinc-700/80 transition"
+                >
+                  Sign In
+                </button>
+                <button
+                  onClick={() => openAuth('signup')}
+                  className="px-3.5 py-1.5 rounded-xl text-xs font-bold text-white bg-violet-600 hover:bg-violet-500 shadow-md shadow-violet-600/30 transition hide-s"
+                >
+                  Sign Up
+                </button>
               </div>
-            </div>
+            )}
           </div>
         </header>
+
+        {/* EMAIL VERIFICATION WARNING BANNER */}
+        {currentUser && !currentUser.emailVerified && (
+          <div className="bg-amber-500/10 border-b border-amber-500/30 px-4 py-2.5 text-xs text-amber-300 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span>⚠️</span>
+              <span>
+                Your email is not verified yet. Please check your inbox at <strong>{currentUser.email}</strong>.
+              </span>
+            </div>
+            <button
+              onClick={handleResendVerification}
+              className="text-xs font-bold underline hover:text-amber-200 transition"
+            >
+              {resendStatus || 'Resend verification link'}
+            </button>
+          </div>
+        )}
+
+        {/* COMPANY ACCOUNT PENDING BANNER */}
+        {currentUser && role === 'admin' && status === 'pending' && isRecruiter && (
+          <div className="bg-amber-950/40 border-b border-amber-500/30 px-4 py-2.5 text-xs text-amber-300 flex items-center gap-2">
+            <span>⏳</span>
+            <span>
+              Your company account (<strong>{userProfile?.companyName}</strong>) is currently pending Superadmin review. Job posting will be unlocked once approved.
+            </span>
+          </div>
+        )}
 
         {/* PAGE CONTENT */}
         <main className="custom-content-wrapper">
           <Outlet context={ctx} />
         </main>
       </div>
+
+      {/* Global Auth Modal */}
+      <AuthModal
+        isOpen={authModalOpen}
+        onClose={() => setAuthModalOpen(false)}
+        initialMode={authModalMode}
+        defaultRole={authModalDefaultRole}
+      />
     </div>
   )
 }

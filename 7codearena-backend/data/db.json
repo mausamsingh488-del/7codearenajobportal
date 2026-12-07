@@ -1,6 +1,51 @@
 {
   "jobs": [
     {
+      "id": 17,
+      "title": "Full Stack Engineer",
+      "company": "Acme Technologies",
+      "createdBy": "recruiter_uid_1",
+      "dept": "Engineering",
+      "category": "Software Development",
+      "loc": "Remote",
+      "state": "Karnataka",
+      "country": "India",
+      "mode": "Hybrid",
+      "type": "Full-time",
+      "exp": "0–2 years",
+      "expLevel": "0–2 Years",
+      "pay": "₹6–10 LPA",
+      "salaryMin": 600000,
+      "salaryMax": 1000000,
+      "salaryPeriod": "Yearly",
+      "skills": [
+        "React",
+        "Node.js"
+      ],
+      "deadline": "31 Dec 2026",
+      "posted": "Just now",
+      "postedHours": 1,
+      "status": "Active",
+      "match": 94,
+      "why": "Matches required technical criteria",
+      "verified": true,
+      "companyType": "Startup",
+      "industry": "Product / SaaS",
+      "directEmployer": true,
+      "easyApply": true,
+      "immediate": true,
+      "walkin": false,
+      "relocation": false,
+      "visa": false,
+      "elig": "Min CGPA 7.0 · Max backlogs 0",
+      "education": "B.Tech / B.E.",
+      "openings": 1,
+      "cgpa": "7.0",
+      "backlogs": "0",
+      "apps": 0,
+      "desc": ""
+    },
+    {
       "id": 1,
       "title": "Frontend Engineer",
       "company": "Northwind Labs",
@@ -45,7 +90,8 @@
       "backlogs": "0",
       "openings": 3,
       "apps": 148,
-      "desc": "Build and maintain modern web interfaces using React, JavaScript, and accessible CSS. Collaborate closely with product managers and backend engineers to craft responsive experiences."
+      "desc": "Build and maintain modern web interfaces using React, JavaScript, and accessible CSS. Collaborate closely with product managers and backend engineers to craft responsive experiences.",
+      "views": 1
     },
     {
       "id": 2,
@@ -1461,5 +1507,43 @@
         "label": "Least Applicants"
       }
     ]
-  }
+  },
+  "users": [
+    {
+      "uid": "seeker_uid_1",
+      "role": "user",
+      "status": "approved",
+      "emailVerified": false,
+      "photoURL": null,
+      "companyName": null,
+      "createdAt": "2026-11-18T05:12:57.955Z",
+      "updatedAt": "2026-11-18T05:12:57.955Z",
+      "email": "seeker@test.com",
+      "name": "John Seeker"
+    },
+    {
+      "uid": "recruiter_uid_1",
+      "role": "admin",
+      "status": "approved",
+      "emailVerified": false,
+      "photoURL": null,
+      "companyName": "Acme Technologies",
+      "createdAt": "2026-11-18T05:12:57.999Z",
+      "updatedAt": "2026-11-18T05:12:58.026Z",
+      "email": "recruiter@test.com",
+      "name": "Sarah Recruiter"
+    },
+    {
+      "uid": "super_uid_1",
+      "role": "superadmin",
+      "status": "approved",
+      "emailVerified": false,
+      "photoURL": null,
+      "companyName": null,
+      "createdAt": "2026-11-18T05:12:58.015Z",
+      "updatedAt": "2026-11-18T05:12:58.015Z",
+      "email": "mausamsingh488@gmail.com",
+      "name": "Mausam Singh Rajput"
+    }
+  ]
 }

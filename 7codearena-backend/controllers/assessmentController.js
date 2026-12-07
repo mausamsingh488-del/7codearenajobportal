@@ -56,3 +56,36 @@ export const submitAssessment = wrap(async (req, res) => {
   saveLocalCollection('submissions', [newSub, ...submissions])
   res.status(201).json(newSub)
 })
+
+// POST /api/assessments
+export const createAssessment = wrap(async (req, res) => {
+  const body = req.body || {}
+  const list = getLocalCollection('assessments')
+  const maxId = list.reduce((m, a) => Math.max(m, Number(a.id) || 0), 0)
+  const newAssessment = {
+    id: maxId + 1,
+    title: body.title || 'Coding & Technical Round',
+    type: body.type || 'Coding (IDE)',
+    employer: body.employer || '7CodeArena Technologies Pvt. Ltd.',
+    job: body.job || 'Software Engineer',
+    mins: parseInt(body.mins || '60', 10),
+    totalMarks: parseInt(body.totalMarks || '100', 10),
+    cutoff: parseInt(body.cutoff || '40', 10),
+    negativeMarking: body.negativeMarking || '0',
+    deadline: body.deadline || '30 Nov 2026, 11:59 PM IST',
+    attempts: body.attempts || '1 of 1',
+    status: body.status || 'Assigned',
+    skills: Array.isArray(body.skills) ? body.skills : ['React', 'JavaScript', 'DSA'],
+    createdAt: new Date().toISOString()
+  }
+
+  if (isConnected) {
+    try {
+      const created = await Assessment.create(newAssessment)
+      return res.status(201).json(clean(created))
+    } catch {}
+  }
+
+  saveLocalCollection('assessments', [newAssessment, ...list])
+  res.status(201).json(newAssessment)
+})

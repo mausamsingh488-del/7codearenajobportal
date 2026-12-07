@@ -21,6 +21,7 @@ export default function PostJob() {
     type: 'Full-time'
   })
   const [done, setDone] = useState('')
+  const [errorMsg, setErrorMsg] = useState('')
   const [submitting, setSubmitting] = useState(false)
 
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
@@ -28,6 +29,8 @@ export default function PostJob() {
 
   const handlePublish = async (isDraft = false) => {
     setSubmitting(true)
+    setErrorMsg('')
+    setDone('')
     try {
       await api.postJob({
         ...f,
@@ -37,7 +40,7 @@ export default function PostJob() {
       setDone(isDraft ? 'Saved as draft to backend' : 'Published to backend! Live for all job seekers.')
     } catch (err) {
       console.error('Post job error:', err)
-      setDone(isDraft ? 'Draft saved locally.' : 'Published!')
+      setErrorMsg(err.message || 'Please sign in with an approved recruiter account to post jobs.')
     } finally {
       setSubmitting(false)
     }
@@ -110,6 +113,7 @@ export default function PostJob() {
             </div>
             <p>{f.desc || 'No description added yet.'}</p>
             {done && <p className="toast" role="status">{done}</p>}
+            {errorMsg && <p className="rc-badge bad" role="alert" style={{ padding: '8px 12px', borderRadius: 8 }}>{errorMsg}</p>}
           </div>
         )}
       </Card>

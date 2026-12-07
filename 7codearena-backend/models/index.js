@@ -16,6 +16,43 @@ function make(name, collection) {
   return mongoose.models[name] || mongoose.model(name, schema)
 }
 
+// User Schema with strict typing for Firebase integration & role authorization
+const userSchema = new mongoose.Schema({
+  uid: { type: String, required: true, unique: true, index: true },
+  email: { type: String, required: true, lowercase: true, trim: true, index: true },
+  name: { type: String, required: true, trim: true },
+  role: {
+    type: String,
+    enum: ['user', 'admin', 'superadmin'],
+    default: 'user',
+    required: true,
+    index: true
+  },
+  status: {
+    type: String,
+    enum: ['pending', 'approved', 'rejected', 'suspended'],
+    default: 'approved',
+    required: true,
+    index: true
+  },
+  companyName: { type: String, trim: true, default: null },
+  emailVerified: { type: Boolean, default: false },
+  photoURL: { type: String, default: null },
+  createdAt: { type: Date, default: Date.now },
+  updatedAt: { type: Date, default: Date.now }
+}, {
+  collection: 'users',
+  bufferCommands: false,
+  toJSON: hide,
+  toObject: hide
+})
+
+userSchema.pre('save', function(next) {
+  this.updatedAt = new Date()
+  next()
+})
+
+export const User = mongoose.models.User || mongoose.model('User', userSchema)
 export const Job = make('Job', 'jobs')
 export const Candidate = make('Candidate', 'candidates')
 export const Application = make('Application', 'applications')
@@ -27,5 +64,6 @@ export const Message = make('Message', 'messages')
 export const Notification = make('Notification', 'notifications')
 export const Resume = make('Resume', 'resumes')
 export const Ticket = make('Ticket', 'tickets')
+export const CampusDrive = make('CampusDrive', 'campusDrives')
 // Singleton documents: profile, company and savedJobs -> { key, value }
 export const Setting = make('Setting', 'settings')

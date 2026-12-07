@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { useOutletContext } from 'react-router-dom'
+import { useOutletContext, useSearchParams } from 'react-router-dom'
 import { Card, Tabs, Table, Badge, Btn, Field, PageHead, Modal } from '../components/ui.jsx'
 import { INTERVIEWS } from '../data.js'
 import { api } from '../api.js'
@@ -37,10 +37,11 @@ export function Shortlisted() {
 }
 
 export function Interviews() {
+  const [searchParams] = useSearchParams()
   const [interviews, setInterviews] = useState(INTERVIEWS)
   const [score, setScore] = useState({})
   const [result, setResult] = useState('')
-  const [showSchedule, setShowSchedule] = useState(false)
+  const [showSchedule, setShowSchedule] = useState(searchParams.get('schedule') === 'true')
   const [schedForm, setSchedForm] = useState({
     name: 'Aarav Mehta',
     role: 'Frontend Engineer',

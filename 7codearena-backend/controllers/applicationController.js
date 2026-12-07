@@ -40,8 +40,9 @@ export const createApplication = wrap(async (req, res) => {
   const newApp = {
     id: newAppId,
     jobId: job.id,
-    candidateId: 1,
-    candidateName: 'Aarav Mehta',
+    candidateId: req.user?.uid || 1,
+    candidateName: req.user?.name || 'Aarav Mehta',
+    candidateEmail: req.user?.email || 'aarav@example.com',
     role: job.title,
     company: job.company,
     status: 'Applied',
