@@ -1,0 +1,244 @@
+/* ============================================================================
+   7CodeArena – Job Seeker Platform Design System
+   Brand Identity: Background #DDE3E8 | Primary #3A0F34 | Accent #BFE9FF
+   ============================================================================ */
+
+.sk-shell {
+  background: #DDE3E8;
+}
+
+.sk-shell .rc-main {
+  background: #DDE3E8;
+}
+
+.sk-shell .rc-content {
+  max-width: 1440px;
+}
+
+/* Profile Completion Ring / Bar Card */
+.sk-welcome-grid {
+  background: #FFFFFF;
+  border: 1px solid #C8D1DA;
+  border-radius: 14px;
+  padding: 22px 24px;
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(260px, 1fr);
+  gap: 20px;
+  align-items: center;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+  position: relative;
+  overflow: hidden;
+}
+
+.sk-welcome-grid::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  background: #3A0F34;
+}
+
+.sk-completion-box {
+  background: #F4F7FA;
+  border: 1px solid #DDE3E8;
+  border-radius: 12px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sk-progress-track {
+  height: 10px;
+  border-radius: 999px;
+  background: #DDE3E8;
+  overflow: hidden;
+}
+
+.sk-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: #3A0F34;
+  transition: width 0.4s ease;
+}
+
+.sk-progress-fill.accent {
+  background: #0B557A;
+}
+
+/* Kanban Application Board */
+.sk-kanban {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(210px, 1fr));
+  gap: 12px;
+  overflow-x: auto;
+  padding-bottom: 6px;
+}
+
+.sk-kanban-col {
+  background: #F4F7FA;
+  border: 1px solid #C8D1DA;
+  border-radius: 12px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 260px;
+}
+
+.sk-kanban-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12.5px;
+  font-weight: 750;
+  color: #101828;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #DDE3E8;
+}
+
+.sk-kanban-card {
+  background: #FFFFFF;
+  border: 1px solid #DDE3E8;
+  border-radius: 10px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03);
+  transition: border-color 0.15s ease, transform 0.15s ease;
+}
+
+.sk-kanban-card:hover {
+  border-color: #3A0F34;
+  transform: translateY(-1px);
+}
+
+/* Salary Bar Chart Rows */
+.sk-salary-row {
+  display: grid;
+  grid-template-columns: 165px minmax(0, 1fr) 120px;
+  gap: 12px;
+  align-items: center;
+  padding: 8px 0;
+  border-bottom: 1px solid #EAEEF2;
+  font-size: 13px;
+}
+
+.sk-salary-row:last-child {
+  border-bottom: 0;
+}
+
+/* Star Rating Pill */
+.sk-stars {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: #D97706;
+  font-weight: 700;
+  font-size: 12.5px;
+}
+
+/* Report & Alert Inline Toolbar */
+.sk-save-alert-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 13px;
+  border-radius: 8px;
+  background: #ECF8FF;
+  border: 1px solid #BFE9FF;
+  color: #3A0F34;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.sk-save-alert-btn:hover {
+  background: #BFE9FF;
+}
+
+@media (max-width: 980px) {
+  .sk-welcome-grid {
+    grid-template-columns: 1fr;
+  }
+  .sk-salary-row {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+}
+
+/* ============================================================================
+   A4 RESUME BUILDER PREVIEW & PRINT-TO-PDF RULES
+   ============================================================================ */
+.sk-resume-sheet {
+  background: #FFFFFF;
+  border: 1px solid #C8D1DA;
+  border-radius: 10px;
+  padding: 28px 32px;
+  color: #101828;
+  font-family: 'Inter', system-ui, sans-serif;
+  line-height: 1.48;
+  box-shadow: 0 4px 16px rgba(16, 24, 40, 0.06);
+}
+
+.sk-resume-sheet.tpl-modern .sk-res-header {
+  border-bottom: 3px solid #3A0F34;
+  padding-bottom: 12px;
+  margin-bottom: 14px;
+}
+
+.sk-resume-sheet.tpl-classic .sk-res-header {
+  text-align: center;
+  border-bottom: 1.5px solid #101828;
+  padding-bottom: 10px;
+  margin-bottom: 14px;
+}
+
+.sk-resume-sheet.tpl-compact {
+  padding: 20px 24px;
+  font-size: 12.5px;
+}
+
+.sk-resume-sheet.tpl-compact .sk-res-header {
+  border-left: 4px solid #3A0F34;
+  padding-left: 12px;
+  margin-bottom: 12px;
+}
+
+.sk-res-sec-title {
+  font-size: 11.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #3A0F34;
+  border-bottom: 1px solid #DDE3E8;
+  padding-bottom: 3px;
+  margin: 14px 0 7px;
+}
+
+@media print {
+  .rc-sidebar,
+  .rc-topbar,
+  .no-print {
+    display: none !important;
+  }
+  .rc-shell,
+  .rc-main,
+  .rc-content {
+    background: #FFFFFF !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    max-width: 100% !important;
+  }
+  .sk-resume-sheet {
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+  }
+}
+

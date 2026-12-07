@@ -27,6 +27,8 @@ import ticketsRoutes from './routes/tickets.js'
 import statsRoutes from './routes/stats.js'
 import aiRoutes from './routes/ai.js'
 import campusRoutes from './routes/campus.js'
+import seekerRoutes from './routes/seeker.js'
+import resumeStudioRoutes from './routes/resumeStudio.js'
 
 const PORT = process.env.PORT || 5000
 const app = express()
@@ -95,6 +97,8 @@ app.use('/api/tickets', ticketsRoutes)
 app.use('/api/stats', statsRoutes)
 app.use('/api/ai', aiRoutes)
 app.use('/api/campus-drives', campusRoutes)
+app.use('/api', seekerRoutes)
+app.use('/api', resumeStudioRoutes)
 
 // Fallback 404
 app.use((req, res) => {

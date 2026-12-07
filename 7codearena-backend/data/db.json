@@ -1545,5 +1545,64 @@
       "email": "mausamsingh488@gmail.com",
       "name": "Mausam Singh Rajput"
     }
+  ],
+  "jobAlerts": [],
+  "resumeProfiles": [
+    {
+      "id": 1,
+      "userId": "default",
+      "title": "Frontend developer – Master Resume",
+      "targetRole": "Frontend developer",
+      "template": "modern",
+      "fullName": "Aarav Mehta",
+      "email": "aarav@example.com",
+      "phone": "+91 98765 43210",
+      "location": "Kolkata, West Bengal, India",
+      "summary": "Passionate frontend engineer specializing in React, modern JavaScript, and building accessible web applications.",
+      "skills": [
+        "React",
+        "JavaScript",
+        "SQL",
+        "CSS",
+        "Node.js"
+      ],
+      "education": {
+        "college": "IIT Kharagpur",
+        "degree": "B.Tech",
+        "branch": "Computer Science",
+        "gradYear": "2026",
+        "cgpa": "8.4",
+        "currentSemester": "7th",
+        "qualificationLevel": "Current qualification"
+      },
+      "experience": [
+        {
+          "company": "Tech Innovators",
+          "title": "Frontend Intern",
+          "type": "Internship",
+          "startDate": "2025-05-01",
+          "endDate": "2025-08-01",
+          "responsibilities": "Engineered responsive UI components with React."
+        }
+      ],
+      "projects": [
+        {
+          "name": "7CodeArena Portal",
+          "tech": "React, Node.js, Express",
+          "github": "https://github.com/aarav/7codearena",
+          "demo": "https://codearena.dev",
+          "description": "Full stack recruitment and job seeker arena."
+        }
+      ],
+      "links": {
+        "github": "https://github.com/aarav",
+        "linkedin": "https://linkedin.com/in/aarav-mehta",
+        "portfolio": "https://aarav.dev",
+        "codingProfile": "https://leetcode.com/aarav",
+        "visibility": "Public"
+      },
+      "isDefault": true,
+      "updatedAt": "2026-12-07T07:12:43.718Z"
+    }
   ]
 }

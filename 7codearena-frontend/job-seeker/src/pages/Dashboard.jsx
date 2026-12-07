@@ -1,35 +1,404 @@
+import { useState, useEffect, useCallback } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
-import { Card, Status, Progress, Btn, Icon } from '../components/ui.jsx'
+import { api } from '../api.js'
+import { RIcon } from '../components/recruiter/RecruiterIcons.jsx'
+
+const STATUS_BADGE = {
+  Applied: 'info',
+  'Under Review': 'warn',
+  Shortlisted: 'ok',
+  Interview: 'primary',
+  Selected: 'ok',
+  Hired: 'ok',
+  Rejected: 'bad',
+  Withdrawn: ''
+}
+
 export default function Dashboard() {
-  const { jobs, apps, saved, toggleSave } = useOutletContext()
-  const today = new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
-  const cards = [['Profile views', 24], ['Jobs applied', apps.length], ['Shortlisted', apps.filter((a) => a.status === 'Shortlisted').length], ['Assessments pending', 2], ['Interviews scheduled', 1], ['Certificates earned', 3]]
-  const job = (id) => jobs.find((j) => j.id === id)
-  return (<>
-    <section className="hero">
-      <div><p className="muted">{today}</p><h1>Good morning, Aarav</h1><p>Your profile is 72% complete. Add two projects to unlock better job matches.</p>
-        <div className="row wrap" style={{ marginTop: 14 }}><Link className="btn primary" to="/profile">Complete profile</Link><Link className="btn" to="/documents">Upload resume</Link><Link className="btn" to="/jobs">Explore jobs</Link><Link className="btn" to="/assessments">Continue assessment</Link></div></div>
-      <div className="ring"><b>72%</b><Progress value={72} label="Profile completion" /></div>
-    </section>
-    <div className="grid6">{cards.map(([l, v]) => <div className="card stat" key={l}><span className="muted">{l}</span><strong>{v}</strong></div>)}</div>
-    <Card title="Recommended jobs" action={<Link to="/jobs" className="link">See all jobs</Link>}>
-      <div className="grid3">{jobs.filter((j) => j.status !== 'Closed').slice(0, 3).map((j) => (
-        <article className="job" key={j.id}><h3>{j.title}</h3><p className="muted">{j.company} · {j.loc} · {j.mode}</p><p><b>{j.pay}</b> · {j.type}</p><p className="why">{j.why}</p>
-          <div className="row wrap"><Link className="btn sm" to="/jobs">View details</Link><Btn v="sm" onClick={() => toggleSave(j.id)}>{saved.includes(j.id) ? 'Saved' : 'Save job'}</Btn></div></article>))}</div>
-    </Card>
-    <div className="grid2">
-      <Card title="Application activity" action={<Link to="/applications" className="link">All applications</Link>}>
-        {apps.slice(0, 3).map((a) => <div className="li" key={a.id}><div className="grow"><b>{job(a.jobId)?.title}</b><div className="muted">{job(a.jobId)?.company} · Applied {a.applied} · Updated {a.updated}</div></div><Status s={a.status} /></div>)}
-      </Card>
-      <Card title="Upcoming tasks">
-        <div className="li"><Icon name="code" /><div className="grow"><b>Frontend Coding Round</b><div className="muted">Due 06 Nov 2026, 11:59 PM IST</div></div><Link className="btn sm" to="/assessments">Start</Link></div>
-        <div className="li"><Icon name="cal" /><div className="grow"><b>Interview · Northwind Labs</b><div className="muted">08 Nov 2026, 3:00 PM IST · Video</div></div><Link className="btn sm" to="/interviews">Details</Link></div>
-        <div className="li"><Icon name="user" /><div className="grow"><b>Add a project link</b><div className="muted">Improves your match score</div></div><Link className="btn sm" to="/profile">Update</Link></div>
-      </Card>
+  const { jobs = [], apps = [], saved = [], toggleSave, profile } = useOutletContext() || {}
+  const [overview, setOverview] = useState(null)
+  const [loading, setLoading] = useState(true)
+
+  const loadOverview = useCallback(async () => {
+    try {
+      const data = await api.getSeekerOverview()
+      if (data) setOverview(data)
+    } catch (err) {
+      console.warn('Seeker overview notice:', err.message)
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    loadOverview()
+    const timer = setInterval(loadOverview, 12000)
+    return () => clearInterval(timer)
+  }, [loadOverview])
+
+  const today = new Date().toLocaleDateString('en-IN', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric'
+  })
+
+  const prof = overview?.profileSummary || {
+    name: profile?.name || 'Candidate',
+    headline: profile?.headline || 'Software Engineer',
+    college: profile?.education?.college || '',
+    skills: profile?.skills || [],
+    completion: 0,
+    checklist: [],
+    resumeScore: 0,
+    resumesCount: 0
+  }
+
+  const appStats = overview?.applicationStats || {
+    total: apps.length,
+    shortlisted: apps.filter(a => a.status === 'Shortlisted').length,
+    savedCount: saved.length
+  }
+
+  const recommendedJobs = overview?.recommendedJobs?.length
+    ? overview.recommendedJobs
+    : jobs.filter(j => j.status !== 'Closed').slice(0, 4)
+
+  const upcomingInterviews = overview?.upcomingInterviews || []
+  const pendingAssessments = overview?.pendingAssessments || []
+  const recommendedSkills = overview?.recommendedSkillsToLearn || []
+  const recentActivities = overview?.recentActivities || []
+  const savedJobsList = jobs.filter(j => saved.includes(j.id))
+
+  const kpiCards = [
+    {
+      label: 'Jobs Applied',
+      value: appStats.total,
+      note: `${appStats.underReview || 0} under review`,
+      tone: 'info',
+      icon: 'briefcase',
+      to: '/applications'
+    },
+    {
+      label: 'Shortlisted',
+      value: appStats.shortlisted,
+      note: 'Employer shortlisted',
+      tone: 'ok',
+      icon: 'checkCircle',
+      to: '/applications'
+    },
+    {
+      label: 'Upcoming Interviews',
+      value: upcomingInterviews.length,
+      note: 'Scheduled rounds',
+      tone: 'info',
+      icon: 'calendar',
+      to: '/interviews'
+    },
+    {
+      label: 'Saved Jobs',
+      value: saved.length,
+      note: 'Bookmarked roles',
+      tone: '',
+      icon: 'award',
+      to: '/saved'
+    },
+    {
+      label: 'Resume Score',
+      value: `${prof.resumeScore}%`,
+      note: `${prof.resumesCount || 0} uploaded`,
+      tone: prof.resumeScore >= 70 ? 'ok' : 'warn',
+      icon: 'layers',
+      to: '/documents'
+    },
+    {
+      label: 'Active Job Alerts',
+      value: overview?.alertsSummary?.activeAlerts || 0,
+      note: `${overview?.unreadNotificationsCount || 0} unread alerts`,
+      tone: 'info',
+      icon: 'bell',
+      to: '/job-alerts'
+    }
+  ]
+
+  return (
+    <div className="rc-animate-in" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+      {/* Welcome & Profile Completion Summary */}
+      <section className="sk-welcome-grid" aria-label="Candidate Overview">
+        <div>
+          <span className="rc-welcome-eyebrow">
+            <RIcon name="sparkles" size={12} /> {today}
+          </span>
+          <h1 style={{ margin: 0, fontSize: 23, fontWeight: 800, color: '#101828', letterSpacing: '-0.02em' }}>
+            Welcome back, {prof.name}
+          </h1>
+          <p style={{ margin: '5px 0 0', fontSize: 13.5, color: '#475467' }}>
+            {prof.headline}{prof.college ? ` · ${prof.college}` : ''} · Discover → Practice → Apply → Get Hired
+          </p>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 14 }}>
+            <Link to="/jobs" className="rc-btn primary">
+              <RIcon name="search" size={14} /> Explore Jobs
+            </Link>
+            <Link to="/smart-matches" className="rc-btn accent">
+              <RIcon name="sparkles" size={14} /> Smart Matches
+            </Link>
+            <Link to="/profile" className="rc-btn">Complete Profile</Link>
+            <Link to="/assessments" className="rc-btn">
+              Assessments ({pendingAssessments.length})
+            </Link>
+          </div>
+        </div>
+
+        <div className="sk-completion-box">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <span style={{ fontSize: 12.5, fontWeight: 700, color: '#344054' }}>Profile Completion</span>
+            <strong style={{ fontSize: 16, color: '#3A0F34' }}>{loading && !overview ? '—' : `${prof.completion}%`}</strong>
+          </div>
+          <div className="sk-progress-track">
+            <div className="sk-progress-fill" style={{ width: `${prof.completion}%` }} />
+          </div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 2 }}>
+            {(prof.checklist || []).slice(0, 4).map(item => (
+              <span key={item.key} className={`rc-badge ${item.done ? 'ok' : 'warn'}`} style={{ fontSize: 10.5 }}>
+                {item.done ? '✓' : '○'} {item.label}
+              </span>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* 6 Dynamic KPI Cards */}
+      <section className="rc-kpi-grid" aria-label="Job Seeker Statistics">
+        {kpiCards.map(c => (
+          <Link key={c.label} to={c.to} className="rc-kpi-card">
+            <div className="rc-kpi-top">
+              <span className="rc-kpi-label">{c.label}</span>
+              <span className={`rc-kpi-icon ${c.tone === 'info' ? 'accent' : ''}`}>
+                <RIcon name={c.icon} size={15} />
+              </span>
+            </div>
+            <div className="rc-kpi-val">{loading && !overview ? '—' : c.value}</div>
+            <div className="rc-kpi-meta">
+              <span>{c.note}</span>
+              {c.tone && <span className={`rc-delta-pill ${c.tone}`}>Live</span>}
+            </div>
+          </Link>
+        ))}
+      </section>
+
+      {/* Main Split: Recommended Jobs + Right Column (Interviews, Skills to Learn, Resume Score) */}
+      <div className="rc-grid-main">
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          {/* Recommended Jobs & Internships */}
+          <section className="rc-card" aria-label="Recommended Jobs and Internships">
+            <div className="rc-card-head">
+              <div className="rc-card-title-wrap">
+                <RIcon name="sparkles" size={18} />
+                <div>
+                  <h2 className="rc-card-title">Recommended Jobs &amp; Internships</h2>
+                  <div className="rc-card-sub">Ranked by skill overlap, location preference &amp; employer verification</div>
+                </div>
+              </div>
+              <Link to="/smart-matches" className="rc-btn sm">All Matches</Link>
+            </div>
+
+            {recommendedJobs.length === 0 ? (
+              <p className="muted">Add technical skills to your profile to unlock personalized recommendations.</p>
+            ) : (
+              <div className="rc-grid-2">
+                {recommendedJobs.slice(0, 4).map(j => {
+                  const isSaved = saved.includes(j.id)
+                  const score = j.matchScore || j.match
+                  return (
+                    <article key={j.id} className="rc-cand-card">
+                      <div className="rc-cand-top">
+                        <div>
+                          <div style={{ fontWeight: 750, fontSize: 14, color: '#101828' }}>{j.title}</div>
+                          <div style={{ fontSize: 12, color: '#667085' }}>
+                            {j.company} {j.verified ? '· Verified' : ''} · {j.loc} ({j.mode})
+                          </div>
+                        </div>
+                        {score && <span className="rc-badge ok">{score}% fit</span>}
+                      </div>
+
+                      <div style={{ fontSize: 12.5, fontWeight: 700, color: '#3A0F34' }}>
+                        {j.pay} <span style={{ fontWeight: 500, color: '#667085' }}>· {j.type}</span>
+                      </div>
+                      <div style={{ fontSize: 12, color: '#475467' }}>{j.matchReason || j.why}</div>
+
+                      <div className="rc-cand-actions">
+                        <Link to={`/jobs?q=${encodeURIComponent(j.title)}`} className="rc-btn sm primary">
+                          View &amp; Apply
+                        </Link>
+                        <button
+                          type="button"
+                          className={`rc-btn sm ${isSaved ? 'accent' : ''}`}
+                          onClick={() => toggleSave && toggleSave(j.id)}
+                        >
+                          {isSaved ? 'Saved' : 'Save'}
+                        </button>
+                      </div>
+                    </article>
+                  )
+                })}
+              </div>
+            )}
+          </section>
+
+          {/* Saved Jobs & Recent Applications */}
+          <div className="rc-grid-2">
+            <section className="rc-card">
+              <div className="rc-card-head">
+                <h2 className="rc-card-title">Application Activity</h2>
+                <Link to="/applications" className="rc-btn sm">Tracker</Link>
+              </div>
+              {apps.length === 0 ? (
+                <p className="muted">No applications submitted yet.</p>
+              ) : (
+                <div className="rc-activity-list">
+                  {apps.slice(0, 4).map(a => {
+                    const matchedJob = jobs.find(j => j.id === a.jobId)
+                    return (
+                      <div key={a.id} className="rc-activity-item">
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div style={{ fontWeight: 700, fontSize: 13 }}>{matchedJob?.title || a.role}</div>
+                          <div style={{ fontSize: 11.5, color: '#667085' }}>
+                            {matchedJob?.company || a.company} · Applied {a.applied}
+                          </div>
+                        </div>
+                        <span className={`rc-badge ${STATUS_BADGE[a.status] || ''}`}>{a.status}</span>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </section>
+
+            <section className="rc-card">
+              <div className="rc-card-head">
+                <h2 className="rc-card-title">Saved Jobs ({savedJobsList.length})</h2>
+                <Link to="/saved" className="rc-btn sm">Manage</Link>
+              </div>
+              {savedJobsList.length === 0 ? (
+                <p className="muted">Bookmark interesting roles from Find Jobs to review them here.</p>
+              ) : (
+                <div className="rc-activity-list">
+                  {savedJobsList.slice(0, 4).map(j => (
+                    <div key={j.id} className="rc-activity-item">
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ fontWeight: 700, fontSize: 13 }}>{j.title}</div>
+                        <div style={{ fontSize: 11.5, color: '#667085' }}>{j.company} · {j.pay}</div>
+                      </div>
+                      <Link to={`/jobs?q=${encodeURIComponent(j.title)}`} className="rc-btn sm">Open</Link>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          </div>
+        </div>
+
+        {/* Right Column: Upcoming Interviews, Recommended Skills, Resume Readiness, Recent Activity */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <section className="rc-card">
+            <div className="rc-card-head">
+              <div className="rc-card-title-wrap">
+                <RIcon name="calendar" size={17} />
+                <h2 className="rc-card-title">Upcoming Interviews</h2>
+              </div>
+              <Link to="/interviews" className="rc-btn sm">Schedule</Link>
+            </div>
+            {upcomingInterviews.length === 0 ? (
+              <p className="muted">No interviews scheduled yet.</p>
+            ) : (
+              <div className="rc-activity-list">
+                {upcomingInterviews.slice(0, 3).map(i => (
+                  <Link key={i.id || i.time} to="/interviews" className="rc-activity-item">
+                    <span className="rc-activity-time">{i.time}</span>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ fontWeight: 700, fontSize: 13 }}>{i.employer || i.role}</div>
+                      <div style={{ fontSize: 11.5, color: '#667085' }}>{i.round} · {i.date}</div>
+                    </div>
+                    <span className="rc-badge info">{i.mode}</span>
+                  </Link>
+                ))}
+              </div>
+            )}
+          </section>
+
+          <section className="rc-card">
+            <div className="rc-card-head">
+              <div className="rc-card-title-wrap">
+                <RIcon name="code" size={17} />
+                <h2 className="rc-card-title">Recommended Skills to Learn</h2>
+              </div>
+              <Link to="/guidance" className="rc-btn sm">Skill Gap</Link>
+            </div>
+            <div className="rc-card-sub">Top skills requested in active 7CodeArena jobs missing from your profile:</div>
+            {recommendedSkills.length === 0 ? (
+              <p className="muted">Your profile already covers the top requested skills!</p>
+            ) : (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7 }}>
+                {recommendedSkills.map(item => (
+                  <Link
+                    key={item.skill}
+                    to="/learning"
+                    className="rc-skill-chip"
+                    style={{ textDecoration: 'none' }}
+                    title={`Requested in ${item.demandCount} active jobs`}
+                  >
+                    + {item.skill} ({item.demandCount} jobs)
+                  </Link>
+                ))}
+              </div>
+            )}
+          </section>
+
+          <section className="rc-card">
+            <div className="rc-card-head">
+              <h2 className="rc-card-title">Resume Readiness &amp; Alerts</h2>
+              <Link to="/resume-studio" className="rc-btn sm">Resume Studio</Link>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5 }}>
+              <span>Current Resume Score</span>
+              <strong style={{ color: '#3A0F34' }}>{prof.resumeScore}/100</strong>
+            </div>
+            <div className="sk-progress-track">
+              <div className="sk-progress-fill accent" style={{ width: `${prof.resumeScore}%` }} />
+            </div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <Link to="/job-alerts" className="rc-btn sm accent">
+                <RIcon name="bell" size={13} /> {overview?.alertsSummary?.activeAlerts || 0} Job Alerts
+              </Link>
+              <Link to="/salary-insights" className="rc-btn sm">
+                <RIcon name="chart" size={13} /> Salary Insights
+              </Link>
+            </div>
+          </section>
+
+          <section className="rc-card">
+            <div className="rc-card-head">
+              <h2 className="rc-card-title">Recent Activity</h2>
+              <Link to="/messages" className="rc-btn sm">Inbox</Link>
+            </div>
+            {recentActivities.length === 0 ? (
+              <p className="muted">No recent activity yet.</p>
+            ) : (
+              <div className="rc-activity-list">
+                {recentActivities.slice(0, 4).map(act => (
+                  <div key={act.id} className="rc-activity-item">
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ fontWeight: 650, fontSize: 12.5 }}>{act.title}</div>
+                      <div style={{ fontSize: 11, color: '#667085' }}>{act.subtitle}</div>
+                    </div>
+                    <span className="rc-badge">{act.time}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        </div>
+      </div>
     </div>
-    <Card title="Career progress"><div className="grid3">
-      <div><b>Profile checklist</b><ul className="check"><li>Contact details added</li><li>Education added</li><li className="todo">Projects: add 2 more</li></ul></div>
-      <div><b>Resume readiness</b><Progress value={80} label="Resume readiness" /><p className="muted">Add a GitHub link to finish.</p></div>
-      <div><b>Skill-gap suggestion</b><p className="muted">Roles you viewed often ask for TypeScript.</p><Link className="link" to="/guidance">View career guidance</Link></div></div></Card>
-  </>)
+  )
 }

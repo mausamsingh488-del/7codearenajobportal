@@ -85,6 +85,9 @@ export function JobModal({ job, onClose }) {
   const [resumes, setResumes] = useState([])
   const [selectedResume, setSelectedResume] = useState('')
   const [toastMsg, setToastMsg] = useState('')
+  const [reportOpen, setReportOpen] = useState(false)
+  const [reportReason, setReportReason] = useState('Suspicious / Scam listing')
+  const [reportDetails, setReportDetails] = useState('')
   const done = apps.some((a) => a.jobId === job.id)
   const isSaved = saved.includes(job.id)
 
@@ -114,6 +117,24 @@ export function JobModal({ job, onClose }) {
       showToast('Link copied to clipboard!')
     } else {
       showToast('Job ID #' + job.id + ' ready to share')
+    }
+  }
+
+  const handleReportSubmit = async (e) => {
+    e.preventDefault()
+    try {
+      await api.reportJob({
+        jobId: job.id,
+        jobTitle: job.title,
+        company: job.company,
+        reason: reportReason,
+        details: reportDetails
+      })
+      setReportOpen(false)
+      setReportDetails('')
+      showToast('Job reported to 7CodeArena Trust & Safety team.')
+    } catch (err) {
+      showToast('Could not submit report: ' + err.message)
     }
   }
 
@@ -247,6 +268,9 @@ export function JobModal({ job, onClose }) {
                 </svg>
                 {isSaved ? 'Saved' : 'Save'}
               </Btn>
+              <Btn v="sm danger" onClick={() => setReportOpen(!reportOpen)}>
+                Report Job
+              </Btn>
             </div>
 
             <Btn
@@ -258,6 +282,27 @@ export function JobModal({ job, onClose }) {
               {done ? '✓ Already Applied' : job.status === 'Closed' ? 'Position Closed' : 'Apply Now →'}
             </Btn>
           </div>
+
+          {reportOpen && (
+            <form onSubmit={handleReportSubmit} style={{ padding: 12, borderRadius: 10, background: '#FEF3F2', border: '1px solid #FECDCA', display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <strong style={{ fontSize: 13, color: '#B42318' }}>Report Suspicious or Misleading Job</strong>
+              <Field label="Reason">
+                <select value={reportReason} onChange={(e) => setReportReason(e.target.value)}>
+                  <option value="Suspicious / Scam listing">Suspicious / Scam listing</option>
+                  <option value="Asking for registration fees or money">Asking for registration fees or money</option>
+                  <option value="Misleading salary or job description">Misleading salary or job description</option>
+                  <option value="Expired or duplicate posting">Expired or duplicate posting</option>
+                </select>
+              </Field>
+              <Field label="Additional details (optional)">
+                <textarea rows="2" value={reportDetails} onChange={(e) => setReportDetails(e.target.value)} placeholder="Describe what seemed inaccurate..." />
+              </Field>
+              <div className="row end" style={{ gap: 8 }}>
+                <Btn v="sm" type="button" onClick={() => setReportOpen(false)}>Cancel</Btn>
+                <Btn v="sm danger" type="submit">Submit Report</Btn>
+              </div>
+            </form>
+          )}
         </div>
       )}
 
@@ -694,6 +739,29 @@ export function FindJobs() {
   const showToast = (msg) => {
     setToastMsg(msg)
     setTimeout(() => setToastMsg(''), 2600)
+  }
+
+  const handleSaveSearchAlert = async () => {
+    const title = filters.keyword
+      ? `${filters.keyword} Alerts`
+      : filters.categories[0]
+        ? `${filters.categories[0]} Alerts`
+        : 'Custom Search Alert'
+    try {
+      await api.createJobAlert({
+        title,
+        keyword: filters.keyword || filters.skills[0] || '',
+        location: filters.location || '',
+        jobType: filters.jobTypes[0] || 'All',
+        workMode: filters.workModes[0] || 'All',
+        minSalary: filters.salaryMin || 0,
+        frequency: 'daily',
+        channels: ['Email', 'In-App']
+      })
+      showToast(`Saved "${title}" to your Job Alerts!`)
+    } catch (err) {
+      showToast('Could not save job alert: ' + err.message)
+    }
   }
 
   // Close suggestions when clicking outside
@@ -1896,8 +1964,11 @@ export function FindJobs() {
               {filters.location && <span> in "<em>{filters.location}</em>"</span>}
             </div>
 
-            {/* Right side controls: Sort By and View Toggle */}
+            {/* Right side controls: Save Alert, Sort By and View Toggle */}
             <div className="results-right-controls">
+              <button type="button" className="sk-save-alert-btn" onClick={handleSaveSearchAlert} title="Save current search filters as a Job Alert">
+                🔔 Save as Job Alert
+              </button>
               <div className="sort-select-wrapper">
                 <span className="sort-label">Sort By:</span>
                 <select value={sort} onChange={(e) => setSort(e.target.value)} className="sort-dropdown">

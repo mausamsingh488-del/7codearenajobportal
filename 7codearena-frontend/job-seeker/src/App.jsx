@@ -8,7 +8,12 @@ import { api } from './api.js'
 // Seeker Pages
 import Dashboard from './pages/Dashboard.jsx'
 import Profile from './pages/Profile.jsx'
+import ResumeStudio from './pages/ResumeStudio.jsx'
+import PublicProfile from './pages/PublicProfile.jsx'
 import { FindJobs, SavedJobs } from './pages/Jobs.jsx'
+import SmartMatches from './pages/SmartMatches.jsx'
+import JobAlerts from './pages/JobAlerts.jsx'
+import SalaryAndReviews from './pages/SalaryAndReviews.jsx'
 import Applications from './pages/Applications.jsx'
 import { Assessments, Interviews } from './pages/Hiring.jsx'
 import { Documents, Learning, Certificates } from './pages/Library.jsx'
@@ -157,11 +162,17 @@ export default function App() {
             JOB SEEKER ROUTES
             ========================================= */}
         {/* Default route is Explore (Find Jobs) matching Image 2 */}
-        <Route index element={<FindJobs />} />
+        <Route index element={<Dashboard />} />
         <Route path="explore" element={<FindJobs />} />
         <Route path="dashboard" element={<Dashboard />} />
         <Route path="profile" element={<Profile />} />
+        <Route path="resume-studio" element={<ResumeStudio />} />
+        <Route path="portfolio" element={<PublicProfile />} />
+        <Route path="u/:slug" element={<PublicProfile />} />
         <Route path="jobs" element={<FindJobs />} />
+        <Route path="smart-matches" element={<SmartMatches />} />
+        <Route path="job-alerts" element={<JobAlerts />} />
+        <Route path="salary-insights" element={<SalaryAndReviews />} />
         <Route path="saved" element={<SavedJobs />} />
         <Route path="applications" element={<Applications />} />
         <Route path="assessments" element={<Assessments />} />

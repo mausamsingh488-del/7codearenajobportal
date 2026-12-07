@@ -164,9 +164,32 @@ export const api = {
     method: 'PUT',
     body: JSON.stringify(data)
   }),
+  getPublicProfile: (slug = 'aarav-mehta') => request(`/public-profile/${encodeURIComponent(slug)}`),
   getCompany: () => request('/company'),
   updateCompany: (data) => request('/company', {
     method: 'PUT',
+    body: JSON.stringify(data)
+  }),
+
+  // Resume Studio & ATS Analyzer
+  getResumeProfiles: () => request('/resume-profiles'),
+  createResumeProfile: (data) => request('/resume-profiles', {
+    method: 'POST',
+    body: JSON.stringify(data)
+  }),
+  updateResumeProfile: (id, data) => request(`/resume-profiles/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify(data)
+  }),
+  deleteResumeProfile: (id) => request(`/resume-profiles/${id}`, {
+    method: 'DELETE'
+  }),
+  aiGenerateResume: (data) => request('/resume-profiles/ai-generate', {
+    method: 'POST',
+    body: JSON.stringify(data)
+  }),
+  analyzeAts: (data) => request('/ats/analyze', {
+    method: 'POST',
     body: JSON.stringify(data)
   }),
 
@@ -186,8 +209,35 @@ export const api = {
 
   // Stats, AI Assistant & Campus Hiring
   getStats: () => request('/stats/jobseeker'),
+  getSeekerOverview: () => request('/stats/seeker-overview'),
   getRecruiterStats: () => request('/stats/recruiter'),
   getRecruiterOverview: () => request('/stats/recruiter-overview'),
+
+  // Job Alerts, Reviews, Salary Insights & Job Reports
+  getJobAlerts: () => request('/job-alerts'),
+  createJobAlert: (data) => request('/job-alerts', {
+    method: 'POST',
+    body: JSON.stringify(data)
+  }),
+  updateJobAlert: (id, updates) => request(`/job-alerts/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify(updates)
+  }),
+  deleteJobAlert: (id) => request(`/job-alerts/${id}`, {
+    method: 'DELETE'
+  }),
+  getReviews: (company = 'All') => request(`/reviews${company && company !== 'All' ? `?company=${encodeURIComponent(company)}` : ''}`),
+  createReview: (data) => request('/reviews', {
+    method: 'POST',
+    body: JSON.stringify(data)
+  }),
+  getSalaryInsights: () => request('/salary-insights'),
+  reportJob: (data) => request('/job-reports', {
+    method: 'POST',
+    body: JSON.stringify(data)
+  }),
+  getJobReports: () => request('/job-reports'),
+
   askHiringAssistant: (prompt) => request('/ai/hiring-assistant', {
     method: 'POST',
     body: JSON.stringify({ prompt })

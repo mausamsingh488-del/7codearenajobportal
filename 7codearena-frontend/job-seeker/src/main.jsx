@@ -5,6 +5,7 @@ import { AuthProvider } from './context/AuthContext.jsx'
 import App from './App.jsx'
 import './styles.css'
 import './styles/recruiter-command.css'
+import './styles/seeker-command.css'
 
 createRoot(document.getElementById('root')).render(
   <BrowserRouter>
