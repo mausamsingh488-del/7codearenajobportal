@@ -1,4 +1,6 @@
-const API_BASE = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '') + '/api'
+const API_ORIGIN = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '')
+const API_BASE = API_ORIGIN + '/api'
+export { API_ORIGIN }
 
 let currentAuthToken = localStorage.getItem('7ca_auth_token') || null
 
@@ -17,8 +19,9 @@ export function getAuthToken() {
 
 async function request(path, options = {}) {
   const url = `${API_BASE}${path}`
+  const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData
   const headers = {
-    'Content-Type': 'application/json',
+    ...(!isFormData ? { 'Content-Type': 'application/json' } : {}),
     ...(currentAuthToken ? { Authorization: `Bearer ${currentAuthToken}` } : {}),
     ...(options.headers || {})
   }
@@ -100,10 +103,54 @@ export const api = {
     method: 'POST',
     body: JSON.stringify({ jobId, ...details })
   }),
+  applyToJob: (payload) => request('/job/application/apply', {
+    method: 'POST',
+    body: payload instanceof FormData ? payload : JSON.stringify(payload)
+  }),
+  getAppliedJobs: () => request('/job/application/applied'),
+  checkJobApplication: (jobId) => request(`/job/application/check/${jobId}`),
+  getJobApplicationById: (applicationId) => request(`/job/application/${applicationId}`),
+  deleteMyApplication: (applicationId) => request(`/job/application/${applicationId}`, {
+    method: 'DELETE'
+  }),
+  getJobApplicationsByJob: (jobId) => request(`/job/application/job/${jobId}`),
+  updateJobApplicationStatus: (applicationId, status, extra = {}) => {
+    const payload = typeof extra === 'string' ? { status, next: extra } : { status, ...extra }
+    return request(`/job/application/${applicationId}/status`, {
+      method: 'PUT',
+      body: JSON.stringify(payload)
+    })
+  },
+  getAdminApplications: (params = {}) => {
+    const query = new URLSearchParams(params).toString()
+    return request(`/job/application/admin/all${query ? `?${query}` : ''}`)
+  },
+  deleteAdminApplication: (applicationId) => request(`/job/application/admin/${applicationId}`, {
+    method: 'DELETE'
+  }),
+  getApplicationStats: (jobId) => request(`/job/application/admin/stats${jobId ? `?jobId=${encodeURIComponent(jobId)}` : ''}`),
   updateApplication: (id, updates) => request(`/applications/${id}`, {
     method: 'PUT',
     body: JSON.stringify(updates)
   }),
+
+  // Main 7CodeArena Platform Job & Eligibility Code Endpoints
+  validateBattleLevel: (jobId) => request(`/job/validate-battle-level/${jobId}`),
+  openJobMain: (id) => request(`/job/open/${id}`, { method: 'PATCH' }),
+  closeJobMain: (id) => request(`/job/close/${id}`, { method: 'PATCH' }),
+  getJobAnalytics: (jobId) => request(`/job/admin/analytics${jobId ? `/${jobId}` : ''}`),
+  verifyEligibilityCode: (jobId, code) => request('/jobEligibilityCode/verify', {
+    method: 'POST',
+    body: JSON.stringify({ jobId, code })
+  }),
+  generateEligibilityCodes: (payload) => request('/jobEligibilityCode/generate', {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  }),
+  getJobEligibilityCodes: (jobId) => request(`/jobEligibilityCode/job/${jobId}`),
+  revokeEligibilityCode: (codeId) => request(`/jobEligibilityCode/revoke/${codeId}`, { method: 'PATCH' }),
+  activateEligibilityCode: (codeId) => request(`/jobEligibilityCode/activate/${codeId}`, { method: 'PATCH' }),
+  deleteEligibilityCode: (codeId) => request(`/jobEligibilityCode/delete/${codeId}`, { method: 'DELETE' }),
 
   // Saved Jobs
   getSavedJobs: () => request('/saved-jobs'),

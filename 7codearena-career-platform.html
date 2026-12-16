@@ -1,0 +1,2073 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>7CodeArena Career Platform — Job Portal &amp; AI Career Copilot</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+          colors: {
+            plum: {
+              DEFAULT: '#3B1835',
+              hover: '#4E2146',
+              light: '#F7EFF6',
+              border: '#E9D5E6',
+            },
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #F4F5F7;
+      color: #111827;
+    }
+    .plum-bg { background-color: #3B1835; }
+    .plum-bg-hover:hover { background-color: #4E2146; }
+    .plum-text { color: #3B1835; }
+    .thin-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+    .thin-scroll::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 9999px; }
+    .thin-scroll::-webkit-scrollbar-track { background: transparent; }
+    @keyframes dotBounce {
+      0%, 80%, 100% { transform: translateY(0); opacity: 0.4; }
+      40% { transform: translateY(-4px); opacity: 1; }
+    }
+    .typing-dot { animation: dotBounce 1.2s infinite ease-in-out; }
+    .typing-dot:nth-child(2) { animation-delay: 0.16s; }
+    .typing-dot:nth-child(3) { animation-delay: 0.32s; }
+  </style>
+</head>
+<body class="bg-[#F4F5F7] text-gray-900 antialiased selection:bg-[#3B1835] selection:text-white">
+
+  <!-- TOP NAVBAR -->
+  <header class="sticky top-0 z-40 bg-white border-b border-[#E5E7EB]">
+    <div class="px-4 lg:px-6 h-16 flex items-center justify-between gap-3">
+      <!-- Left: Hamburger + Brand + Global Search -->
+      <div class="flex items-center gap-3 min-w-0 flex-1">
+        <button
+          id="mobileMenuBtn"
+          type="button"
+          aria-label="Open navigation menu"
+          class="lg:hidden inline-flex items-center justify-center w-9 h-9 rounded-lg border border-[#E5E7EB] text-gray-700 hover:bg-gray-50"
+        >
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+          </svg>
+        </button>
+
+        <button
+          type="button"
+          onclick="app.setTab('dashboard')"
+          class="flex items-center gap-2.5 text-left shrink-0 focus:outline-none"
+        >
+          <span class="w-9 h-9 rounded-xl bg-[#3B1835] text-white font-extrabold text-sm flex items-center justify-center shadow-sm">
+            7C
+          </span>
+          <div class="hidden sm:block">
+            <div class="text-sm font-bold text-gray-900 leading-tight">7CodeArena Career Platform</div>
+            <div class="text-[11px] text-gray-500 leading-tight">AI Recruitment &amp; Talent Hub</div>
+          </div>
+        </button>
+
+        <div class="relative flex-1 max-w-md ml-2 hidden md:block">
+          <svg class="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <circle cx="11" cy="11" r="8" /><path stroke-linecap="round" d="m21 21-4.3-4.3" />
+          </svg>
+          <input
+            id="globalSearchInput"
+            type="search"
+            placeholder="Search jobs, companies, skills..."
+            aria-label="Search jobs, companies, skills"
+            class="w-full pl-9 pr-3 py-2 text-sm bg-[#F4F5F7] border border-[#E5E7EB] rounded-xl focus:outline-none focus:bg-white focus:border-[#3B1835] transition"
+          />
+        </div>
+      </div>
+
+      <!-- Right: Mode Toggle + Notification Bell + Authenticated Profile Badge -->
+      <div class="flex items-center gap-2.5 sm:gap-3 shrink-0">
+        <!-- Mode Toggle Pill -->
+        <div
+          role="tablist"
+          aria-label="Portal Mode"
+          class="inline-flex items-center p-1 rounded-xl bg-[#F4F5F7] border border-[#E5E7EB]"
+        >
+          <button
+            id="modeSeekerBtn"
+            type="button"
+            role="tab"
+            onclick="app.setMode('seeker')"
+            class="px-2.5 sm:px-3 py-1.5 text-xs font-semibold rounded-lg transition"
+          >
+            For Job Seekers
+          </button>
+          <button
+            id="modeRecruiterBtn"
+            type="button"
+            role="tab"
+            onclick="app.setMode('recruiter')"
+            class="px-2.5 sm:px-3 py-1.5 text-xs font-semibold rounded-lg transition"
+          >
+            For Recruiters
+          </button>
+        </div>
+
+        <!-- Notifications -->
+        <div class="relative">
+          <button
+            id="notifBtn"
+            type="button"
+            aria-label="Notifications"
+            onclick="app.toggleNotifications()"
+            class="relative w-9 h-9 rounded-xl border border-[#E5E7EB] bg-white hover:bg-gray-50 flex items-center justify-center text-gray-700"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.4-1.4A2 2 0 0 1 18 14.2V11a6 6 0 1 0-12 0v3.2a2 2 0 0 1-.6 1.4L4 17h5m6 0a3 3 0 1 1-6 0" />
+            </svg>
+            <span id="notifCountBadge" class="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#3B1835] text-white text-[10px] font-bold flex items-center justify-center">
+              3
+            </span>
+          </button>
+          <div
+            id="notifPopover"
+            class="hidden absolute right-0 mt-2 w-80 bg-white border border-[#E5E7EB] rounded-2xl shadow-xl p-3 z-50"
+          >
+            <div class="flex items-center justify-between pb-2 mb-2 border-b border-[#E5E7EB]">
+              <span class="text-xs font-bold text-gray-900">Notifications</span>
+              <button type="button" onclick="app.markAllNotifsRead()" class="text-[11px] font-semibold text-[#3B1835] hover:underline">
+                Mark all read
+              </button>
+            </div>
+            <div id="notifList" class="space-y-2 max-h-64 overflow-y-auto thin-scroll"></div>
+          </div>
+        </div>
+
+        <!-- Authenticated Candidate Profile Badge -->
+        <button
+          type="button"
+          onclick="app.setTab('profile')"
+          class="flex items-center gap-2.5 pl-1.5 pr-2.5 py-1 rounded-xl border border-[#E5E7EB] bg-white hover:bg-gray-50 transition"
+        >
+          <span class="w-8 h-8 rounded-lg bg-[#3B1835] text-white text-xs font-bold flex items-center justify-center">
+            CA
+          </span>
+          <div class="hidden sm:block text-left">
+            <div id="navProfileTitle" class="text-xs font-semibold text-gray-900 leading-tight">Welcome back, Candidate</div>
+            <div id="navProfileSub" class="text-[11px] text-gray-500 leading-tight">Verified Profile</div>
+          </div>
+        </button>
+      </div>
+    </div>
+
+    <!-- Mobile Search Strip -->
+    <div class="px-4 pb-3 md:hidden">
+      <div class="relative">
+        <svg class="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <circle cx="11" cy="11" r="8" /><path stroke-linecap="round" d="m21 21-4.3-4.3" />
+        </svg>
+        <input
+          id="mobileSearchInput"
+          type="search"
+          placeholder="Search jobs, companies, skills..."
+          aria-label="Search jobs, companies, skills"
+          class="w-full pl-9 pr-3 py-2 text-sm bg-[#F4F5F7] border border-[#E5E7EB] rounded-xl focus:outline-none focus:bg-white focus:border-[#3B1835]"
+        />
+      </div>
+    </div>
+  </header>
+
+  <!-- SHELL LAYOUT -->
+  <div class="flex min-h-[calc(100vh-4rem)]">
+    <!-- Mobile Sidebar Backdrop -->
+    <div id="sidebarBackdrop" class="hidden fixed inset-0 bg-gray-900/40 z-40 lg:hidden" onclick="app.closeMobileSidebar()"></div>
+
+    <!-- LEFT SIDEBAR -->
+    <aside
+      id="sidebar"
+      aria-label="Sidebar Navigation"
+      class="fixed lg:sticky top-16 left-0 z-50 lg:z-30 w-64 h-[calc(100vh-4rem)] bg-white border-r border-[#E5E7EB] overflow-y-auto thin-scroll transform -translate-x-full lg:translate-x-0 transition-transform duration-200 flex flex-col justify-between p-4"
+    >
+      <nav id="sidebarNav" class="space-y-5"></nav>
+
+      <div class="mt-6 pt-4 border-t border-[#E5E7EB]">
+        <div class="p-3 rounded-xl bg-sky-50 border border-sky-200">
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-xs font-bold text-sky-900">7C AI Copilot</span>
+            <span class="px-1.5 py-0.5 text-[10px] font-bold rounded bg-[#3B1835] text-white">LIVE</span>
+          </div>
+          <p class="text-[11px] text-sky-800 leading-relaxed mb-2">
+            Instant ATS audits, smart job matches &amp; mock interviews.
+          </p>
+          <button
+            type="button"
+            onclick="app.openChatDrawer(); app.closeMobileSidebar()"
+            class="w-full py-1.5 px-2.5 rounded-lg bg-[#3B1835] hover:bg-[#4E2146] text-white text-xs font-semibold transition"
+          >
+            Ask AI Assistant
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- MAIN CONTENT -->
+    <main id="mainContent" class="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 pb-24"></main>
+  </div>
+
+  <!-- FLOATING BOTTOM-RIGHT AI CHAT WIDGET ("7C AI Assistant") -->
+  <div id="floatingChatContainer" class="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-50">
+    <!-- Collapsed Pill Button -->
+    <button
+      id="chatCollapsedBtn"
+      type="button"
+      onclick="app.toggleChatDrawer(true)"
+      aria-label="Open 7C AI Assistant"
+      class="hidden items-center gap-2.5 px-4 py-3 rounded-full bg-[#3B1835] hover:bg-[#4E2146] text-white shadow-xl border border-white/15 transition transform hover:-translate-y-0.5"
+    >
+      <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+      <span class="text-xs font-bold tracking-wide">7C AI Assistant</span>
+      <svg class="w-4 h-4 text-sky-200" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+      </svg>
+    </button>
+
+    <!-- Expanded Slide-Over / Docked Drawer -->
+    <section
+      id="chatDrawer"
+      role="dialog"
+      aria-label="7C AI Assistant"
+      class="w-[calc(100vw-2rem)] sm:w-[390px] h-[520px] max-h-[calc(100vh-5.5rem)] bg-white border border-[#E5E7EB] rounded-2xl shadow-2xl flex flex-col overflow-hidden"
+    >
+      <!-- Header -->
+      <div class="px-4 py-3 bg-[#3B1835] text-white flex items-center justify-between gap-2 shrink-0">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <span class="w-8 h-8 rounded-lg bg-white/15 text-sky-200 font-bold text-xs flex items-center justify-center shrink-0">
+            7C
+          </span>
+          <div class="min-w-0">
+            <h2 class="text-sm font-bold leading-tight truncate">7C AI Assistant</h2>
+            <p class="text-[11px] text-sky-200 leading-tight truncate">7CodeArena AI Copilot • Online</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onclick="app.clearChat()"
+            title="Clear chat"
+            aria-label="Clear chat"
+            class="px-2 py-1 rounded-md text-[11px] font-medium bg-white/10 hover:bg-white/20 transition"
+          >
+            Clear
+          </button>
+          <button
+            type="button"
+            onclick="app.toggleChatDrawer(false)"
+            title="Minimize assistant"
+            aria-label="Minimize assistant"
+            class="w-7 h-7 rounded-md bg-white/10 hover:bg-white/20 flex items-center justify-center transition"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Messages -->
+      <div id="floatingChatMessages" class="flex-1 overflow-y-auto thin-scroll p-3.5 space-y-3 bg-[#F4F5F7]"></div>
+
+      <!-- Quick Prompt Chips -->
+      <div id="floatingQuickChips" class="px-3 py-2 bg-white border-t border-[#E5E7EB] flex flex-wrap gap-1.5 shrink-0"></div>
+
+      <!-- Input -->
+      <form onsubmit="app.handleChatSubmit(event, 'floating')" class="p-2.5 bg-white border-t border-[#E5E7EB] flex items-end gap-2 shrink-0">
+        <textarea
+          id="floatingChatInput"
+          rows="1"
+          placeholder="Ask about jobs, ATS score, pitch, interview..."
+          aria-label="Message 7C AI Assistant"
+          class="flex-1 resize-none px-3 py-2 text-xs sm:text-sm bg-[#F4F5F7] border border-[#E5E7EB] rounded-xl focus:outline-none focus:bg-white focus:border-[#3B1835] max-h-24"
+          onkeydown="app.handleChatKeydown(event, 'floating')"
+        ></textarea>
+        <button
+          type="submit"
+          aria-label="Send message"
+          class="w-9 h-9 rounded-xl bg-[#3B1835] hover:bg-[#4E2146] text-white flex items-center justify-center shrink-0 transition"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M22 2 11 13M22 2l-7 20-4-9-9-4 20-7z" />
+          </svg>
+        </button>
+      </form>
+    </section>
+  </div>
+
+  <!-- MODAL ROOT (Job Details / 1-Click Apply / Assessments) -->
+  <div id="modalRoot" class="hidden fixed inset-0 z-50 bg-gray-900/50 backdrop-blur-[2px] flex items-center justify-center p-4">
+    <div id="modalCard" class="bg-white border border-[#E5E7EB] rounded-2xl shadow-2xl w-full max-w-xl max-h-[90vh] overflow-y-auto thin-scroll"></div>
+  </div>
+
+  <!-- TOAST NOTIFICATION -->
+  <div id="toastBanner" class="hidden fixed bottom-6 left-1/2 -translate-x-1/2 z-[60] px-4 py-2.5 rounded-xl bg-[#3B1835] text-white text-xs sm:text-sm font-semibold shadow-lg"></div>
+
+  <script>
+    (function () {
+      const TIMELINE_STEPS = ['Applied', 'Resume Viewed', 'Technical Test', 'Interview', 'Offer'];
+
+      const QUICK_CHIPS = [
+        'Find React & Node.js jobs',
+        'Check my resume ATS score',
+        'Generate recruiter pitch',
+        'Start mock interview',
+      ];
+
+      const MOCK_QUESTIONS = [
+        {
+          q: 'Question 1/3 (React): What is the difference between `useEffect` and `useMemo`, and when would misuse of either hurt performance?',
+          keywords: ['render', 'side effect', 'dependency', 'cache', 'compute', 'memo', 're-render', 'value'],
+          idealHint: 'useEffect runs side effects after commit/render, while useMemo caches expensive derived values during render to skip redundant computation.',
+        },
+        {
+          q: 'Question 2/3 (Node.js & APIs): How do you prevent unhandled async errors and slow database queries from crashing or stalling an Express REST endpoint?',
+          keywords: ['try', 'catch', 'middleware', 'index', 'async', 'timeout', 'pagination', 'error', 'pool'],
+          idealHint: 'Use centralized async error middleware / try-catch, proper HTTP status codes, MongoDB indexes, pagination, and request timeouts.',
+        },
+        {
+          q: 'Question 3/3 (System Design): Suppose job search traffic spikes 10x. What 2 changes would you make first to keep search latency under 150ms?',
+          keywords: ['cache', 'redis', 'index', 'cdn', 'debounce', 'pagination', 'replica', 'query'],
+          idealHint: 'Add Redis caching for hot queries, compound/text DB indexes, frontend input debouncing, and cursor/limit pagination.',
+        },
+      ];
+
+      const state = {
+        mode: 'seeker', // 'seeker' | 'recruiter'
+        tab: 'dashboard',
+        searchQuery: '',
+        copilotFilterQuery: '',
+        jobFilterMode: 'All',
+        jobFilterType: 'All',
+        chatOpen: window.innerWidth >= 1024,
+        isBotTyping: false,
+        mockInterview: { active: false, step: 0 },
+        profile: {
+          name: 'Aarav Mehta',
+          headline: 'Software Engineer • B.Tech CSE 2026',
+          email: 'aarav.mehta@7codearena.dev',
+          phone: '+91 98765 43210',
+          location: 'Bengaluru, India',
+          college: 'IIT Kharagpur',
+          cgpa: '8.7',
+          bio: 'Full-stack MERN developer focused on React, Node.js, MongoDB, and scalable API design.',
+          skills: ['React', 'Node.js', 'JavaScript', 'MongoDB', 'Express', 'Tailwind CSS', 'SQL'],
+          github: 'https://github.com/aarav-mehta',
+          linkedin: 'https://linkedin.com/in/aarav-mehta',
+          portfolio: 'https://aaravmehta.dev',
+          resumeName: 'Aarav_Mehta_FullStack_2026.pdf',
+          resumeText: 'Aarav Mehta - Software Engineer skilled in React, Node.js, JavaScript, Express, MongoDB, Tailwind CSS, SQL, REST APIs, Git. Built 7CodeArena Job Portal reducing query time by 40%.',
+          resumeScore: 84,
+        },
+        jobs: [
+          {
+            id: 101,
+            title: 'Full Stack MERN Engineer',
+            company: 'Northwind Labs',
+            verified: true,
+            location: 'Bengaluru',
+            workMode: 'Hybrid',
+            type: 'Full-time',
+            pay: '₹8–12 LPA',
+            fit: 92,
+            skills: ['React', 'Node.js', 'MongoDB', 'Express', 'REST APIs'],
+            rationale: 'Matches React, Node.js, MongoDB & REST APIs on your profile',
+            deadline: '28 Dec 2026',
+            applicants: 42,
+            description: 'Own end-to-end React + Node.js product modules, optimize MongoDB aggregation pipelines, and collaborate closely with product designers.',
+          },
+          {
+            id: 102,
+            title: 'Frontend React Developer Intern',
+            company: 'Brightpath Systems',
+            verified: true,
+            location: 'Remote',
+            workMode: 'Remote',
+            type: 'Internship',
+            pay: '₹25,000/month',
+            fit: 89,
+            skills: ['React', 'JavaScript', 'Tailwind CSS', 'TypeScript'],
+            rationale: 'Strong alignment with React, JavaScript & Tailwind CSS (PPO eligible)',
+            deadline: '24 Dec 2026',
+            applicants: 67,
+            description: 'Build accessible dashboard interfaces in React + Tailwind CSS with automated UI testing and mentorship for full-time PPO conversion.',
+          },
+          {
+            id: 103,
+            title: 'Backend Node.js Engineer',
+            company: 'Meridian FinTech',
+            verified: true,
+            location: 'Pune',
+            workMode: 'On-site',
+            type: 'Full-time',
+            pay: '₹9–14 LPA',
+            fit: 86,
+            skills: ['Node.js', 'Express', 'MongoDB', 'Redis', 'Docker'],
+            rationale: 'Matches Node.js, Express & MongoDB; adding Redis/Docker raises fit to 95%',
+            deadline: '30 Dec 2026',
+            applicants: 29,
+            description: 'Design resilient payment and reconciliation microservices using Node.js, MongoDB transactions, and Redis queues.',
+          },
+          {
+            id: 104,
+            title: 'Software Engineer — Cloud & TypeScript',
+            company: 'CloudScale India',
+            verified: true,
+            location: 'Hyderabad',
+            workMode: 'Hybrid',
+            type: 'Full-time',
+            pay: '₹10–15 LPA',
+            fit: 81,
+            skills: ['React', 'TypeScript', 'Node.js', 'AWS', 'SQL'],
+            rationale: 'Matches React, Node.js & SQL; TypeScript & AWS are recommended next skills',
+            deadline: '04 Jan 2027',
+            applicants: 34,
+            description: 'Develop developer tooling dashboards and serverless workflows on AWS Lambda and PostgreSQL/MongoDB.',
+          },
+          {
+            id: 105,
+            title: 'Associate Product Engineer (Fresher)',
+            company: 'Veridian Stack',
+            verified: false,
+            location: 'Delhi NCR',
+            workMode: 'Hybrid',
+            type: 'Full-time',
+            pay: '₹6–8 LPA',
+            fit: 84,
+            skills: ['JavaScript', 'React', 'SQL', 'Git'],
+            rationale: 'Great entry-level match for JavaScript, React & SQL fundamentals',
+            deadline: '02 Jan 2027',
+            applicants: 51,
+            description: 'Ship customer-facing web workflows alongside senior engineers in fast 2-week product sprints.',
+          },
+          {
+            id: 106,
+            title: 'AI & Full-Stack Intern',
+            company: '7CodeArena Labs',
+            verified: true,
+            location: 'Remote',
+            workMode: 'Remote',
+            type: 'Internship',
+            pay: '₹30,000/month',
+            fit: 94,
+            skills: ['React', 'Node.js', 'Python', 'MongoDB', 'AI APIs'],
+            rationale: 'Top 94% match across your MERN projects and AI integration interest',
+            deadline: '31 Dec 2026',
+            applicants: 19,
+            description: 'Help build intelligent resume scoring, coding challenge evaluators, and conversational career copilots.',
+          },
+        ],
+        savedJobIds: [102, 106],
+        applications: [
+          {
+            id: 'APP-2041',
+            jobId: 101,
+            title: 'Full Stack MERN Engineer',
+            company: 'Northwind Labs',
+            appliedDate: '12 Dec 2026',
+            stageIndex: 3, // Interview
+            status: 'Shortlisted',
+            candidateName: 'Aarav Mehta',
+          },
+          {
+            id: 'APP-2038',
+            jobId: 103,
+            title: 'Backend Node.js Engineer',
+            company: 'Meridian FinTech',
+            appliedDate: '09 Dec 2026',
+            stageIndex: 2, // Technical Test
+            status: 'Technical Test',
+            candidateName: 'Aarav Mehta',
+          },
+        ],
+        interviews: [
+          {
+            id: 1,
+            company: 'Northwind Labs',
+            role: 'Full Stack MERN Engineer',
+            date: '18 Dec 2026',
+            time: '03:00 PM IST',
+            round: 'Round 2 • Technical Architecture',
+            mode: 'Google Meet',
+            status: 'Confirmed',
+          },
+          {
+            id: 2,
+            company: 'Meridian FinTech',
+            role: 'Backend Node.js Engineer',
+            date: '21 Dec 2026',
+            time: '11:30 AM IST',
+            round: 'Round 1 • Coding & APIs',
+            mode: '7CodeArena Live Room',
+            status: 'Scheduled',
+          },
+        ],
+        alerts: [
+          { id: 1, title: 'MERN / React Roles (Remote & Bengaluru)', frequency: 'Daily', active: true },
+          { id: 2, title: 'Paid Software Internships ₹20k+/mo', frequency: 'Instant', active: true },
+        ],
+        notifications: [
+          { id: 1, text: 'Northwind Labs shortlisted you for Round 2 Technical Interview.', time: '25m ago', read: false },
+          { id: 2, text: 'New 94% fit match: AI & Full-Stack Intern at 7CodeArena Labs.', time: '2h ago', read: false },
+          { id: 3, text: 'Your ATS Resume Score improved to 84%.', time: 'Yesterday', read: false },
+        ],
+        messages: [
+          { id: 1, from: 'Northwind Labs Talent Team', role: 'Recruiter', time: 'Today, 11:20 AM', text: 'Hi Aarav! Your portfolio and React/Node project stood out. Looking forward to Thursday at 3:00 PM IST.' },
+          { id: 2, from: 'Brightpath Systems HR', role: 'Recruiter', time: 'Yesterday', text: 'Thanks for saving our Frontend Intern role — applications close on 24 Dec!' },
+        ],
+        documents: [
+          { id: 1, name: 'Aarav_Mehta_FullStack_2026.pdf', size: '245 KB', uploaded: '14 Dec 2026', isDefault: true },
+          { id: 2, name: 'Aarav_Backend_Node_Resume.pdf', size: '218 KB', uploaded: '02 Dec 2026', isDefault: false },
+        ],
+        certificates: [
+          { id: 1, title: '7CodeArena Full-Stack MERN Verified Assessment', score: '94%', date: 'Nov 2026', issuer: '7CodeArena' },
+          { id: 2, title: 'Node.js & MongoDB Performance Engineering', score: '91%', date: 'Oct 2026', issuer: '7CodeArena' },
+        ],
+        chatMessages: [
+          {
+            id: 'welcome',
+            sender: 'bot',
+            type: 'text',
+            text: "Hi Candidate! I'm your **7CodeArena AI Copilot**. Ask me to find matching React/Node.js jobs, audit your ATS resume score, draft a recruiter pitch, or run a live mock interview.",
+          },
+        ],
+      };
+
+      const SIDEBAR_GROUPS = [
+        {
+          heading: 'DISCOVER',
+          items: [
+            { id: 'dashboard', label: 'Dashboard' },
+            { id: 'find-jobs', label: 'Find Jobs' },
+            { id: 'smart-matches', label: 'Smart Matches', badge: 'AI' },
+            { id: 'saved-jobs', label: 'Saved Jobs', countKey: 'saved' },
+            { id: 'job-alerts', label: 'Job Alerts' },
+            { id: 'salary-reviews', label: 'Salary & Reviews' },
+          ],
+        },
+        {
+          heading: 'APPLY & TRACK',
+          items: [
+            { id: 'applications', label: 'My Applications', countKey: 'apps' },
+            { id: 'interviews', label: 'Interviews' },
+            { id: 'messages', label: 'Messages' },
+          ],
+        },
+        {
+          heading: 'PORTFOLIO & RESUME',
+          items: [
+            { id: 'profile', label: 'My Profile' },
+            { id: 'resume-studio', label: 'Resume Studio & ATS', badge: 'AI' },
+            { id: 'portfolio', label: 'Public Portfolio' },
+            { id: 'documents', label: 'Documents & Files' },
+            { id: 'certificates', label: 'Certificates' },
+          ],
+        },
+      ];
+
+      function escapeHtml(str) {
+        return String(str ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function formatBold(text) {
+        return escapeHtml(text).replace(/\*\*(.*?)\*\*/g, '<strong class="font-semibold text-gray-900">$1</strong>');
+      }
+
+      function showToast(msg) {
+        const el = document.getElementById('toastBanner');
+        el.textContent = msg;
+        el.classList.remove('hidden');
+        clearTimeout(showToast._timer);
+        showToast._timer = setTimeout(() => el.classList.add('hidden'), 2800);
+      }
+
+      function computeProfileCompletion() {
+        const p = state.profile;
+        const checks = [
+          Boolean(p.name.trim()),
+          Boolean(p.headline.trim()),
+          Boolean(p.college.trim()),
+          Boolean(p.bio.trim()),
+          p.skills.length >= 4,
+          Boolean(p.github.trim() || p.linkedin.trim()),
+          state.documents.length > 0,
+          p.resumeText.trim().length > 40,
+        ];
+        return Math.round((checks.filter(Boolean).length / checks.length) * 100);
+      }
+
+      function hasApplied(jobId) {
+        return state.applications.some((a) => a.jobId === jobId);
+      }
+
+      function isSaved(jobId) {
+        return state.savedJobIds.includes(jobId);
+      }
+
+      function getFilteredJobs(queryOverride) {
+        const q = (queryOverride !== undefined ? queryOverride : state.searchQuery).trim().toLowerCase();
+        return state.jobs.filter((j) => {
+          if (state.jobFilterMode !== 'All' && j.workMode !== state.jobFilterMode) return false;
+          if (state.jobFilterType !== 'All' && j.type !== state.jobFilterType) return false;
+          if (!q) return true;
+          const tokens = q.split(/\s+/).filter(Boolean);
+          const hay = `${j.title} ${j.company} ${j.location} ${j.workMode} ${j.type} ${j.skills.join(' ')} ${j.description}`.toLowerCase();
+          return tokens.some((t) => hay.includes(t));
+        });
+      }
+
+      // ================================================================
+      // RENDER SIDEBAR & TOPBAR STATE
+      // ================================================================
+      function renderChrome() {
+        const seekerBtn = document.getElementById('modeSeekerBtn');
+        const recruiterBtn = document.getElementById('modeRecruiterBtn');
+        if (state.mode === 'seeker') {
+          seekerBtn.className = 'px-2.5 sm:px-3 py-1.5 text-xs font-semibold rounded-lg bg-[#3B1835] text-white shadow-sm transition';
+          recruiterBtn.className = 'px-2.5 sm:px-3 py-1.5 text-xs font-semibold rounded-lg text-gray-600 hover:text-gray-900 transition';
+          document.getElementById('navProfileTitle').textContent = 'Welcome back, Candidate';
+          document.getElementById('navProfileSub').textContent = 'Software Engineer';
+        } else {
+          recruiterBtn.className = 'px-2.5 sm:px-3 py-1.5 text-xs font-semibold rounded-lg bg-[#3B1835] text-white shadow-sm transition';
+          seekerBtn.className = 'px-2.5 sm:px-3 py-1.5 text-xs font-semibold rounded-lg text-gray-600 hover:text-gray-900 transition';
+          document.getElementById('navProfileTitle').textContent = 'Talent Team • Recruiter';
+          document.getElementById('navProfileSub').textContent = 'Verified Employer';
+        }
+
+        const nav = document.getElementById('sidebarNav');
+        if (state.mode === 'recruiter') {
+          nav.innerHTML = `
+            <div>
+              <div class="px-3 mb-2 text-[11px] font-bold tracking-wider text-gray-400 uppercase">RECRUITER COMMAND</div>
+              <div class="space-y-1">
+                <button type="button" onclick="app.setMode('recruiter'); app.closeMobileSidebar()" class="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold bg-[#3B1835] text-white">
+                  <span>Recruiter Dashboard</span>
+                  <span class="px-1.5 py-0.5 text-[10px] rounded bg-white/20">${state.jobs.length}</span>
+                </button>
+                <button type="button" onclick="app.setMode('seeker'); app.setTab('find-jobs'); app.closeMobileSidebar()" class="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium text-gray-700 hover:bg-gray-100">
+                  <span>Preview Candidate Feed</span>
+                </button>
+              </div>
+            </div>`;
+        } else {
+          nav.innerHTML = SIDEBAR_GROUPS.map((g) => `
+            <div>
+              <div class="px-3 mb-2 text-[11px] font-bold tracking-wider text-gray-400 uppercase">${g.heading}</div>
+              <div class="space-y-1">
+                ${g.items
+                  .map((item) => {
+                    const active = state.tab === item.id;
+                    const countVal = item.countKey === 'saved' ? state.savedJobIds.length : item.countKey === 'apps' ? state.applications.length : null;
+                    return `
+                      <button
+                        type="button"
+                        onclick="app.setTab('${item.id}'); app.closeMobileSidebar()"
+                        class="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs transition ${
+                          active
+                            ? 'bg-[#3B1835] text-white font-semibold shadow-sm'
+                            : 'text-gray-700 hover:bg-[#F4F5F7] font-medium'
+                        }"
+                      >
+                        <span class="truncate">${item.label}</span>
+                        ${item.badge ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${active ? 'bg-sky-200 text-[#3B1835]' : 'bg-sky-100 text-sky-800'}">${item.badge}</span>` : ''}
+                        ${countVal !== null ? `<span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold ${active ? 'bg-white/20 text-white' : 'bg-gray-100 text-gray-700'}">${countVal}</span>` : ''}
+                      </button>
+                    `;
+                  })
+                  .join('')}
+              </div>
+            </div>
+          `).join('');
+        }
+
+        // Notifications badge
+        const unreadCount = state.notifications.filter((n) => !n.read).length;
+        const notifBadge = document.getElementById('notifCountBadge');
+        notifBadge.textContent = unreadCount;
+        notifBadge.classList.toggle('hidden', unreadCount === 0);
+        document.getElementById('notifList').innerHTML = state.notifications
+          .map(
+            (n) => `
+            <div class="p-2.5 rounded-xl border ${n.read ? 'bg-gray-50 border-gray-100' : 'bg-sky-50/70 border-sky-200'} text-xs">
+              <p class="text-gray-800 font-medium">${escapeHtml(n.text)}</p>
+              <span class="text-[10px] text-gray-500 mt-1 block">${escapeHtml(n.time)}</span>
+            </div>`
+          )
+          .join('');
+      }
+
+      // ================================================================
+      // JOB CARD COMPONENT
+      // ================================================================
+      function renderJobCard(j) {
+        const applied = hasApplied(j.id);
+        const saved = isSaved(j.id);
+        return `
+          <article class="bg-white border border-[#E5E7EB] rounded-2xl p-5 flex flex-col justify-between h-full hover:border-[#3B1835]/40 hover:shadow-md transition">
+            <div>
+              <div class="flex items-start justify-between gap-2 mb-3">
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <div class="w-10 h-10 rounded-xl bg-[#3B1835]/10 text-[#3B1835] font-bold text-sm flex items-center justify-center shrink-0">
+                    ${escapeHtml(j.company.charAt(0).toUpperCase())}
+                  </div>
+                  <div class="min-w-0">
+                    <h3 class="text-sm font-bold text-gray-900 leading-snug truncate">${escapeHtml(j.title)}</h3>
+                    <div class="flex items-center gap-1.5 text-xs text-gray-600">
+                      <span class="truncate font-medium">${escapeHtml(j.company)}</span>
+                      ${j.verified ? `<span title="Verified Company" class="inline-flex items-center px-1.5 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200 text-[10px] font-semibold">✓ Verified</span>` : ''}
+                    </div>
+                  </div>
+                </div>
+                <span class="shrink-0 px-2 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-bold">
+                  ${j.fit}% fit
+                </span>
+              </div>
+
+              <div class="flex flex-wrap gap-1.5 mb-3">
+                <span class="px-2 py-0.5 rounded-lg bg-[#F4F5F7] text-gray-700 text-[11px] font-medium">${escapeHtml(j.location)}</span>
+                <span class="px-2 py-0.5 rounded-lg bg-[#F4F5F7] text-gray-700 text-[11px] font-medium">${escapeHtml(j.workMode)}</span>
+                <span class="px-2 py-0.5 rounded-lg bg-[#F4F5F7] text-gray-700 text-[11px] font-medium">${escapeHtml(j.type)}</span>
+                <span class="px-2 py-0.5 rounded-lg bg-purple-50 text-[#3B1835] text-[11px] font-bold">${escapeHtml(j.pay)}</span>
+              </div>
+
+              <div class="flex flex-wrap gap-1 mb-3">
+                ${j.skills.slice(0, 4).map((s) => `<span class="px-2 py-0.5 rounded-md border border-[#E5E7EB] text-[11px] text-gray-600">${escapeHtml(s)}</span>`).join('')}
+              </div>
+
+              <p class="text-xs text-sky-900 bg-sky-50 border border-sky-100 rounded-xl px-3 py-2 mb-4">
+                <strong class="font-semibold">AI Match:</strong> ${escapeHtml(j.rationale)}
+              </p>
+            </div>
+
+            <div class="pt-3 border-t border-[#E5E7EB] flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onclick="app.openJobModal(${j.id})"
+                class="flex-1 py-2 px-3 rounded-xl text-xs font-semibold transition ${
+                  applied
+                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                    : 'bg-[#3B1835] hover:bg-[#4E2146] text-white'
+                }"
+              >
+                ${applied ? '✓ Applied • View' : 'View & Apply'}
+              </button>
+              <button
+                type="button"
+                onclick="app.toggleSaveJob(${j.id})"
+                class="px-3 py-2 rounded-xl text-xs font-semibold border transition ${
+                  saved
+                    ? 'bg-sky-50 text-sky-800 border-sky-300'
+                    : 'bg-white text-gray-700 border-[#E5E7EB] hover:bg-gray-50'
+                }"
+              >
+                ${saved ? '★ Saved' : '☆ Save'}
+              </button>
+            </div>
+          </article>
+        `;
+      }
+
+      // ================================================================
+      // VIEWS RENDERERS
+      // ================================================================
+      function renderDashboard() {
+        const completion = computeProfileCompletion();
+        const todayStr = new Date().toLocaleDateString('en-IN', {
+          weekday: 'long',
+          day: 'numeric',
+          month: 'short',
+          year: 'numeric',
+        });
+        const recommended = getFilteredJobs().slice(0, 4);
+        const kpis = [
+          { label: 'Jobs Applied', val: state.applications.length, sub: '+2 this week', tab: 'applications' },
+          { label: 'Shortlisted', val: state.applications.filter((a) => a.status === 'Shortlisted').length, sub: 'Active stage', tab: 'applications' },
+          { label: 'Upcoming Interviews', val: state.interviews.length, sub: 'Next: 18 Dec', tab: 'interviews' },
+          { label: 'Saved Jobs', val: state.savedJobIds.length, sub: 'Bookmarked roles', tab: 'saved-jobs' },
+          { label: 'Resume Score', val: state.profile.resumeScore + '%', sub: 'ATS Ready', tab: 'resume-studio' },
+          { label: 'Active Job Alerts', val: state.alerts.filter((a) => a.active).length, sub: 'Daily & Instant', tab: 'job-alerts' },
+        ];
+
+        const missingSkills = ['TypeScript', 'Docker', 'Redis', 'AWS Basics'];
+
+        return `
+          <div class="space-y-6">
+            <!-- Hero Banner -->
+            <section class="bg-white border border-[#E5E7EB] rounded-2xl p-6 shadow-sm">
+              <div class="grid grid-cols-1 xl:grid-cols-3 gap-6 items-center">
+                <div class="xl:col-span-2 space-y-3">
+                  <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-[#F4F5F7] border border-[#E5E7EB] text-[11px] font-semibold text-gray-600">
+                    <span>${todayStr}</span>
+                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                    <span>Career Hub Active</span>
+                  </div>
+                  <h1 class="text-2xl sm:text-3xl font-extrabold text-gray-900 tracking-tight">Welcome back, Candidate</h1>
+                  <p class="text-sm text-gray-600">Software Engineer • Discover → Practice → Apply → Get Hired</p>
+                  <div class="flex flex-wrap gap-2.5 pt-1">
+                    <button type="button" onclick="app.setTab('find-jobs')" class="px-4 py-2 rounded-xl bg-[#3B1835] hover:bg-[#4E2146] text-white text-xs font-semibold transition">
+                      Explore Jobs
+                    </button>
+                    <button type="button" onclick="app.setTab('smart-matches')" class="px-4 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-900 border border-sky-200 text-xs font-semibold transition">
+                      Smart Matches AI
+                    </button>
+                    <button type="button" onclick="app.setTab('profile')" class="px-4 py-2 rounded-xl bg-white hover:bg-gray-50 text-gray-800 border border-[#E5E7EB] text-xs font-semibold transition">
+                      Complete Profile
+                    </button>
+                    <button type="button" onclick="app.openAssessmentModal()" class="px-4 py-2 rounded-xl bg-white hover:bg-gray-50 text-gray-800 border border-[#E5E7EB] text-xs font-semibold transition">
+                      Assessments
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Live Profile Completion Card -->
+                <div class="p-4 rounded-2xl bg-[#F4F5F7] border border-[#E5E7EB] space-y-2.5">
+                  <div class="flex items-center justify-between">
+                    <span class="text-xs font-bold text-gray-800">Profile Completion</span>
+                    <span class="text-sm font-extrabold text-[#3B1835]">${completion}%</span>
+                  </div>
+                  <div class="w-full h-2.5 rounded-full bg-gray-200 overflow-hidden">
+                    <div class="h-full rounded-full bg-[#3B1835] transition-all duration-300" style="width:${completion}%"></div>
+                  </div>
+                  <p class="text-[11px] text-gray-600 leading-relaxed">
+                    ${completion === 100 ? 'Your profile & resume are 100% recruiter-ready!' : 'Add skills, portfolio links, or upload a resume to reach 100% visibility.'}
+                  </p>
+                </div>
+              </div>
+            </section>
+
+            <!-- 6-Metric Horizontal KPI Row -->
+            <section class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3.5">
+              ${kpis
+                .map(
+                  (k) => `
+                  <button
+                    type="button"
+                    onclick="app.setTab('${k.tab}')"
+                    class="bg-white border border-[#E5E7EB] rounded-2xl p-4 text-left hover:border-[#3B1835]/40 hover:shadow-sm transition"
+                  >
+                    <div class="text-[11px] font-semibold text-gray-500">${k.label}</div>
+                    <div class="text-2xl font-extrabold text-gray-900 mt-1">${k.val}</div>
+                    <div class="text-[11px] font-medium text-[#3B1835] mt-1">${k.sub}</div>
+                  </button>`
+                )
+                .join('')}
+            </section>
+
+            <!-- Main Grid + Right Widgets -->
+            <div class="grid grid-cols-1 xl:grid-cols-3 gap-6">
+              <section class="xl:col-span-2 space-y-4">
+                <div class="flex items-center justify-between">
+                  <div>
+                    <h2 class="text-lg font-bold text-gray-900">Recommended Jobs &amp; Internships</h2>
+                    <p class="text-xs text-gray-500">Ranked live from your skills &amp; career preferences</p>
+                  </div>
+                  <button type="button" onclick="app.setTab('find-jobs')" class="text-xs font-semibold text-[#3B1835] hover:underline">
+                    View all (${state.jobs.length}) →
+                  </button>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  ${recommended.length ? recommended.map(renderJobCard).join('') : '<div class="col-span-2 bg-white border border-[#E5E7EB] rounded-2xl p-8 text-center text-sm text-gray-500">No jobs match the current search.</div>'}
+                </div>
+              </section>
+
+              <!-- Right Widgets -->
+              <aside class="space-y-5">
+                <!-- Upcoming Interviews -->
+                <div class="bg-white border border-[#E5E7EB] rounded-2xl p-5 space-y-3.5">
+                  <div class="flex items-center justify-between">
+                    <h3 class="text-sm font-bold text-gray-900">Upcoming Interviews</h3>
+                    <button type="button" onclick="app.setTab('interviews')" class="text-xs font-semibold text-[#3B1835] hover:underline">See all</button>
+                  </div>
+                  <div class="space-y-2.5">
+                    ${state.interviews
+                      .map(
+                        (iv) => `
+                        <div class="p-3 rounded-xl bg-[#F4F5F7] border border-[#E5E7EB]">
+                          <div class="flex items-center justify-between gap-2">
+                            <span class="text-xs font-bold text-gray-900">${escapeHtml(iv.company)}</span>
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">${escapeHtml(iv.status)}</span>
+                          </div>
+                          <div class="text-xs text-gray-700 mt-0.5">${escapeHtml(iv.role)}</div>
+                          <div class="text-[11px] text-gray-500 mt-1">${escapeHtml(iv.date)} · ${escapeHtml(iv.time)} · ${escapeHtml(iv.mode)}</div>
+                        </div>`
+                      )
+                      .join('')}
+                  </div>
+                </div>
+
+                <!-- Recommended Skills to Learn (Skill Gap) -->
+                <div class="bg-white border border-[#E5E7EB] rounded-2xl p-5 space-y-3">
+                  <div class="flex items-center justify-between">
+                    <h3 class="text-sm font-bold text-gray-900">Recommended Skills to Learn</h3>
+                    <span class="px-2 py-0.5 rounded-full bg-sky-50 text-sky-800 border border-sky-200 text-[10px] font-bold">Skill Gap</span>
+                  </div>
+                  <p class="text-xs text-gray-600">Adding these skills can boost your % fit across top backend &amp; cloud openings:</p>
+                  <div class="flex flex-wrap gap-1.5">
+                    ${missingSkills
+                      .map((sk) => `<span class="px-2.5 py-1 rounded-full bg-[#F4F5F7] border border-[#E5E7EB] text-xs font-semibold text-gray-800">+ ${sk}</span>`)
+                      .join('')}
+                  </div>
+                  <button
+                    type="button"
+                    onclick="app.openChatWithPrompt('Check my resume ATS score')"
+                    class="w-full py-2 px-3 rounded-xl bg-[#3B1835] hover:bg-[#4E2146] text-white text-xs font-semibold transition"
+                  >
+                    Run Instant AI Skill Gap Audit
+                  </button>
+                </div>
+              </aside>
+            </div>
+          </div>
+        `;
+      }
+
+      function renderFindJobs() {
+        const list = getFilteredJobs();
+        return `
+          <div class="space-y-5">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h1 class="text-2xl font-extrabold text-gray-900">Find Jobs &amp; Internships</h1>
+                <p class="text-xs text-gray-500">${list.length} verified roles matching your filters</p>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <select onchange="app.setJobFilter('mode', this.value)" aria-label="Filter by work mode" class="px-3 py-2 rounded-xl bg-white border border-[#E5E7EB] text-xs font-semibold text-gray-700">
+                  ${['All', 'Remote', 'Hybrid', 'On-site'].map((m) => `<option value="${m}" ${state.jobFilterMode === m ? 'selected' : ''}>Mode: ${m}</option>`).join('')}
+                </select>
+                <select onchange="app.setJobFilter('type', this.value)" aria-label="Filter by job type" class="px-3 py-2 rounded-xl bg-white border border-[#E5E7EB] text-xs font-semibold text-gray-700">
+                  ${['All', 'Full-time', 'Internship'].map((t) => `<option value="${t}" ${state.jobFilterType === t ? 'selected' : ''}>Type: ${t}</option>`).join('')}
+                </select>
+              </div>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+              ${list.length ? list.map(renderJobCard).join('') : '<div class="col-span-full bg-white border border-[#E5E7EB] rounded-2xl p-8 text-center text-sm text-gray-500">No roles matched your search. Clear filters to see all openings.</div>'}
+            </div>
+          </div>
+        `;
+      }
+
+      function renderSmartMatchesSplit() {
+        const matches = getFilteredJobs(state.copilotFilterQuery || state.searchQuery);
+        return `
+          <div class="space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h1 class="text-2xl font-extrabold text-gray-900">Smart Matches AI Copilot</h1>
+                <p class="text-xs text-gray-500">Chat on the left — matching job cards update live on the right</p>
+              </div>
+              ${state.copilotFilterQuery ? `<button type="button" onclick="app.clearCopilotFilter()" class="px-3 py-1.5 rounded-lg bg-white border border-[#E5E7EB] text-xs font-semibold text-gray-700 hover:bg-gray-50">Reset Filter: "${escapeHtml(state.copilotFilterQuery)}" ×</button>` : ''}
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+              <!-- Left: Synced Interactive AI Chat Thread -->
+              <section class="lg:col-span-5 bg-white border border-[#E5E7EB] rounded-2xl shadow-sm flex flex-col h-[600px] overflow-hidden">
+                <div class="px-4 py-3 bg-[#3B1835] text-white flex items-center justify-between">
+                  <div>
+                    <div class="text-sm font-bold">7CodeArena AI Copilot</div>
+                    <div class="text-[11px] text-sky-200">Synced with floating assistant</div>
+                  </div>
+                  <button type="button" onclick="app.clearChat()" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-semibold">Clear</button>
+                </div>
+                <div id="splitChatMessages" class="flex-1 overflow-y-auto thin-scroll p-3.5 space-y-3 bg-[#F4F5F7]"></div>
+                <div id="splitQuickChips" class="px-3 py-2 bg-white border-t border-[#E5E7EB] flex flex-wrap gap-1.5"></div>
+                <form onsubmit="app.handleChatSubmit(event, 'split')" class="p-3 bg-white border-t border-[#E5E7EB] flex items-end gap-2">
+                  <textarea
+                    id="splitChatInput"
+                    rows="1"
+                    placeholder="Ask for React jobs, ATS score, pitch, interview..."
+                    class="flex-1 resize-none px-3 py-2 text-xs sm:text-sm bg-[#F4F5F7] border border-[#E5E7EB] rounded-xl focus:outline-none focus:bg-white focus:border-[#3B1835] max-h-24"
+                    onkeydown="app.handleChatKeydown(event, 'split')"
+                  ></textarea>
+                  <button type="submit" class="px-3.5 py-2 rounded-xl bg-[#3B1835] hover:bg-[#4E2146] text-white text-xs font-semibold">Send</button>
+                </form>
+              </section>
+
+              <!-- Right: Live Filtered Job Cards -->
+              <section class="lg:col-span-7 space-y-3">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-bold text-gray-700">${matches.length} Smart-Matched Roles</span>
+                  <span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-semibold">Live Sync</span>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  ${matches.map(renderJobCard).join('')}
+                </div>
+              </section>
+            </div>
+          </div>
+        `;
+      }
+
+      function renderApplications() {
+        return `
+          <div class="space-y-5">
+            <div>
+              <h1 class="text-2xl font-extrabold text-gray-900">My Applications</h1>
+              <p class="text-xs text-gray-500">Live step-by-step progress timeline for every role you applied to</p>
+            </div>
+
+            <div class="space-y-4">
+              ${state.applications.length === 0
+                ? '<div class="bg-white border border-[#E5E7EB] rounded-2xl p-8 text-center text-sm text-gray-500">No applications yet. Apply with 1-Click from Find Jobs!</div>'
+                : state.applications
+                    .map((a) => {
+                      return `
+                        <article class="bg-white border border-[#E5E7EB] rounded-2xl p-5 space-y-4">
+                          <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                              <div class="flex items-center gap-2">
+                                <h3 class="text-base font-bold text-gray-900">${escapeHtml(a.title)}</h3>
+                                <span class="px-2 py-0.5 rounded-md bg-[#F4F5F7] text-[11px] font-semibold text-gray-600">${escapeHtml(a.id)}</span>
+                              </div>
+                              <p class="text-xs text-gray-600">${escapeHtml(a.company)} • Applied on ${escapeHtml(a.appliedDate)}</p>
+                            </div>
+                            <span class="px-3 py-1 rounded-full text-xs font-bold ${
+                              a.status === 'Rejected'
+                                ? 'bg-red-50 text-red-700 border border-red-200'
+                                : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                            }">
+                              ${escapeHtml(a.status)}
+                            </span>
+                          </div>
+
+                          <!-- 5-Step Progress Timeline -->
+                          <div class="grid grid-cols-5 gap-2 pt-2">
+                            ${TIMELINE_STEPS.map((stepName, idx) => {
+                              const done = a.status !== 'Rejected' && idx <= a.stageIndex;
+                              const current = a.status !== 'Rejected' && idx === a.stageIndex;
+                              return `
+                                <div class="flex flex-col items-center text-center">
+                                  <div class="w-full flex items-center">
+                                    <div class="h-1 flex-1 ${idx === 0 ? 'opacity-0' : done ? 'bg-[#3B1835]' : 'bg-gray-200'}"></div>
+                                    <span class="w-7 h-7 rounded-full text-[11px] font-bold flex items-center justify-center shrink-0 ${
+                                      current
+                                        ? 'bg-[#3B1835] text-white ring-4 ring-[#3B1835]/15'
+                                        : done
+                                        ? 'bg-[#3B1835] text-white'
+                                        : 'bg-gray-100 text-gray-500 border border-gray-200'
+                                    }">
+                                      ${done ? '✓' : idx + 1}
+                                    </span>
+                                    <div class="h-1 flex-1 ${idx === TIMELINE_STEPS.length - 1 ? 'opacity-0' : idx < a.stageIndex && a.status !== 'Rejected' ? 'bg-[#3B1835]' : 'bg-gray-200'}"></div>
+                                  </div>
+                                  <span class="text-[11px] mt-1.5 ${done ? 'font-semibold text-gray-900' : 'text-gray-500'}">${stepName}</span>
+                                </div>`;
+                            }).join('')}
+                          </div>
+                        </article>`;
+                    })
+                    .join('')}
+            </div>
+          </div>
+        `;
+      }
+
+      function renderRecruiterDashboard() {
+        const totalApplicants = state.jobs.reduce((acc, j) => acc + (Number(j.applicants) || 0), 0);
+        return `
+          <div class="space-y-6">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h1 class="text-2xl font-extrabold text-gray-900">Recruiter Command Dashboard</h1>
+                <p class="text-xs text-gray-500">Post jobs directly to the live candidate feed and review applicants</p>
+              </div>
+              <button type="button" onclick="app.setMode('seeker')" class="px-3.5 py-2 rounded-xl bg-white border border-[#E5E7EB] text-xs font-semibold text-gray-700 hover:bg-gray-50">
+                Switch to Candidate View
+              </button>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div class="bg-white border border-[#E5E7EB] rounded-2xl p-5">
+                <div class="text-xs font-semibold text-gray-500">Active Job Postings</div>
+                <div class="text-2xl font-extrabold text-gray-900 mt-1">${state.jobs.length}</div>
+              </div>
+              <div class="bg-white border border-[#E5E7EB] rounded-2xl p-5">
+                <div class="text-xs font-semibold text-gray-500">Total Applicants Across Roles</div>
+                <div class="text-2xl font-extrabold text-[#3B1835] mt-1">${totalApplicants}</div>
+              </div>
+              <div class="bg-white border border-[#E5E7EB] rounded-2xl p-5">
+                <div class="text-xs font-semibold text-gray-500">Candidate Portal Applications</div>
+                <div class="text-2xl font-extrabold text-emerald-700 mt-1">${state.applications.length}</div>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              <!-- Post a New Job Form -->
+              <section class="lg:col-span-5 bg-white border border-[#E5E7EB] rounded-2xl p-5 space-y-4">
+                <h2 class="text-base font-bold text-gray-900">Post a New Job</h2>
+                <form onsubmit="app.handleRecruiterPostJob(event)" class="space-y-3">
+                  <div>
+                    <label class="block text-xs font-semibold text-gray-700 mb-1">Job Title</label>
+                    <input name="title" required placeholder="e.g. Senior React Engineer" class="w-full px-3 py-2 text-sm border border-[#E5E7EB] rounded-xl focus:outline-none focus:border-[#3B1835]" />
+                  </div>
+                  <div class="grid grid-cols-2 gap-3">
+                    <div>
+                      <label class="block text-xs font-semibold text-gray-700 mb-1">Company</label>
+                      <input name="company" required value="7CodeArena Partner" class="w-full px-3 py-2 text-sm border border-[#E5E7EB] rounded-xl focus:outline-none focus:border-[#3B1835]" />
+                    </div>
+                    <div>
+                      <label class="block text-xs font-semibold text-gray-700 mb-1">Location</label>
+                      <input name="location" required value="Bengaluru" class="w-full px-3 py-2 text-sm border border-[#E5E7EB] rounded-xl focus:outline-none focus:border-[#3B1835]" />
+                    </div>
+                  </div>
+                  <div class="grid grid-cols-3 gap-2">
+                    <div>
+                      <label class="block text-xs font-semibold text-gray-700 mb-1">Work Mode</label>
+                      <select name="workMode" class="w-full px-2.5 py-2 text-xs border border-[#E5E7EB] rounded-xl">
+                        <option>Hybrid</option><option>Remote</option><option>On-site</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label class="block text-xs font-semibold text-gray-700 mb-1">Type</label>
+                      <select name="type" class="w-full px-2.5 py-2 text-xs border border-[#E5E7EB] rounded-xl">
+                        <option>Full-time</option><option>Internship</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label class="block text-xs font-semibold text-gray-700 mb-1">Pay (INR)</label>
+                      <input name="pay" required value="₹10–14 LPA" class="w-full px-2.5 py-2 text-xs border border-[#E5E7EB] rounded-xl" />
+                    </div>
+                  </div>
+                  <div>
+                    <label class="block text-xs font-semibold text-gray-700 mb-1">Required Skills (comma-separated)</label>
+                    <input name="skills" required value="React, Node.js, TypeScript, MongoDB" class="w-full px-3 py-2 text-sm border border-[#E5E7EB] rounded-xl focus:outline-none focus:border-[#3B1835]" />
+                  </div>
+                  <div>
+                    <label class="block text-xs font-semibold text-gray-700 mb-1">Role Description</label>
+                    <textarea name="description" rows="2" placeholder="Build scalable product features..." class="w-full px-3 py-2 text-sm border border-[#E5E7EB] rounded-xl focus:outline-none focus:border-[#3B1835]"></textarea>
+                  </div>
+                  <button type="submit" class="w-full py-2.5 px-4 rounded-xl bg-[#3B1835] hover:bg-[#4E2146] text-white text-xs font-bold transition">
+                    Publish Job to Candidate Feed
+                  </button>
+                </form>
+              </section>
+
+              <!-- Applicant Counts & Application Management -->
+              <section class="lg:col-span-7 space-y-5">
+                <div class="bg-white border border-[#E5E7EB] rounded-2xl p-5">
+                  <h2 class="text-base font-bold text-gray-900 mb-3">Live Jobs &amp; Applicant Counts</h2>
+                  <div class="overflow-x-auto">
+                    <table class="w-full text-left text-xs">
+                      <thead>
+                        <tr class="border-b border-[#E5E7EB] text-gray-500">
+                          <th class="py-2 pr-3">Role</th>
+                          <th class="py-2 pr-3">Company</th>
+                          <th class="py-2 pr-3">Pay</th>
+                          <th class="py-2 text-right">Applicants</th>
+                        </tr>
+                      </thead>
+                      <tbody class="divide-y divide-[#E5E7EB]">
+                        ${state.jobs
+                          .map(
+                            (j) => `
+                            <tr>
+                              <td class="py-2.5 pr-3 font-semibold text-gray-900">${escapeHtml(j.title)}</td>
+                              <td class="py-2.5 pr-3 text-gray-600">${escapeHtml(j.company)}</td>
+                              <td class="py-2.5 pr-3 text-[#3B1835] font-semibold">${escapeHtml(j.pay)}</td>
+                              <td class="py-2.5 text-right font-bold text-gray-900">${j.applicants}</td>
+                            </tr>`
+                          )
+                          .join('')}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                <div class="bg-white border border-[#E5E7EB] rounded-2xl p-5 space-y-3">
+                  <h2 class="text-base font-bold text-gray-900">Recent Candidate Applications (Syncs to Candidate Timeline)</h2>
+                  ${state.applications
+                    .map(
+                      (a) => `
+                      <div class="p-3 rounded-xl bg-[#F4F5F7] border border-[#E5E7EB] flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <div class="text-xs font-bold text-gray-900">${escapeHtml(a.candidateName || 'Candidate')} — ${escapeHtml(a.title)}</div>
+                          <div class="text-[11px] text-gray-500">${escapeHtml(a.company)} • Status: <strong>${escapeHtml(a.status)}</strong></div>
+                        </div>
+                        <div class="flex gap-1.5">
+                          <button type="button" onclick="app.recruiterUpdateApp('${a.id}', 'Shortlisted', 3)" class="px-2.5 py-1 rounded-lg bg-[#3B1835] text-white text-[11px] font-semibold">Shortlist</button>
+                          <button type="button" onclick="app.recruiterUpdateApp('${a.id}', 'Offer', 4)" class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-semibold">Offer</button>
+                          <button type="button" onclick="app.recruiterUpdateApp('${a.id}', 'Rejected', 0)" class="px-2.5 py-1 rounded-lg bg-white border border-red-200 text-red-700 text-[11px] font-semibold">Reject</button>
+                        </div>
+                      </div>`
+                    )
+                    .join('')}
+                </div>
+              </section>
+            </div>
+          </div>
+        `;
+      }
+
+      function renderSecondaryTab() {
+        switch (state.tab) {
+          case 'saved-jobs': {
+            const list = state.jobs.filter((j) => isSaved(j.id));
+            return `
+              <div class="space-y-4">
+                <h1 class="text-2xl font-extrabold text-gray-900">Saved Jobs (${list.length})</h1>
+                <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                  ${list.length ? list.map(renderJobCard).join('') : '<div class="col-span-full bg-white border border-[#E5E7EB] rounded-2xl p-8 text-center text-sm text-gray-500">No saved jobs yet. Click Save on any role to bookmark it here.</div>'}
+                </div>
+              </div>`;
+          }
+          case 'job-alerts':
+            return `
+              <div class="space-y-5 max-w-3xl">
+                <h1 class="text-2xl font-extrabold text-gray-900">Job Alerts</h1>
+                <form onsubmit="app.addAlert(event)" class="bg-white border border-[#E5E7EB] rounded-2xl p-5 flex flex-wrap gap-3 items-end">
+                  <div class="flex-1 min-w-[200px]">
+                    <label class="block text-xs font-semibold text-gray-700 mb-1">Alert Keywords / Role</label>
+                    <input name="title" required placeholder="e.g. Remote React Developer" class="w-full px-3 py-2 text-sm border border-[#E5E7EB] rounded-xl focus:outline-none focus:border-[#3B1835]" />
+                  </div>
+                  <div>
+                    <label class="block text-xs font-semibold text-gray-700 mb-1">Frequency</label>
+                    <select name="frequency" class="px-3 py-2 text-sm border border-[#E5E7EB] rounded-xl">
+                      <option>Daily</option><option>Instant</option><option>Weekly</option>
+                    </select>
+                  </div>
+                  <button type="submit" class="px-4 py-2 rounded-xl bg-[#3B1835] hover:bg-[#4E2146] text-white text-xs font-semibold">Create Alert</button>
+                </form>
+                <div class="space-y-3">
+                  ${state.alerts
+                    .map(
+                      (al) => `
+                      <div class="bg-white border border-[#E5E7EB] rounded-2xl p-4 flex items-center justify-between gap-3">
+                        <div>
+                          <div class="text-sm font-bold text-gray-900">${escapeHtml(al.title)}</div>
+                          <div class="text-xs text-gray-500">${escapeHtml(al.frequency)} notifications</div>
+                        </div>
+                        <div class="flex items-center gap-2">
+                          <button type="button" onclick="app.toggleAlert(${al.id})" class="px-3 py-1 rounded-lg text-xs font-semibold ${al.active ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-gray-100 text-gray-600'}">
+                            ${al.active ? 'Active' : 'Paused'}
+                          </button>
+                          <button type="button" onclick="app.deleteAlert(${al.id})" class="px-2.5 py-1 rounded-lg text-xs font-semibold text-red-600 hover:bg-red-50">Delete</button>
+                        </div>
+                      </div>`
+                    )
+                    .join('')}
+                </div>
+              </div>`;
+          case 'salary-reviews':
+            return `
+              <div class="space-y-5">
+                <h1 class="text-2xl font-extrabold text-gray-900">Salary &amp; Company Reviews</h1>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <div class="bg-white border border-[#E5E7EB] rounded-2xl p-5"><div class="text-xs text-gray-500">Avg Fresher Full-Stack</div><div class="text-xl font-extrabold text-[#3B1835] mt-1">₹7.8 LPA</div></div>
+                  <div class="bg-white border border-[#E5E7EB] rounded-2xl p-5"><div class="text-xs text-gray-500">Avg Tech Internship Stipend</div><div class="text-xl font-extrabold text-[#3B1835] mt-1">₹24,500/month</div></div>
+                  <div class="bg-white border border-[#E5E7EB] rounded-2xl p-5"><div class="text-xs text-gray-500">Top Rated Verified Company</div><div class="text-xl font-extrabold text-emerald-700 mt-1">Northwind Labs ★ 4.7</div></div>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div class="bg-white border border-[#E5E7EB] rounded-2xl p-5 space-y-2">
+                    <div class="flex justify-between"><strong class="text-sm">Northwind Labs</strong><span class="text-xs font-bold text-amber-600">★ 4.7 / 5</span></div>
+                    <p class="text-xs text-gray-600">"Clean React codebase, strong engineering mentorship, and transparent two-round coding + architecture interviews."</p>
+                  </div>
+                  <div class="bg-white border border-[#E5E7EB] rounded-2xl p-5 space-y-2">
+                    <div class="flex justify-between"><strong class="text-sm">Brightpath Systems</strong><span class="text-xs font-bold text-amber-600">★ 4.4 / 5</span></div>
+                    <p class="text-xs text-gray-600">"High PPO conversion for interns and practical production exposure on TypeScript UI systems."</p>
+                  </div>
+                </div>
+              </div>`;
+          case 'interviews':
+            return `
+              <div class="space-y-4 max-w-3xl">
+                <h1 class="text-2xl font-extrabold text-gray-900">Interviews</h1>
+                ${state.interviews
+                  .map(
+                    (iv) => `
+                    <div class="bg-white border border-[#E5E7EB] rounded-2xl p-5 flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <h3 class="text-sm font-bold text-gray-900">${escapeHtml(iv.role)} • ${escapeHtml(iv.company)}</h3>
+                        <p class="text-xs text-gray-600 mt-0.5">${escapeHtml(iv.round)}</p>
+                        <p class="text-xs text-gray-500 mt-1">${escapeHtml(iv.date)} at ${escapeHtml(iv.time)} • ${escapeHtml(iv.mode)}</p>
+                      </div>
+                      <button type="button" onclick="app.openChatWithPrompt('Start mock interview')" class="px-3.5 py-2 rounded-xl bg-[#3B1835] text-white text-xs font-semibold">Practice Mock Interview</button>
+                    </div>`
+                  )
+                  .join('')}
+              </div>`;
+          case 'messages':
+            return `
+              <div class="space-y-4 max-w-3xl">
+                <h1 class="text-2xl font-extrabold text-gray-900">Messages</h1>
+                <div class="bg-white border border-[#E5E7EB] rounded-2xl p-5 space-y-3">
+                  ${state.messages
+                    .map(
+                      (m) => `
+                      <div class="p-3.5 rounded-xl bg-[#F4F5F7] border border-[#E5E7EB]">
+                        <div class="flex justify-between text-xs"><strong class="text-gray-900">${escapeHtml(m.from)}</strong><span class="text-gray-500">${escapeHtml(m.time)}</span></div>
+                        <p class="text-xs text-gray-700 mt-1.5">${escapeHtml(m.text)}</p>
+                      </div>`
+                    )
+                    .join('')}
+                  <form onsubmit="app.sendPortalMessage(event)" class="flex gap-2 pt-2">
+                    <input name="msg" required placeholder="Reply to recruiter..." class="flex-1 px-3 py-2 text-sm border border-[#E5E7EB] rounded-xl focus:outline-none focus:border-[#3B1835]" />
+                    <button type="submit" class="px-4 py-2 rounded-xl bg-[#3B1835] text-white text-xs font-semibold">Send</button>
+                  </form>
+                </div>
+              </div>`;
+          case 'profile':
+            return `
+              <div class="space-y-5 max-w-3xl">
+                <div class="flex items-center justify-between">
+                  <h1 class="text-2xl font-extrabold text-gray-900">My Profile</h1>
+                  <span class="px-3 py-1 rounded-full bg-[#3B1835] text-white text-xs font-bold">${computeProfileCompletion()}% Complete</span>
+                </div>
+                <form onsubmit="app.saveProfile(event)" class="bg-white border border-[#E5E7EB] rounded-2xl p-6 space-y-4">
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div><label class="block text-xs font-semibold text-gray-700 mb-1">Full Name</label><input name="name" value="${escapeHtml(state.profile.name)}" class="w-full px-3 py-2 text-sm border border-[#E5E7EB] rounded-xl" /></div>
+                    <div><label class="block text-xs font-semibold text-gray-700 mb-1">Headline</label><input name="headline" value="${escapeHtml(state.profile.headline)}" class="w-full px-3 py-2 text-sm border border-[#E5E7EB] rounded-xl" /></div>
+                    <div><label class="block text-xs font-semibold text-gray-700 mb-1">College / University</label><input name="college" value="${escapeHtml(state.profile.college)}" class="w-full px-3 py-2 text-sm border border-[#E5E7EB] rounded-xl" /></div>
+                    <div><label class="block text-xs font-semibold text-gray-700 mb-1">CGPA</label><input name="cgpa" value="${escapeHtml(state.profile.cgpa)}" class="w-full px-3 py-2 text-sm border border-[#E5E7EB] rounded-xl" /></div>
+                    <div><label class="block text-xs font-semibold text-gray-700 mb-1">GitHub</label><input name="github" value="${escapeHtml(state.profile.github)}" class="w-full px-3 py-2 text-sm border border-[#E5E7EB] rounded-xl" /></div>
+                    <div><label class="block text-xs font-semibold text-gray-700 mb-1">LinkedIn</label><input name="linkedin" value="${escapeHtml(state.profile.linkedin)}" class="w-full px-3 py-2 text-sm border border-[#E5E7EB] rounded-xl" /></div>
+                  </div>
+                  <div>
+                    <label class="block text-xs font-semibold text-gray-700 mb-1">Skills (comma-separated)</label>
+                    <input name="skills" value="${escapeHtml(state.profile.skills.join(', '))}" class="w-full px-3 py-2 text-sm border border-[#E5E7EB] rounded-xl" />
+                  </div>
+                  <div>
+                    <label class="block text-xs font-semibold text-gray-700 mb-1">Bio</label>
+                    <textarea name="bio" rows="3" class="w-full px-3 py-2 text-sm border border-[#E5E7EB] rounded-xl">${escapeHtml(state.profile.bio)}</textarea>
+                  </div>
+                  <button type="submit" class="px-5 py-2.5 rounded-xl bg-[#3B1835] hover:bg-[#4E2146] text-white text-xs font-bold">Save Profile &amp; Update Completion</button>
+                </form>
+              </div>`;
+          case 'resume-studio':
+            return `
+              <div class="space-y-5 max-w-4xl">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h1 class="text-2xl font-extrabold text-gray-900">Resume Studio &amp; ATS</h1>
+                    <p class="text-xs text-gray-500">Edit resume text or run instant ATS keyword analysis</p>
+                  </div>
+                  <span class="px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold">ATS Score: ${state.profile.resumeScore}%</span>
+                </div>
+                <div class="bg-white border border-[#E5E7EB] rounded-2xl p-6 space-y-4">
+                  <textarea id="resumeStudioText" rows="6" class="w-full px-3.5 py-2.5 text-sm border border-[#E5E7EB] rounded-xl focus:outline-none focus:border-[#3B1835]">${escapeHtml(state.profile.resumeText)}</textarea>
+                  <div class="flex flex-wrap gap-2.5">
+                    <button type="button" onclick="app.runAtsFromStudio()" class="px-4 py-2 rounded-xl bg-[#3B1835] hover:bg-[#4E2146] text-white text-xs font-semibold">Analyze ATS Score in AI Copilot</button>
+                    <button type="button" onclick="app.openChatWithPrompt('Generate recruiter pitch')" class="px-4 py-2 rounded-xl bg-sky-50 text-sky-900 border border-sky-200 text-xs font-semibold">Generate Recruiter Pitch</button>
+                  </div>
+                </div>
+              </div>`;
+          case 'portfolio':
+            return `
+              <div class="space-y-5 max-w-3xl">
+                <h1 class="text-2xl font-extrabold text-gray-900">Public Portfolio</h1>
+                <div class="bg-white border border-[#E5E7EB] rounded-2xl p-6 space-y-4">
+                  <div class="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <h2 class="text-xl font-bold text-gray-900">${escapeHtml(state.profile.name)}</h2>
+                      <p class="text-xs text-gray-600">${escapeHtml(state.profile.headline)} • ${escapeHtml(state.profile.college)} (CGPA ${escapeHtml(state.profile.cgpa)})</p>
+                    </div>
+                    <span class="px-3 py-1 rounded-full bg-sky-50 text-sky-800 border border-sky-200 text-xs font-semibold">7codearena.com/u/aarav-mehta</span>
+                  </div>
+                  <p class="text-sm text-gray-700">${escapeHtml(state.profile.bio)}</p>
+                  <div class="flex flex-wrap gap-1.5">
+                    ${state.profile.skills.map((s) => `<span class="px-2.5 py-1 rounded-full bg-[#F4F5F7] border border-[#E5E7EB] text-xs font-semibold">${escapeHtml(s)}</span>`).join('')}
+                  </div>
+                </div>
+              </div>`;
+          case 'documents':
+            return `
+              <div class="space-y-5 max-w-3xl">
+                <h1 class="text-2xl font-extrabold text-gray-900">Documents &amp; Files</h1>
+                <div class="bg-white border border-[#E5E7EB] rounded-2xl p-5 space-y-4">
+                  <label class="block border-2 border-dashed border-[#E5E7EB] hover:border-[#3B1835] rounded-xl p-5 text-center cursor-pointer transition">
+                    <span class="text-xs font-bold text-[#3B1835]">+ Click to upload new Resume PDF / DOCX</span>
+                    <input type="file" accept=".pdf,.doc,.docx" class="hidden" onchange="app.uploadDocument(event)" />
+                  </label>
+                  <div class="space-y-2.5">
+                    ${state.documents
+                      .map(
+                        (d) => `
+                        <div class="p-3 rounded-xl bg-[#F4F5F7] border border-[#E5E7EB] flex items-center justify-between">
+                          <div>
+                            <div class="text-xs font-bold text-gray-900">${escapeHtml(d.name)}</div>
+                            <div class="text-[11px] text-gray-500">${escapeHtml(d.size)} • Uploaded ${escapeHtml(d.uploaded)}</div>
+                          </div>
+                          ${d.isDefault ? '<span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">Default</span>' : ''}
+                        </div>`
+                      )
+                      .join('')}
+                  </div>
+                </div>
+              </div>`;
+          case 'certificates':
+            return `
+              <div class="space-y-4 max-w-3xl">
+                <h1 class="text-2xl font-extrabold text-gray-900">Certificates</h1>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  ${state.certificates
+                    .map(
+                      (c) => `
+                      <div class="bg-white border border-[#E5E7EB] rounded-2xl p-5 space-y-2">
+                        <span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-bold">Verified Score ${escapeHtml(c.score)}</span>
+                        <h3 class="text-sm font-bold text-gray-900">${escapeHtml(c.title)}</h3>
+                        <p class="text-xs text-gray-500">${escapeHtml(c.issuer)} • ${escapeHtml(c.date)}</p>
+                      </div>`
+                    )
+                    .join('')}
+                </div>
+              </div>`;
+          default:
+            return renderDashboard();
+        }
+      }
+
+      function renderMain() {
+        const main = document.getElementById('mainContent');
+        if (state.mode === 'recruiter') {
+          main.innerHTML = renderRecruiterDashboard();
+        } else if (state.tab === 'dashboard') {
+          main.innerHTML = renderDashboard();
+        } else if (state.tab === 'find-jobs') {
+          main.innerHTML = renderFindJobs();
+        } else if (state.tab === 'smart-matches') {
+          main.innerHTML = renderSmartMatchesSplit();
+        } else if (state.tab === 'applications') {
+          main.innerHTML = renderApplications();
+        } else {
+          main.innerHTML = renderSecondaryTab();
+        }
+        renderChats();
+      }
+
+      // ================================================================
+      // DUAL SYNCED AI CHATBOT RENDERER & LOGIC
+      // ================================================================
+      function renderMessageBubble(msg) {
+        if (msg.sender === 'user') {
+          return `
+            <div class="flex justify-end">
+              <div class="max-w-[85%] px-3.5 py-2.5 rounded-2xl rounded-br-sm bg-[#3B1835] text-white text-xs leading-relaxed whitespace-pre-wrap">
+                ${escapeHtml(msg.text)}
+              </div>
+            </div>`;
+        }
+
+        if (msg.type === 'jobs') {
+          return `
+            <div class="flex justify-start">
+              <div class="max-w-[95%] space-y-2 bg-white border border-[#E5E7EB] rounded-2xl rounded-bl-sm p-3 shadow-sm">
+                <p class="text-xs text-gray-800">${formatBold(msg.text)}</p>
+                <div class="space-y-2">
+                  ${msg.jobs
+                    .map((j) => {
+                      const applied = hasApplied(j.id);
+                      return `
+                        <div class="p-2.5 rounded-xl bg-[#F4F5F7] border border-[#E5E7EB] flex items-center justify-between gap-2">
+                          <div class="min-w-0">
+                            <div class="flex items-center gap-1.5">
+                              <span class="text-xs font-bold text-gray-900 truncate">${escapeHtml(j.title)}</span>
+                              <span class="px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold shrink-0">${j.fit}% fit</span>
+                            </div>
+                            <div class="text-[11px] text-gray-600 truncate">${escapeHtml(j.company)} • ${escapeHtml(j.pay)} • ${escapeHtml(j.workMode)}</div>
+                          </div>
+                          <button
+                            type="button"
+                            onclick="app.oneClickApply(${j.id})"
+                            class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold shrink-0 transition ${
+                              applied
+                                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                : 'bg-[#3B1835] hover:bg-[#4E2146] text-white'
+                            }"
+                          >
+                            ${applied ? '✓ Applied' : '1-Click Apply'}
+                          </button>
+                        </div>`;
+                    })
+                    .join('')}
+                </div>
+              </div>
+            </div>`;
+        }
+
+        if (msg.type === 'ats') {
+          return `
+            <div class="flex justify-start">
+              <div class="max-w-[95%] bg-white border border-[#E5E7EB] rounded-2xl rounded-bl-sm p-3.5 shadow-sm space-y-2.5">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-bold text-gray-900">Instant ATS Resume Audit</span>
+                  <span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-extrabold">${msg.score}/100</span>
+                </div>
+                <div class="w-full h-2 rounded-full bg-gray-100 overflow-hidden">
+                  <div class="h-full bg-emerald-600 rounded-full" style="width:${msg.score}%"></div>
+                </div>
+                <div>
+                  <div class="text-[11px] font-semibold text-gray-700 mb-1">Strong Skills Detected:</div>
+                  <div class="flex flex-wrap gap-1">
+                    ${msg.strong.map((s) => `<span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-semibold">✓ ${escapeHtml(s)}</span>`).join('')}
+                  </div>
+                </div>
+                <div>
+                  <div class="text-[11px] font-semibold text-gray-700 mb-1">Missing High-Impact Keywords:</div>
+                  <div class="flex flex-wrap gap-1">
+                    ${msg.missing.map((s) => `<span class="px-2 py-0.5 rounded-full bg-sky-50 text-sky-800 border border-sky-200 text-[10px] font-semibold">+ ${escapeHtml(s)}</span>`).join('')}
+                  </div>
+                </div>
+                <p class="text-[11px] text-gray-600">${escapeHtml(msg.tip)}</p>
+              </div>
+            </div>`;
+        }
+
+        if (msg.type === 'pitch') {
+          return `
+            <div class="flex justify-start">
+              <div class="max-w-[95%] bg-white border border-[#E5E7EB] rounded-2xl rounded-bl-sm p-3.5 shadow-sm space-y-2.5">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-bold text-gray-900">Tailored Recruiter Pitch</span>
+                  <button
+                    type="button"
+                    onclick="app.copyPitch('${msg.id}', this)"
+                    class="px-2.5 py-1 rounded-lg bg-[#3B1835] hover:bg-[#4E2146] text-white text-[11px] font-semibold transition"
+                  >
+                    Copy
+                  </button>
+                </div>
+                <pre class="whitespace-pre-wrap font-sans text-xs text-gray-700 bg-[#F4F5F7] border border-[#E5E7EB] rounded-xl p-2.5">${escapeHtml(msg.pitch)}</pre>
+              </div>
+            </div>`;
+        }
+
+        if (msg.type === 'interview-eval') {
+          return `
+            <div class="flex justify-start">
+              <div class="max-w-[95%] bg-white border border-[#E5E7EB] rounded-2xl rounded-bl-sm p-3.5 shadow-sm space-y-2">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-bold text-gray-900">Answer Evaluation</span>
+                  <span class="px-2 py-0.5 rounded-full bg-sky-50 text-sky-900 border border-sky-200 text-xs font-extrabold">${msg.score} / 10</span>
+                </div>
+                <p class="text-xs text-gray-700">${formatBold(msg.feedback)}</p>
+                ${msg.nextQuestion ? `<div class="p-2.5 rounded-xl bg-[#F4F5F7] border border-[#E5E7EB] text-xs text-gray-900">${formatBold(msg.nextQuestion)}</div>` : ''}
+              </div>
+            </div>`;
+        }
+
+        return `
+          <div class="flex justify-start">
+            <div class="max-w-[88%] px-3.5 py-2.5 rounded-2xl rounded-bl-sm bg-white border border-[#E5E7EB] text-xs text-gray-800 leading-relaxed shadow-sm whitespace-pre-wrap">${formatBold(msg.text)}</div>
+          </div>`;
+      }
+
+      function renderChipsHtml(source) {
+        return QUICK_CHIPS.map(
+          (chip) => `
+          <button
+            type="button"
+            onclick="app.sendChatPrompt('${escapeHtml(chip)}')"
+            class="px-2.5 py-1 rounded-full bg-[#F7EFF6] hover:bg-sky-50 text-[#3B1835] hover:text-sky-900 border border-[#E9D5E6] hover:border-sky-200 text-[11px] font-semibold transition"
+          >
+            ${escapeHtml(chip)}
+          </button>`
+        ).join('');
+      }
+
+      function renderChats() {
+        const typingBubble = state.isBotTyping
+          ? `<div class="flex justify-start"><div class="px-3.5 py-2.5 rounded-2xl rounded-bl-sm bg-white border border-[#E5E7EB] inline-flex items-center gap-1.5"><span class="w-1.5 h-1.5 rounded-full bg-[#3B1835] typing-dot"></span><span class="w-1.5 h-1.5 rounded-full bg-[#3B1835] typing-dot"></span><span class="w-1.5 h-1.5 rounded-full bg-[#3B1835] typing-dot"></span></div></div>`
+          : '';
+
+        const html = state.chatMessages.map(renderMessageBubble).join('') + typingBubble;
+        const floatBox = document.getElementById('floatingChatMessages');
+        if (floatBox) {
+          floatBox.innerHTML = html;
+          floatBox.scrollTop = floatBox.scrollHeight;
+        }
+        const floatChips = document.getElementById('floatingQuickChips');
+        if (floatChips) floatChips.innerHTML = renderChipsHtml('floating');
+
+        const splitBox = document.getElementById('splitChatMessages');
+        if (splitBox) {
+          splitBox.innerHTML = html;
+          splitBox.scrollTop = splitBox.scrollHeight;
+        }
+        const splitChips = document.getElementById('splitQuickChips');
+        if (splitChips) splitChips.innerHTML = renderChipsHtml('split');
+
+        // Toggle collapsed/open floating drawer
+        const drawer = document.getElementById('chatDrawer');
+        const collapsedBtn = document.getElementById('chatCollapsedBtn');
+        if (state.chatOpen) {
+          drawer.classList.remove('hidden');
+          collapsedBtn.classList.add('hidden');
+          collapsedBtn.classList.remove('inline-flex');
+        } else {
+          drawer.classList.add('hidden');
+          collapsedBtn.classList.remove('hidden');
+          collapsedBtn.classList.add('inline-flex');
+        }
+      }
+
+      function generateBotReply(userText) {
+        const lower = userText.toLowerCase();
+
+        // Active multi-turn mock interview evaluation
+        if (state.mockInterview.active && !lower.includes('find ') && !lower.includes('ats') && !lower.includes('pitch')) {
+          if (lower === 'stop' || lower === 'end interview' || lower === 'exit') {
+            state.mockInterview = { active: false, step: 0 };
+            return { sender: 'bot', type: 'text', text: 'Mock interview ended. Great practice! Click **Start mock interview** anytime to run another session.' };
+          }
+          const idx = state.mockInterview.step;
+          const qObj = MOCK_QUESTIONS[idx];
+          const matched = qObj.keywords.filter((kw) => lower.includes(kw));
+          const lenBonus = userText.trim().split(/\s+/).length >= 12 ? 1.5 : 0;
+          const rawScore = Math.min(9.8, Math.max(5.5, 5.5 + matched.length * 1.1 + lenBonus));
+          const score = rawScore.toFixed(1);
+          const nextIdx = idx + 1;
+
+          if (nextIdx < MOCK_QUESTIONS.length) {
+            state.mockInterview.step = nextIdx;
+            return {
+              sender: 'bot',
+              type: 'interview-eval',
+              score,
+              feedback: `${matched.length ? `Good coverage of **${matched.join(', ')}**. ` : 'Try explaining the mechanism with concrete lifecycle/code examples. '}Ideal point: ${qObj.idealHint}`,
+              nextQuestion: MOCK_QUESTIONS[nextIdx].q,
+            };
+          }
+          state.mockInterview = { active: false, step: 0 };
+          return {
+            sender: 'bot',
+            type: 'interview-eval',
+            score,
+            feedback: `Mock Interview Complete! Ideal point: ${qObj.idealHint} Overall readiness looks strong for SDE / MERN rounds.`,
+            nextQuestion: null,
+          };
+        }
+
+        // Start Mock Interview
+        if (lower.includes('mock') || lower.includes('interview')) {
+          state.mockInterview = { active: true, step: 0 };
+          return {
+            sender: 'bot',
+            type: 'text',
+            text: `Starting **7CodeArena Technical Mock Interview** (3 questions). Type your answer directly below:\n\n${MOCK_QUESTIONS[0].q}`,
+          };
+        }
+
+        // ATS & Skill Gap Audit
+        if (lower.includes('ats') || lower.includes('resume') || lower.includes('score') || lower.includes('audit')) {
+          const textLower = state.profile.resumeText.toLowerCase();
+          const targetKeywords = ['React', 'Node.js', 'JavaScript', 'MongoDB', 'TypeScript', 'Docker', 'Redis', 'AWS', 'SQL'];
+          const strong = targetKeywords.filter((k) => textLower.includes(k.toLowerCase()) || state.profile.skills.some((s) => s.toLowerCase() === k.toLowerCase()));
+          const missing = targetKeywords.filter((k) => !strong.includes(k));
+          const score = Math.min(96, Math.max(72, 62 + strong.length * 4));
+          state.profile.resumeScore = score;
+          return {
+            sender: 'bot',
+            type: 'ats',
+            score,
+            strong,
+            missing,
+            tip: 'Tip: Include quantified metrics (e.g., "Reduced API response time by 40%") and add missing target keywords in your Skills & Projects.',
+          };
+        }
+
+        // Recruiter Pitch / Cover Letter
+        if (lower.includes('pitch') || lower.includes('cover letter') || lower.includes('message')) {
+          const topJob = state.jobs[0];
+          const pitch = `Hi ${topJob.company} Hiring Team,\n\nI'm ${state.profile.name} (${state.profile.college}, CGPA ${state.profile.cgpa}), a full-stack developer specializing in ${state.profile.skills.slice(0, 4).join(', ')}. I recently built production-ready MERN modules and noticed your ${topJob.title} (${topJob.pay}) opening—my experience aligns at ${topJob.fit}% with your stack.\n\nWould love 10 minutes to share how I can contribute immediately.\nPortfolio: ${state.profile.portfolio} | GitHub: ${state.profile.github}`;
+          return {
+            id: 'pitch-' + Date.now(),
+            sender: 'bot',
+            type: 'pitch',
+            pitch,
+          };
+        }
+
+        // Conversational Job Search + Live Split-View Sync
+        if (lower.includes('job') || lower.includes('find') || lower.includes('react') || lower.includes('node') || lower.includes('intern') || lower.includes('remote')) {
+          const cleanFilter = lower
+            .replace(/\b(find|show|me|jobs|roles|for|with|and|please|any)\b/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim();
+          state.copilotFilterQuery = cleanFilter;
+          const matching = getFilteredJobs(cleanFilter).slice(0, 3);
+          return {
+            sender: 'bot',
+            type: 'jobs',
+            text: matching.length
+              ? `Found **${matching.length} top matches** for you${cleanFilter ? ` matching "${cleanFilter}"` : ''}:`
+              : 'Here are our top overall matches from 7CodeArena:',
+            jobs: matching.length ? matching : state.jobs.slice(0, 3),
+          };
+        }
+
+        return {
+          sender: 'bot',
+          type: 'text',
+          text: 'I can help you **find React & Node.js jobs**, **check your resume ATS score**, **generate a recruiter pitch**, or **start a mock interview**. Try one of the quick prompt chips below!',
+        };
+      }
+
+      // ================================================================
+      // PUBLIC CONTROLLER API
+      // ================================================================
+      window.app = {
+        setTab(tab) {
+          state.mode = 'seeker';
+          state.tab = tab;
+          renderChrome();
+          renderMain();
+        },
+        setMode(mode) {
+          state.mode = mode;
+          renderChrome();
+          renderMain();
+        },
+        setJobFilter(kind, value) {
+          if (kind === 'mode') state.jobFilterMode = value;
+          if (kind === 'type') state.jobFilterType = value;
+          renderMain();
+        },
+        clearCopilotFilter() {
+          state.copilotFilterQuery = '';
+          renderMain();
+        },
+        toggleSaveJob(jobId) {
+          if (isSaved(jobId)) {
+            state.savedJobIds = state.savedJobIds.filter((id) => id !== jobId);
+            showToast('Removed from Saved Jobs');
+          } else {
+            state.savedJobIds = [...state.savedJobIds, jobId];
+            showToast('Saved to your bookmarks');
+          }
+          renderChrome();
+          renderMain();
+        },
+        oneClickApply(jobId) {
+          const job = state.jobs.find((j) => j.id === jobId);
+          if (!job) return;
+          if (hasApplied(jobId)) {
+            showToast(`Already applied to ${job.title}`);
+            return;
+          }
+          const newId = 'APP-' + (2042 + state.applications.length);
+          state.applications.unshift({
+            id: newId,
+            jobId: job.id,
+            title: job.title,
+            company: job.company,
+            appliedDate: 'Today',
+            stageIndex: 0,
+            status: 'Applied',
+            candidateName: state.profile.name,
+          });
+          job.applicants = (Number(job.applicants) || 0) + 1;
+          state.notifications.unshift({
+            id: Date.now(),
+            text: `Application ${newId} submitted for ${job.title} at ${job.company}.`,
+            time: 'Just now',
+            read: false,
+          });
+          showToast(`1-Click Applied to ${job.title} (${newId})`);
+          renderChrome();
+          renderMain();
+        },
+        openJobModal(jobId) {
+          const j = state.jobs.find((x) => x.id === jobId);
+          if (!j) return;
+          const applied = hasApplied(j.id);
+          const root = document.getElementById('modalRoot');
+          const card = document.getElementById('modalCard');
+          card.innerHTML = `
+            <div class="p-6 space-y-4">
+              <div class="flex items-start justify-between gap-3">
+                <div>
+                  <span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold">${j.fit}% fit</span>
+                  <h2 class="text-xl font-extrabold text-gray-900 mt-2">${escapeHtml(j.title)}</h2>
+                  <p class="text-xs text-gray-600">${escapeHtml(j.company)} • ${escapeHtml(j.location)} (${escapeHtml(j.workMode)}) • ${escapeHtml(j.pay)}</p>
+                </div>
+                <button type="button" onclick="app.closeModal()" aria-label="Close modal" class="w-8 h-8 rounded-lg border border-[#E5E7EB] text-gray-500 hover:bg-gray-50">✕</button>
+              </div>
+              <p class="text-sm text-gray-700 leading-relaxed">${escapeHtml(j.description)}</p>
+              <div class="flex flex-wrap gap-1.5">
+                ${j.skills.map((s) => `<span class="px-2.5 py-1 rounded-lg bg-[#F4F5F7] border border-[#E5E7EB] text-xs font-semibold">${escapeHtml(s)}</span>`).join('')}
+              </div>
+              <div class="p-3 rounded-xl bg-sky-50 border border-sky-200 text-xs text-sky-900">
+                <strong>Resume attached:</strong> ${escapeHtml(state.profile.resumeName)} (ATS ${state.profile.resumeScore}%)
+              </div>
+              <div class="flex items-center justify-end gap-2 pt-2 border-t border-[#E5E7EB]">
+                <button type="button" onclick="app.closeModal()" class="px-4 py-2 rounded-xl border border-[#E5E7EB] text-xs font-semibold text-gray-700">Close</button>
+                <button type="button" ${applied ? 'disabled' : ''} onclick="app.oneClickApply(${j.id}); app.closeModal()" class="px-5 py-2 rounded-xl text-xs font-bold ${applied ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-[#3B1835] hover:bg-[#4E2146] text-white'}">
+                  ${applied ? '✓ Already Applied' : '1-Click Apply Now'}
+                </button>
+              </div>
+            </div>`;
+          root.classList.remove('hidden');
+        },
+        openAssessmentModal() {
+          const root = document.getElementById('modalRoot');
+          const card = document.getElementById('modalCard');
+          card.innerHTML = `
+            <div class="p-6 space-y-4">
+              <div class="flex items-center justify-between">
+                <h2 class="text-lg font-extrabold text-gray-900">7CodeArena Verified Skill Assessments</h2>
+                <button type="button" onclick="app.closeModal()" class="w-8 h-8 rounded-lg border border-[#E5E7EB] text-gray-500">✕</button>
+              </div>
+              <div class="space-y-2.5">
+                <div class="p-3.5 rounded-xl bg-[#F4F5F7] border border-[#E5E7EB] flex items-center justify-between">
+                  <div><div class="text-xs font-bold">React &amp; Frontend Architecture</div><div class="text-[11px] text-gray-500">Completed • Score 94%</div></div>
+                  <span class="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-bold">Verified</span>
+                </div>
+                <div class="p-3.5 rounded-xl bg-[#F4F5F7] border border-[#E5E7EB] flex items-center justify-between">
+                  <div><div class="text-xs font-bold">Node.js &amp; MongoDB Performance</div><div class="text-[11px] text-gray-500">20 mins • Live AI Practice</div></div>
+                  <button type="button" onclick="app.closeModal(); app.openChatWithPrompt('Start mock interview')" class="px-3 py-1.5 rounded-lg bg-[#3B1835] text-white text-xs font-semibold">Practice via AI</button>
+                </div>
+              </div>
+            </div>`;
+          root.classList.remove('hidden');
+        },
+        closeModal() {
+          document.getElementById('modalRoot').classList.add('hidden');
+        },
+        toggleNotifications() {
+          document.getElementById('notifPopover').classList.toggle('hidden');
+        },
+        markAllNotifsRead() {
+          state.notifications = state.notifications.map((n) => ({ ...n, read: true }));
+          renderChrome();
+        },
+        openChatDrawer() {
+          state.chatOpen = true;
+          renderChats();
+          setTimeout(() => document.getElementById('floatingChatInput')?.focus(), 50);
+        },
+        toggleChatDrawer(open) {
+          state.chatOpen = open;
+          renderChats();
+        },
+        clearChat() {
+          state.mockInterview = { active: false, step: 0 };
+          state.copilotFilterQuery = '';
+          state.chatMessages = [
+            {
+              id: 'welcome-' + Date.now(),
+              sender: 'bot',
+              type: 'text',
+              text: "Chat cleared! Ask me to find jobs, audit your resume ATS score, draft a recruiter pitch, or start a mock interview.",
+            },
+          ];
+          renderMain();
+        },
+        sendChatPrompt(text) {
+          const clean = String(text || '').trim();
+          if (!clean || state.isBotTyping) return;
+          state.chatMessages.push({ id: 'u-' + Date.now(), sender: 'user', text: clean });
+          state.isBotTyping = true;
+          renderChats();
+
+          setTimeout(() => {
+            const reply = generateBotReply(clean);
+            state.chatMessages.push({ id: 'b-' + Date.now(), ...reply });
+            state.isBotTyping = false;
+            renderMain();
+          }, 420);
+        },
+        openChatWithPrompt(text) {
+          state.chatOpen = true;
+          this.sendChatPrompt(text);
+        },
+        handleChatSubmit(e, source) {
+          e.preventDefault();
+          const inputId = source === 'split' ? 'splitChatInput' : 'floatingChatInput';
+          const el = document.getElementById(inputId);
+          if (!el) return;
+          const val = el.value.trim();
+          if (!val) return;
+          el.value = '';
+          this.sendChatPrompt(val);
+        },
+        handleChatKeydown(e, source) {
+          if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            this.handleChatSubmit(e, source);
+          }
+        },
+        copyPitch(msgId, btnEl) {
+          const msg = state.chatMessages.find((m) => m.id === msgId);
+          if (!msg) return;
+          const text = msg.pitch || '';
+          if (navigator.clipboard) {
+            navigator.clipboard.writeText(text).catch(() => {});
+          }
+          if (btnEl) {
+            btnEl.textContent = 'Copied!';
+            setTimeout(() => { btnEl.textContent = 'Copy'; }, 1800);
+          }
+          showToast('Recruiter pitch copied to clipboard');
+        },
+        handleRecruiterPostJob(e) {
+          e.preventDefault();
+          const fd = new FormData(e.target);
+          const skills = String(fd.get('skills') || '').split(',').map((s) => s.trim()).filter(Boolean);
+          const overlap = skills.filter((s) => state.profile.skills.some((ps) => ps.toLowerCase() === s.toLowerCase())).length;
+          const fit = Math.min(97, Math.max(76, 72 + overlap * 6));
+          const newJob = {
+            id: Date.now(),
+            title: String(fd.get('title')).trim(),
+            company: String(fd.get('company')).trim(),
+            verified: true,
+            location: String(fd.get('location')).trim(),
+            workMode: String(fd.get('workMode')),
+            type: String(fd.get('type')),
+            pay: String(fd.get('pay')).trim(),
+            fit,
+            skills,
+            rationale: `New recruiter post matching ${overlap || 1} core skill(s) on your profile`,
+            deadline: '15 Jan 2027',
+            applicants: 0,
+            description: String(fd.get('description') || 'Exciting engineering opportunity on 7CodeArena.').trim(),
+          };
+          state.jobs.unshift(newJob);
+          state.notifications.unshift({
+            id: Date.now() + 1,
+            text: `New job posted: ${newJob.title} at ${newJob.company} (${newJob.fit}% fit).`,
+            time: 'Just now',
+            read: false,
+          });
+          e.target.reset();
+          showToast(`Published "${newJob.title}" to Candidate Feed!`);
+          renderChrome();
+          renderMain();
+        },
+        recruiterUpdateApp(appId, status, stageIndex) {
+          const item = state.applications.find((a) => a.id === appId);
+          if (!item) return;
+          item.status = status;
+          item.stageIndex = stageIndex;
+          showToast(`Updated ${item.id} to ${status}`);
+          renderChrome();
+          renderMain();
+        },
+        addAlert(e) {
+          e.preventDefault();
+          const fd = new FormData(e.target);
+          state.alerts.unshift({
+            id: Date.now(),
+            title: String(fd.get('title')).trim(),
+            frequency: String(fd.get('frequency')),
+            active: true,
+          });
+          e.target.reset();
+          showToast('Job Alert created');
+          renderMain();
+        },
+        toggleAlert(id) {
+          const al = state.alerts.find((a) => a.id === id);
+          if (al) al.active = !al.active;
+          renderMain();
+        },
+        deleteAlert(id) {
+          state.alerts = state.alerts.filter((a) => a.id !== id);
+          renderMain();
+        },
+        sendPortalMessage(e) {
+          e.preventDefault();
+          const fd = new FormData(e.target);
+          const txt = String(fd.get('msg') || '').trim();
+          if (!txt) return;
+          state.messages.push({ id: Date.now(), from: state.profile.name + ' (You)', time: 'Just now', text: txt });
+          e.target.reset();
+          renderMain();
+        },
+        saveProfile(e) {
+          e.preventDefault();
+          const fd = new FormData(e.target);
+          state.profile.name = String(fd.get('name') || '').trim();
+          state.profile.headline = String(fd.get('headline') || '').trim();
+          state.profile.college = String(fd.get('college') || '').trim();
+          state.profile.cgpa = String(fd.get('cgpa') || '').trim();
+          state.profile.github = String(fd.get('github') || '').trim();
+          state.profile.linkedin = String(fd.get('linkedin') || '').trim();
+          state.profile.bio = String(fd.get('bio') || '').trim();
+          state.profile.skills = String(fd.get('skills') || '').split(',').map((s) => s.trim()).filter(Boolean);
+          showToast('Profile saved! Completion updated live.');
+          renderMain();
+        },
+        runAtsFromStudio() {
+          const txt = document.getElementById('resumeStudioText')?.value || '';
+          state.profile.resumeText = txt;
+          this.openChatWithPrompt('Check my resume ATS score');
+        },
+        uploadDocument(e) {
+          const f = e.target.files?.[0];
+          if (!f) return;
+          state.documents.unshift({
+            id: Date.now(),
+            name: f.name,
+            size: Math.max(1, Math.round(f.size / 1024)) + ' KB',
+            uploaded: 'Just now',
+            isDefault: false,
+          });
+          state.profile.resumeName = f.name;
+          showToast(`Uploaded ${f.name}`);
+          renderMain();
+        },
+        closeMobileSidebar() {
+          document.getElementById('sidebar').classList.add('-translate-x-full');
+          document.getElementById('sidebarBackdrop').classList.add('hidden');
+        },
+      };
+
+      // Wire Global Search + Mobile Sidebar + Esc Close
+      const syncSearch = (val) => {
+        state.searchQuery = val;
+        document.getElementById('globalSearchInput').value = val;
+        document.getElementById('mobileSearchInput').value = val;
+        renderMain();
+      };
+      document.getElementById('globalSearchInput').addEventListener('input', (e) => syncSearch(e.target.value));
+      document.getElementById('mobileSearchInput').addEventListener('input', (e) => syncSearch(e.target.value));
+
+      document.getElementById('mobileMenuBtn').addEventListener('click', () => {
+        document.getElementById('sidebar').classList.toggle('-translate-x-full');
+        document.getElementById('sidebarBackdrop').classList.toggle('hidden');
+      });
+
+      document.getElementById('modalRoot').addEventListener('click', (e) => {
+        if (e.target.id === 'modalRoot') window.app.closeModal();
+      });
+
+      document.addEventListener('click', (e) => {
+        const notifBtn = document.getElementById('notifBtn');
+        const notifPop = document.getElementById('notifPopover');
+        if (!notifBtn.contains(e.target) && !notifPop.contains(e.target)) {
+          notifPop.classList.add('hidden');
+        }
+      });
+
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          window.app.closeModal();
+          window.app.closeMobileSidebar();
+        }
+      });
+
+      renderChrome();
+      renderMain();
+    })();
+  </script>
+</body>
+</html>

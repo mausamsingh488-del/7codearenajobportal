@@ -1,26 +1,66 @@
+import crypto from 'node:crypto'
 import { firebaseAuth, isFirebaseConfigured } from '../config/firebase.js'
 import { User } from '../models/index.js'
 import { getUserByUid, upsertUser } from '../utils/helpers.js'
 
+function parseCookies(cookieHeader = '') {
+  const cookies = {}
+  for (const part of String(cookieHeader).split(';')) {
+    const idx = part.indexOf('=')
+    if (idx === -1) continue
+    const key = part.slice(0, idx).trim()
+    const val = part.slice(idx + 1).trim()
+    if (key) cookies[key] = decodeURIComponent(val)
+  }
+  return cookies
+}
+
+function verifyJwtHs256(token, secret) {
+  const parts = String(token || '').split('.')
+  if (parts.length !== 3) return null
+  const [headerB64, payloadB64, sigB64] = parts
+  const expected = crypto
+    .createHmac('sha256', secret)
+    .update(`${headerB64}.${payloadB64}`)
+    .digest('base64url')
+  const a = Buffer.from(sigB64)
+  const b = Buffer.from(expected)
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null
+  const payload = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf-8'))
+  if (payload.exp && Date.now() >= payload.exp * 1000) return null
+  return payload
+}
+
 /**
- * Verify Firebase ID Token from Authorization header
- * Expected format: Bearer <idToken>
+ * Verify Firebase ID Token (Authorization: Bearer) or Main Platform JWT Cookie (`token`)
  */
 export const verifyFirebaseToken = async (req, res, next) => {
   try {
     const authHeader = req.headers.authorization || req.headers.Authorization
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
-      return res.status(401).json({ error: 'Missing or malformed Authorization header. Expected: Bearer <idToken>' })
-    }
+    const cookies = parseCookies(req.headers.cookie)
+    const bearerToken = authHeader && authHeader.startsWith('Bearer ') ? authHeader.split('Bearer ')[1].trim() : null
+    const cookieToken = cookies.token || null
+    const token = bearerToken || cookieToken
 
-    const token = authHeader.split('Bearer ')[1].trim()
     if (!token) {
-      return res.status(401).json({ error: 'Empty bearer token provided' })
+      return res.status(401).json({ error: 'Authentication required. Missing Authorization header or session token.' })
     }
 
     let decoded = null
 
-    if (isFirebaseConfigured && firebaseAuth) {
+    if (cookieToken && !bearerToken && process.env.JWT_SECRET_KEY) {
+      const jwtPayload = verifyJwtHs256(cookieToken, process.env.JWT_SECRET_KEY)
+      if (!jwtPayload) {
+        return res.status(401).json({ error: 'Invalid or expired session token' })
+      }
+      decoded = {
+        uid: String(jwtPayload.id || jwtPayload._id || jwtPayload.uid || ''),
+        email: jwtPayload.emailId || jwtPayload.email || '',
+        name: jwtPayload.username || jwtPayload.name || 'User',
+        role: jwtPayload.role || 'user',
+        email_verified: true
+      }
+    } else if (isFirebaseConfigured && firebaseAuth) {
       try {
         decoded = await firebaseAuth.verifyIdToken(token)
       } catch (err) {
@@ -85,17 +125,22 @@ export const verifyFirebaseToken = async (req, res, next) => {
       if (dbUser.status === 'suspended') {
         return res.status(403).json({ error: 'Account suspended. Please contact administrator.' })
       }
-      req.user = dbUser
+      const userObj = { ...dbUser, _id: dbUser._id || dbUser.uid }
+      req.user = userObj
+      req.result = userObj
     } else {
-      // Fallback object for users during initial registration before register-profile finishes
-      req.user = {
+      const userObj = {
+        _id: decoded.uid,
         uid: decoded.uid,
         email: decoded.email || '',
         name: decoded.name || 'User',
         role: decoded.role || 'user',
         status: 'approved',
-        emailVerified: !!decoded.email_verified
+        emailVerified: !!decoded.email_verified,
+        battleArenaLevel: 1
       }
+      req.user = userObj
+      req.result = userObj
     }
 
     next()
@@ -116,7 +161,7 @@ export const requireRole = (...roles) => {
     }
 
     // superadmin always has access across all protected role endpoints
-    if (req.user.role === 'superadmin') {
+    if (req.user.role === 'superadmin' || req.user.role === 'super_admin') {
       return next()
     }
 
@@ -139,7 +184,7 @@ export const requireApprovedAdmin = (req, res, next) => {
     return res.status(401).json({ error: 'Authentication required' })
   }
 
-  if (req.user.role === 'superadmin') {
+  if (req.user.role === 'superadmin' || req.user.role === 'super_admin') {
     return next()
   }
 

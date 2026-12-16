@@ -61,7 +61,7 @@ export const updateUserRole = async (req, res) => {
     }
 
     const { role } = parseResult.data
-
+ 
     // Prevent removing superadmin status from oneself if you are the logged in superadmin
     if (req.user.uid === uid && role !== 'superadmin') {
       return res.status(400).json({ error: 'Cannot revoke your own superadmin role' })

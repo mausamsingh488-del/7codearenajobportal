@@ -1,5 +1,7 @@
 import 'dotenv/config'
 import express from 'express'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import cors from 'cors'
 import helmet from 'helmet'
 import rateLimit from 'express-rate-limit'
@@ -15,6 +17,9 @@ import systemRoutes from './routes/system.js'
 import jobsRoutes from './routes/jobs.js'
 import candidatesRoutes from './routes/candidates.js'
 import applicationsRoutes from './routes/applications.js'
+import jobApplicationRoutes from './routes/jobApplicationRoutes.js'
+import jobRouteMain from './routes/jobRoute.js'
+import jobEligibilityCodeRoutes from './routes/jobEligibilityCodeRoute.js'
 import savedJobsRoutes from './routes/savedJobs.js'
 import assessmentsRoutes from './routes/assessments.js'
 import interviewsRoutes from './routes/interviews.js'
@@ -30,6 +35,7 @@ import campusRoutes from './routes/campus.js'
 import seekerRoutes from './routes/seeker.js'
 import resumeStudioRoutes from './routes/resumeStudio.js'
 
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const PORT = process.env.PORT || 5000
 const app = express()
 
@@ -38,9 +44,10 @@ app.use(helmet({
   crossOriginResourcePolicy: false // Allows assets/avatars to load on frontends
 }))
 
-// CORS Configuration - Restrict to CLIENT_URL or fallback to local dev origins
-const allowedOrigins = process.env.CLIENT_URL
-  ? process.env.CLIENT_URL.split(',').map(s => s.trim())
+// CORS Configuration - Restrict to CLIENT_URL / FRONTEND_URL or fallback to local dev origins
+const corsEnv = process.env.CLIENT_URL || process.env.FRONTEND_URL
+const allowedOrigins = corsEnv
+  ? corsEnv.split(',').map(s => s.trim())
   : ['http://localhost:5173', 'http://localhost:5174']
 
 app.use(cors({
@@ -57,6 +64,7 @@ app.use(cors({
 }))
 
 app.use(express.json({ limit: '5mb' }))
+app.use('/uploads', express.static(path.join(__dirname, 'uploads')))
 
 // Rate limiting on Authentication endpoints
 const authLimiter = rateLimit({
@@ -85,6 +93,13 @@ app.use('/api/admin', adminRoutes)
 app.use('/api/jobs', jobsRoutes)
 app.use('/api/candidates', candidatesRoutes)
 app.use('/api/applications', applicationsRoutes)
+// Main 7CodeArena Platform Routes (/job/application mounted before /job so subpaths match cleanly)
+app.use('/job/application', jobApplicationRoutes)
+app.use('/api/job/application', jobApplicationRoutes)
+app.use('/job', jobRouteMain)
+app.use('/api/job', jobRouteMain)
+app.use('/jobEligibilityCode', jobEligibilityCodeRoutes)
+app.use('/api/jobEligibilityCode', jobEligibilityCodeRoutes)
 app.use('/api/saved-jobs', savedJobsRoutes)
 app.use('/api/assessments', assessmentsRoutes)
 app.use('/api/interviews', interviewsRoutes)

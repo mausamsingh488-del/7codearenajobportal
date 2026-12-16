@@ -47,6 +47,30 @@ export const api = {
 
   // Applications
   getApplications: () => request('/applications'),
+  getJobApplicationsByJob: (jobId) => request(`/job/application/job/${jobId}`),
+  updateJobApplicationStatus: (applicationId, status, next) => request(`/job/application/${applicationId}/status`, {
+    method: 'PUT',
+    body: JSON.stringify(next !== undefined ? { status, next } : { status })
+  }),
+  getAdminApplications: (params = {}) => {
+    const query = new URLSearchParams(params).toString()
+    return request(`/job/application/admin/all${query ? `?${query}` : ''}`)
+  },
+  deleteAdminApplication: (applicationId) => request(`/job/application/admin/${applicationId}`, {
+    method: 'DELETE'
+  }),
+  getApplicationStats: (jobId) => request(`/job/application/admin/stats${jobId ? `?jobId=${encodeURIComponent(jobId)}` : ''}`),
+  openJobMain: (id) => request(`/job/open/${id}`, { method: 'PATCH' }),
+  closeJobMain: (id) => request(`/job/close/${id}`, { method: 'PATCH' }),
+  getJobAnalytics: (jobId) => request(`/job/admin/analytics${jobId ? `/${jobId}` : ''}`),
+  generateEligibilityCodes: (payload) => request('/jobEligibilityCode/generate', {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  }),
+  getJobEligibilityCodes: (jobId) => request(`/jobEligibilityCode/job/${jobId}`),
+  revokeEligibilityCode: (codeId) => request(`/jobEligibilityCode/revoke/${codeId}`, { method: 'PATCH' }),
+  activateEligibilityCode: (codeId) => request(`/jobEligibilityCode/activate/${codeId}`, { method: 'PATCH' }),
+  deleteEligibilityCode: (codeId) => request(`/jobEligibilityCode/delete/${codeId}`, { method: 'DELETE' }),
 
   // Interviews
   getInterviews: () => request('/interviews'),

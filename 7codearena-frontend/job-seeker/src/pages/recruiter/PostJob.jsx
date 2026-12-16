@@ -9,9 +9,13 @@ export default function PostJob() {
   const [f, setF] = useState({
     title: 'Frontend Engineer',
     dept: 'Engineering',
+    companyWebsite: '',
     desc: '',
+    responsibilitiesText: '',
+    requirementsText: '',
     cgpa: '7.0',
     backlogs: '0',
+    minimumBattleArenaLevel: '0',
     exp: '0-2 years',
     salary: '₹6–8 LPA',
     location: 'Kolkata',
@@ -34,7 +38,17 @@ export default function PostJob() {
     try {
       await api.postJob({
         ...f,
+        description: f.desc,
+        minimumCGPA: Number(f.cgpa) || 0,
+        minimumBattleArenaLevel: Number(f.minimumBattleArenaLevel) || 0,
+        responsibilities: f.responsibilitiesText
+          ? f.responsibilitiesText.split('\n').map(s => s.trim()).filter(Boolean)
+          : [],
+        requirements: f.requirementsText
+          ? f.requirementsText.split('\n').map(s => s.trim()).filter(Boolean)
+          : [],
         status: isDraft ? 'Draft' : 'Active',
+        isActive: !isDraft,
         skills: ['React', 'Node.js', 'SQL']
       })
       setDone(isDraft ? 'Saved as draft to backend' : 'Published to backend! Live for all job seekers.')
@@ -61,8 +75,15 @@ export default function PostJob() {
           <div className="form">
             {input('title', 'Job title')}
             {input('dept', 'Department')}
-            <Field label="Role description and responsibilities" wide>
-              <textarea rows="4" value={f.desc} onChange={set('desc')} placeholder="What will this person build and own?" />
+            {input('companyWebsite', 'Company website (optional)', { placeholder: 'https://company.com' })}
+            <Field label="Role description" wide>
+              <textarea rows="3" value={f.desc} onChange={set('desc')} placeholder="What will this person build and own?" />
+            </Field>
+            <Field label="Key responsibilities (one per line)" wide>
+              <textarea rows="2" value={f.responsibilitiesText} onChange={set('responsibilitiesText')} placeholder="Build React UI modules&#10;Write REST API integrations" />
+            </Field>
+            <Field label="Requirements (one per line)" wide>
+              <textarea rows="2" value={f.requirementsText} onChange={set('requirementsText')} placeholder="Strong JS fundamentals&#10;Git & MongoDB basics" />
             </Field>
             <div className="wide">
               <p className="lbl">Required skills</p>
@@ -75,6 +96,7 @@ export default function PostJob() {
             {input('cgpa', 'Minimum CGPA')}
             {input('backlogs', 'Maximum backlogs')}
             {input('exp', 'Experience required')}
+            {input('minimumBattleArenaLevel', 'Min Battle Arena Level (0 = Open to all)', { type: 'number', min: 0 })}
             <div className="wide">
               <p className="lbl">Mandatory assessments</p>
               <Chips items={['Coding test', 'Technical MCQ', 'Aptitude', 'Logical reasoning']} initial={['Coding test']} />

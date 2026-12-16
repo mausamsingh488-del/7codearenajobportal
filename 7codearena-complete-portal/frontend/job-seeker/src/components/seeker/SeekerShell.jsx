@@ -1,0 +1,256 @@
+import { useState, useEffect, useMemo } from 'react'
+import { NavLink, Link, useNavigate } from 'react-router-dom'
+import { api } from '../../api.js'
+import { RIcon } from '../recruiter/RecruiterIcons.jsx'
+
+const SEEKER_NAV_GROUPS = [
+  {
+    label: 'DISCOVER',
+    items: [
+      { to: '/', label: 'Dashboard', icon: 'dashboard', end: true },
+      { to: '/jobs', label: 'Find Jobs', icon: 'search' },
+      { to: '/smart-matches', label: 'Smart Matches', icon: 'sparkles', badge: 'AI' },
+      { to: '/saved', label: 'Saved Jobs', icon: 'award' },
+      { to: '/job-alerts', label: 'Job Alerts', icon: 'bell' },
+      { to: '/salary-insights', label: 'Salary & Reviews', icon: 'chart' }
+    ]
+  },
+  {
+    label: 'APPLY & TRACK',
+    items: [
+      { to: '/applications', label: 'My Applications', icon: 'briefcase' },
+      { to: '/interviews', label: 'Interviews', icon: 'calendar' },
+      { to: '/messages', label: 'Messages', icon: 'message' }
+    ]
+  },
+  {
+    label: 'PORTFOLIO & RESUME',
+    items: [
+      { to: '/profile', label: 'My Profile', icon: 'users' },
+      { to: '/resume-studio', label: 'Resume Studio & ATS', icon: 'sparkles', badge: 'AI' },
+      { to: '/portfolio', label: 'Public Portfolio', icon: 'award' },
+      { to: '/documents', label: 'Documents & Files', icon: 'layers' },
+      { to: '/certificates', label: 'Certificates', icon: 'checkCircle' }
+    ]
+  },
+  {
+    label: 'AI & PRACTICE',
+    items: [
+      { to: '/guidance', label: 'Career Guidance', icon: 'pipeline' }
+    ]
+  },
+  {
+    label: 'ACCOUNT',
+    items: [
+      { to: '/referrals', label: 'Referrals', icon: 'team' },
+      { to: '/settings', label: 'Settings', icon: 'settings' },
+      { to: '/help', label: 'Help & Support', icon: 'shield' },
+      { to: '/recruiter', label: 'Recruiter Suite', icon: 'building', badge: 'Switch' }
+    ]
+  }
+]
+
+export default function SeekerShell({
+  children,
+  jobs = [],
+  centerSlot = null,
+  authSlot = null,
+  statusBanners = null
+}) {
+  const navigate = useNavigate()
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem('7ca_seeker_collapsed') === 'true')
+  const [mobileOpen, setMobileOpen] = useState(false)
+  const [searchQuery, setSearchQuery] = useState('')
+  const [searchFocused, setSearchFocused] = useState(false)
+  const [notifOpen, setNotifOpen] = useState(false)
+  const [notifications, setNotifications] = useState([])
+
+  useEffect(() => {
+    localStorage.setItem('7ca_seeker_collapsed', String(collapsed))
+  }, [collapsed])
+
+  useEffect(() => {
+    api.getNotifications().then(data => {
+      if (Array.isArray(data)) setNotifications(data)
+    }).catch(() => {})
+  }, [])
+
+  const unreadCount = notifications.filter(n => !n.read).length
+
+  const toggleNotif = async (id) => {
+    setNotifications(prev => prev.map(n => (n.id === id ? { ...n, read: !n.read } : n)))
+    try { await api.toggleNotification(id) } catch {}
+  }
+
+  const matchedJobs = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase()
+    if (!q) return []
+    return jobs.filter(j =>
+      (j.title || '').toLowerCase().includes(q) ||
+      (j.company || '').toLowerCase().includes(q) ||
+      (j.loc || '').toLowerCase().includes(q) ||
+      (j.skills || []).some(s => s.toLowerCase().includes(q))
+    ).slice(0, 6)
+  }, [searchQuery, jobs])
+
+  return (
+    <div className="rc-shell sk-shell">
+      <aside className={`rc-sidebar ${collapsed ? 'collapsed' : ''} ${mobileOpen ? 'mobile-open' : ''}`}>
+        <div className="rc-sidebar-head">
+          <Link to="/" className="rc-brand" title="7CodeArena Job Seeker">
+            <span className="rc-brand-mark">7C</span>
+            <div className="rc-brand-text">
+              <span className="rc-brand-name">7CodeArena</span>
+              <span className="rc-brand-sub">Career Platform</span>
+            </div>
+          </Link>
+          <button
+            type="button"
+            className="rc-collapse-btn rc-hide-sm"
+            onClick={() => setCollapsed(!collapsed)}
+            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          >
+            <RIcon name={collapsed ? 'chevronRight' : 'chevronLeft'} size={15} />
+          </button>
+        </div>
+
+        <nav className="rc-sidebar-scroll" aria-label="Job Seeker Navigation">
+          {SEEKER_NAV_GROUPS.map((group) => (
+            <div key={group.label} className="rc-nav-group">
+              <div className="rc-nav-group-label">{collapsed ? group.label.slice(0, 4) : group.label}</div>
+              {group.items.map((item) => (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  end={item.end}
+                  data-tooltip={item.label}
+                  className={({ isActive }) => `rc-nav-link ${isActive ? 'active' : ''}`}
+                  onClick={() => setMobileOpen(false)}
+                >
+                  <span className="rc-nav-icon"><RIcon name={item.icon} size={17} /></span>
+                  <span className="rc-nav-label">{item.label}</span>
+                  {item.badge && <span className="rc-nav-badge">{item.badge}</span>}
+                </NavLink>
+              ))}
+            </div>
+          ))}
+        </nav>
+      </aside>
+
+      <div className="rc-main">
+        <header className="rc-topbar">
+          <div className="rc-topbar-left">
+            <button
+              type="button"
+              className="rc-mobile-menu-btn"
+              onClick={() => setMobileOpen(!mobileOpen)}
+              aria-label="Open menu"
+            >
+              ☰
+            </button>
+
+            <div className="rc-search-wrap">
+              <div className="rc-search-box">
+                <RIcon name="search" size={15} />
+                <input
+                  type="search"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onFocus={() => setSearchFocused(true)}
+                  onBlur={() => setTimeout(() => setSearchFocused(false), 180)}
+                  placeholder="Search jobs, companies, skills..."
+                  aria-label="Search jobs and companies"
+                />
+              </div>
+
+              {searchFocused && searchQuery.trim() && (
+                <div className="rc-search-results" role="listbox">
+                  {matchedJobs.length === 0 ? (
+                    <div style={{ padding: 12, fontSize: 12.5, color: '#667085' }}>
+                      No matching jobs for &quot;{searchQuery}&quot;
+                    </div>
+                  ) : (
+                    <>
+                      <div className="rc-search-section">Jobs &amp; Internships</div>
+                      {matchedJobs.map(j => (
+                        <button
+                          key={j.id}
+                          type="button"
+                          className="rc-search-item"
+                          onMouseDown={() => navigate(`/jobs?q=${encodeURIComponent(j.title)}`)}
+                        >
+                          <span><strong>{j.title}</strong> · {j.company}</span>
+                          <span className="rc-badge info">{j.pay}</span>
+                        </button>
+                      ))}
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {centerSlot && <div className="rc-topbar-center rc-hide-sm">{centerSlot}</div>}
+
+          <div className="rc-topbar-right">
+            <div className="rc-company-wrap">
+              <button
+                type="button"
+                className="rc-icon-btn"
+                aria-label="Notifications"
+                onClick={() => setNotifOpen(!notifOpen)}
+              >
+                <RIcon name="bell" size={17} />
+                {unreadCount > 0 && <span className="rc-notif-count">{unreadCount}</span>}
+              </button>
+
+              {notifOpen && (
+                <div className="rc-popover">
+                  <div className="rc-popover-head">
+                    <span>Alerts &amp; Updates ({unreadCount} unread)</span>
+                    <Link to="/job-alerts" className="link" onClick={() => setNotifOpen(false)}>Manage Alerts</Link>
+                  </div>
+                  <div className="rc-popover-body">
+                    {notifications.length === 0 ? (
+                      <div style={{ padding: 16, textAlign: 'center', fontSize: 12.5, color: '#667085' }}>
+                        No new alerts!
+                      </div>
+                    ) : (
+                      notifications.slice(0, 6).map(n => (
+                        <button
+                          key={n.id}
+                          type="button"
+                          className="rc-notif-item"
+                          onClick={() => toggleNotif(n.id)}
+                        >
+                          <span className={`rc-notif-dot ${n.read ? 'read' : ''}`} />
+                          <div>
+                            <div style={{ fontSize: 12.5, fontWeight: n.read ? 500 : 700, color: '#101828' }}>
+                              {n.title}
+                            </div>
+                            <div style={{ fontSize: 11, color: '#667085' }}>{n.time}</div>
+                          </div>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <Link to="/jobs" className="rc-btn primary rc-hide-sm">
+              <RIcon name="search" size={14} /> Find Jobs
+            </Link>
+
+            {authSlot}
+          </div>
+        </header>
+
+        {statusBanners}
+
+        <main className="rc-content">{children}</main>
+      </div>
+    </div>
+  )
+}

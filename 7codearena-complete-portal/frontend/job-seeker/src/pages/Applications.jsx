@@ -1,0 +1,192 @@
+import { useState } from 'react'
+import { useOutletContext } from 'react-router-dom'
+import { Card, PageHead, Tabs, Status, Btn, Empty, Modal } from '../components/ui.jsx'
+import { API_ORIGIN } from '../api.js'
+import { PIPELINE } from '../data.js'
+
+const TABS = ['All', 'Applied', 'Under Review', 'Shortlisted', 'Interview', 'Selected', 'Rejected', 'Withdrawn']
+const KANBAN_COLS = [
+  { key: 'Applied', label: 'Applied', match: s => s === 'Applied' || s === 'Under Review' },
+  { key: 'Shortlisted', label: 'Shortlisted', match: s => s === 'Shortlisted' || s === 'Assessment Pending' || s === 'Assessment Completed' },
+  { key: 'Interview', label: 'Interview', match: s => (s || '').toLowerCase().includes('interview') },
+  { key: 'Selected', label: 'Selected / Offer', match: s => ['Selected', 'Offer Released', 'Hired'].includes(s) },
+  { key: 'Rejected', label: 'Rejected / Closed', match: s => s === 'Rejected' || s === 'Withdrawn' }
+]
+
+export default function Applications() {
+  const { jobs, apps, setApps, deleteApplication } = useOutletContext()
+  const [tab, setTab] = useState('All')
+  const [viewMode, setViewMode] = useState('kanban') // 'kanban' | 'list'
+  const [q, setQ] = useState('')
+  const [sel, setSel] = useState(null)
+  const [ask, setAsk] = useState(false)
+
+  const job = (a) => jobs.find((j) => j.id === a.jobId) || { title: a.role || 'Role', company: a.company || 'Company', loc: 'Remote' }
+  const list = apps.filter((a) => {
+    const matchesTab = tab === 'All' ||
+      (tab === 'Interview' ? (a.status || '').toLowerCase().includes('interview') : a.status === tab)
+    const j = job(a)
+    return matchesTab && (j.title + j.company).toLowerCase().includes(q.toLowerCase())
+  })
+  const a = apps.find((x) => x.id === sel)
+  const idx = a ? PIPELINE.indexOf(a.status) : -1
+
+  return (
+    <div className="rc-animate-in" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <PageHead title="My applications" sub="Track every application from submission to offer">
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button
+            type="button"
+            className={`rc-btn sm ${viewMode === 'kanban' ? 'primary' : ''}`}
+            onClick={() => setViewMode('kanban')}
+          >
+            Kanban Board
+          </button>
+          <button
+            type="button"
+            className={`rc-btn sm ${viewMode === 'list' ? 'primary' : ''}`}
+            onClick={() => setViewMode('list')}
+          >
+            List View
+          </button>
+        </div>
+      </PageHead>
+
+      <Card>
+        <div className="row wrap between" style={{ gap: 12 }}>
+          <Tabs items={TABS} value={tab} onChange={setTab} />
+          <input
+            className="inline"
+            type="search"
+            placeholder="Search by company or role"
+            aria-label="Search applications"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            style={{ minWidth: 240 }}
+          />
+        </div>
+
+        {viewMode === 'kanban' ? (
+          list.length === 0 ? (
+            <Empty>No applications match your filter. Find a job to apply.</Empty>
+          ) : (
+            <div className="sk-kanban" aria-label="Application Kanban Tracker">
+              {KANBAN_COLS.map(col => {
+                const colItems = list.filter(item => col.match(item.status))
+                return (
+                  <div key={col.key} className="sk-kanban-col">
+                    <div className="sk-kanban-head">
+                      <span>{col.label}</span>
+                      <span className="rc-badge primary">{colItems.length}</span>
+                    </div>
+                    {colItems.length === 0 ? (
+                      <div style={{ fontSize: 12, color: '#667085', padding: '10px 4px' }}>No applications</div>
+                    ) : (
+                      colItems.map(x => {
+                        const j = job(x)
+                        return (
+                          <article key={x.id} className="sk-kanban-card">
+                            <strong style={{ fontSize: 13 }}>{j.title}</strong>
+                            <div style={{ fontSize: 11.5, color: '#667085' }}>{j.company} · {j.loc}</div>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 }}>
+                              <Status s={x.status} />
+                              <span style={{ fontSize: 11, color: '#667085' }}>{x.applied}</span>
+                            </div>
+                            <button type="button" className="rc-btn sm" onClick={() => setSel(x.id)} style={{ marginTop: 4 }}>
+                              Details
+                            </button>
+                          </article>
+                        )
+                      })
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+          )
+        ) : list.length ? (
+          list.map((x) => {
+            const j = job(x)
+            return (
+              <div className="li" key={x.id}>
+                <div className="grow">
+                  <b>{j.title}</b>
+                  <div className="muted">{j.company} · {j.loc} · {x.id} · Applied {x.applied}</div>
+                  <div className="muted">Next: {x.next}</div>
+                </div>
+                <Status s={x.status} />
+                <Btn v="sm" onClick={() => setSel(x.id)}>View details</Btn>
+              </div>
+            )
+          })
+        ) : (
+          <Empty>No applications here yet. Find a job to apply.</Empty>
+        )}
+      </Card>
+
+      {a && (
+        <Modal title={job(a).title + ' · ' + a.id} onClose={() => { setSel(null); setAsk(false) }}>
+          <div className="stack">
+            <Status s={a.status} />
+            <ol className="timeline">
+              {PIPELINE.slice(0, 6).map((s, i) => (
+                <li key={s} className={a.status === 'Withdrawn' || a.status === 'Rejected' ? '' : i <= idx ? 'done' : ''}>
+                  <b aria-hidden="true">{i <= idx && a.status !== 'Rejected' && a.status !== 'Withdrawn' ? '✓' : '○'}</b> {s}
+                </li>
+              ))}
+            </ol>
+            <p className="muted">
+              Resume submitted: {a.resume || 'Master_Resume.pdf'}
+              {a.resumeUrl && (
+                <>
+                  {' · '}
+                  <a href={`${API_ORIGIN}${a.resumeUrl}`} target="_blank" rel="noreferrer">View uploaded file</a>
+                </>
+              )}
+              . Status updates depend on the employer.
+            </p>
+            {a.currentPhotoUrl && (
+              <div>
+                <img
+                  src={`${API_ORIGIN}${a.currentPhotoUrl}`}
+                  alt="Submitted applicant"
+                  style={{ width: 64, height: 64, borderRadius: 8, objectFit: 'cover', border: '1px solid #DDE3E8' }}
+                />
+              </div>
+            )}
+            {ask ? (
+              <div className="row end">
+                <span>Withdraw or delete this application?</span>
+                <Btn onClick={() => setAsk(false)}>Keep it</Btn>
+                <Btn
+                  onClick={() => {
+                    setApps(apps.map((x) => (x.id === a.id ? { ...x, status: 'Withdrawn', next: 'Withdrawn by you' } : x)))
+                    setAsk(false)
+                  }}
+                >
+                  Mark Withdrawn
+                </Btn>
+                <Btn
+                  v="danger"
+                  onClick={() => {
+                    if (deleteApplication) deleteApplication(a.id)
+                    setSel(null)
+                    setAsk(false)
+                  }}
+                >
+                  Delete permanently
+                </Btn>
+              </div>
+            ) : (
+              <div className="row end">
+                {!['Withdrawn', 'Rejected', 'Hired'].includes(a.status) && (
+                  <Btn v="danger" onClick={() => setAsk(true)}>Withdraw / Delete</Btn>
+                )}
+              </div>
+            )}
+          </div>
+        </Modal>
+      )}
+    </div>
+  )
+}

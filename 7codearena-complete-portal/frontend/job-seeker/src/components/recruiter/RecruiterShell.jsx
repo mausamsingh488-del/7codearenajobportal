@@ -1,0 +1,365 @@
+import { useState, useEffect, useMemo } from 'react'
+import { NavLink, Link, useNavigate } from 'react-router-dom'
+import { api } from '../../api.js'
+import { RIcon } from './RecruiterIcons.jsx'
+
+export function getNavGroups(basePath = '/recruiter', isSuperAdmin = false) {
+  const p = basePath
+  const groups = [
+    {
+      label: 'WORKSPACE',
+      items: [
+        { to: p || '/', label: 'Dashboard', icon: 'dashboard', end: true },
+        { to: `${p}/post-job`, label: 'Post a Job', icon: 'plusCircle' },
+        { to: `${p}/jobs`, label: 'Manage Jobs', icon: 'briefcase' },
+        { to: `${p}/applicants`, label: 'Applicants', icon: 'users' },
+        { to: `${p}/shortlisted`, label: 'Hiring Pipeline', icon: 'pipeline' }
+      ]
+    },
+    {
+      label: 'TALENT',
+      items: [
+        { to: `${p}/find-candidates`, label: 'Find Candidates', icon: 'search' },
+        { to: `${p}/talent-pool`, label: 'Talent Pool', icon: 'layers' },
+        { to: `${p}/assessments`, label: 'Assessments', icon: 'code' },
+        { to: `${p}/campus-hiring`, label: 'Campus Hiring', icon: 'campus', badge: 'Hub' }
+      ]
+    },
+    {
+      label: 'COMMUNICATION',
+      items: [
+        { to: `${p}/interviews`, label: 'Interviews', icon: 'calendar' },
+        { to: `${p}/messages`, label: 'Messages', icon: 'message' }
+      ]
+    },
+    {
+      label: 'INSIGHTS',
+      items: [
+        { to: `${p}/analytics`, label: 'Analytics & Reports', icon: 'chart' }
+      ]
+    },
+    {
+      label: 'COMPANY',
+      items: [
+        { to: `${p}/company`, label: 'Company Profile', icon: 'building' },
+        { to: `${p}/team`, label: 'Team Members', icon: 'team' },
+        { to: `${p}/subscription`, label: 'Subscription', icon: 'creditCard' },
+        { to: `${p}/settings`, label: 'Settings', icon: 'settings' }
+      ]
+    }
+  ]
+
+  if (isSuperAdmin && p === '/recruiter') {
+    groups.push({
+      label: 'GOVERNANCE',
+      items: [
+        { to: `${p}/superadmin`, label: 'Super Admin', icon: 'shield', badge: 'Master' }
+      ]
+    })
+  }
+  return groups
+}
+
+export default function RecruiterShell({
+  children,
+  basePath = '/recruiter',
+  candidates = [],
+  jobs = [],
+  centerSlot = null,
+  authSlot = null,
+  isSuperAdmin = false,
+  companyStatusBanner = null
+}) {
+  const navigate = useNavigate()
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem('7ca_sidebar_collapsed') === 'true')
+  const [mobileOpen, setMobileOpen] = useState(false)
+  const [searchQuery, setSearchQuery] = useState('')
+  const [searchFocused, setSearchFocused] = useState(false)
+  const [notifOpen, setNotifOpen] = useState(false)
+  const [companyOpen, setCompanyOpen] = useState(false)
+  const [notifications, setNotifications] = useState([])
+  const [company, setCompany] = useState({ name: '7CodeArena Technologies', status: 'Verified' })
+  const [activeWorkspace, setActiveWorkspace] = useState(0)
+
+  const navGroups = useMemo(() => getNavGroups(basePath, isSuperAdmin), [basePath, isSuperAdmin])
+
+  useEffect(() => {
+    localStorage.setItem('7ca_sidebar_collapsed', String(collapsed))
+  }, [collapsed])
+
+  useEffect(() => {
+    api.getNotifications().then(data => {
+      if (Array.isArray(data)) setNotifications(data)
+    }).catch(() => {})
+    api.getCompany().then(data => {
+      if (data && data.name) setCompany(data)
+    }).catch(() => {})
+  }, [])
+
+  const unreadCount = notifications.filter(n => !n.read).length
+
+  const toggleNotif = async (id) => {
+    setNotifications(prev => prev.map(n => (n.id === id ? { ...n, read: !n.read } : n)))
+    try { await api.toggleNotification(id) } catch {}
+  }
+
+  const searchResults = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase()
+    if (!q) return { cands: [], jobs: [] }
+    const matchedCands = candidates.filter(c => {
+      const sk = Array.isArray(c.skills) ? c.skills.join(' ') : Object.keys(c.skills || {}).join(' ')
+      return (c.name || '').toLowerCase().includes(q) ||
+        (c.role || '').toLowerCase().includes(q) ||
+        sk.toLowerCase().includes(q)
+    }).slice(0, 4)
+
+    const matchedJobs = jobs.filter(j =>
+      (j.title || '').toLowerCase().includes(q) ||
+      (j.dept || '').toLowerCase().includes(q)
+    ).slice(0, 4)
+
+    return { cands: matchedCands, jobs: matchedJobs }
+  }, [searchQuery, candidates, jobs])
+
+  const workspaces = [
+    { name: company.name || '7CodeArena Technologies', status: company.status || 'Verified' },
+    { name: 'Campus Cohort Workspace', status: 'Active' }
+  ]
+
+  return (
+    <div className="rc-shell">
+      {/* Collapsible Grouped Left Sidebar */}
+      <aside className={`rc-sidebar ${collapsed ? 'collapsed' : ''} ${mobileOpen ? 'mobile-open' : ''}`}>
+        <div className="rc-sidebar-head">
+          <Link to={basePath || '/'} className="rc-brand" title="7CodeArena Recruiter">
+            <span className="rc-brand-mark">7C</span>
+            <div className="rc-brand-text">
+              <span className="rc-brand-name">7CodeArena</span>
+              <span className="rc-brand-sub">Recruiter Suite</span>
+            </div>
+          </Link>
+          <button
+            type="button"
+            className="rc-collapse-btn rc-hide-sm"
+            onClick={() => setCollapsed(!collapsed)}
+            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          >
+            <RIcon name={collapsed ? 'chevronRight' : 'chevronLeft'} size={15} />
+          </button>
+        </div>
+
+        <nav className="rc-sidebar-scroll" aria-label="Recruiter Navigation">
+          {navGroups.map((group) => (
+            <div key={group.label} className="rc-nav-group">
+              <div className="rc-nav-group-label">{collapsed ? group.label.slice(0, 4) : group.label}</div>
+              {group.items.map((item) => (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  end={item.end}
+                  data-tooltip={item.label}
+                  className={({ isActive }) => `rc-nav-link ${isActive ? 'active' : ''}`}
+                  onClick={() => setMobileOpen(false)}
+                >
+                  <span className="rc-nav-icon"><RIcon name={item.icon} size={17} /></span>
+                  <span className="rc-nav-label">{item.label}</span>
+                  {item.badge && <span className="rc-nav-badge">{item.badge}</span>}
+                </NavLink>
+              ))}
+            </div>
+          ))}
+        </nav>
+      </aside>
+
+      {/* Main Command Area */}
+      <div className="rc-main">
+        <header className="rc-topbar">
+          <div className="rc-topbar-left">
+            <button
+              type="button"
+              className="rc-mobile-menu-btn"
+              onClick={() => setMobileOpen(!mobileOpen)}
+              aria-label="Open menu"
+            >
+              ☰
+            </button>
+
+            {/* Global Search */}
+            <div className="rc-search-wrap">
+              <div className="rc-search-box">
+                <RIcon name="search" size={15} />
+                <input
+                  type="search"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onFocus={() => setSearchFocused(true)}
+                  onBlur={() => setTimeout(() => setSearchFocused(false), 180)}
+                  placeholder="Search candidates, jobs, skills..."
+                  aria-label="Global recruiter search"
+                />
+                <span className="rc-search-kbd rc-hide-sm">⌘K</span>
+              </div>
+
+              {searchFocused && searchQuery.trim() && (
+                <div className="rc-search-results" role="listbox">
+                  {searchResults.cands.length === 0 && searchResults.jobs.length === 0 ? (
+                    <div style={{ padding: 12, fontSize: 12.5, color: '#667085' }}>
+                      No matching candidates or jobs for &quot;{searchQuery}&quot;
+                    </div>
+                  ) : (
+                    <>
+                      {searchResults.cands.length > 0 && (
+                        <>
+                          <div className="rc-search-section">Candidates</div>
+                          {searchResults.cands.map(c => (
+                            <button
+                              key={'c-' + c.id}
+                              type="button"
+                              className="rc-search-item"
+                              onMouseDown={() => navigate(`${basePath}/applicants?candidate=${c.id}`)}
+                            >
+                              <span><strong>{c.name}</strong> · {c.role}</span>
+                              <span className="rc-badge info">{c.status}</span>
+                            </button>
+                          ))}
+                        </>
+                      )}
+                      {searchResults.jobs.length > 0 && (
+                        <>
+                          <div className="rc-search-section">Jobs</div>
+                          {searchResults.jobs.map(j => (
+                            <button
+                              key={'j-' + j.id}
+                              type="button"
+                              className="rc-search-item"
+                              onMouseDown={() => navigate(`${basePath}/jobs`)}
+                            >
+                              <span><strong>{j.title}</strong> · {j.dept}</span>
+                              <span className="rc-badge ok">{j.apps || 0} apps</span>
+                            </button>
+                          ))}
+                        </>
+                      )}
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {centerSlot && <div className="rc-topbar-center rc-hide-sm">{centerSlot}</div>}
+
+          <div className="rc-topbar-right">
+            {/* Company Profile Switcher */}
+            <div className="rc-company-wrap rc-hide-sm">
+              <button
+                type="button"
+                className="rc-company-btn"
+                onClick={() => { setCompanyOpen(!companyOpen); setNotifOpen(false) }}
+                aria-expanded={companyOpen}
+              >
+                <span className="rc-company-dot" />
+                <span style={{ maxWidth: 150, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {workspaces[activeWorkspace].name}
+                </span>
+                <span style={{ fontSize: 10 }}>▼</span>
+              </button>
+
+              {companyOpen && (
+                <div className="rc-popover" style={{ width: 260 }}>
+                  <div className="rc-popover-head">
+                    <span>Company Workspace</span>
+                    <span className="rc-badge ok">{workspaces[activeWorkspace].status}</span>
+                  </div>
+                  <div className="rc-popover-body">
+                    {workspaces.map((ws, idx) => (
+                      <button
+                        key={ws.name}
+                        type="button"
+                        className="rc-notif-item"
+                        onClick={() => { setActiveWorkspace(idx); setCompanyOpen(false) }}
+                      >
+                        <span className={`rc-notif-dot ${activeWorkspace === idx ? '' : 'read'}`} />
+                        <div>
+                          <div style={{ fontWeight: 650, fontSize: 12.5 }}>{ws.name}</div>
+                          <div style={{ fontSize: 11, color: '#667085' }}>{ws.status}</div>
+                        </div>
+                      </button>
+                    ))}
+                    <div style={{ borderTop: '1px solid #EAEEF2', marginTop: 6, paddingTop: 6 }}>
+                      <Link
+                        to={`${basePath}/company`}
+                        className="rc-btn sm"
+                        style={{ width: '100%' }}
+                        onClick={() => setCompanyOpen(false)}
+                      >
+                        Edit Company Profile
+                      </Link>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Notifications Bell */}
+            <div className="rc-company-wrap">
+              <button
+                type="button"
+                className="rc-icon-btn"
+                aria-label="Notifications"
+                onClick={() => { setNotifOpen(!notifOpen); setCompanyOpen(false) }}
+              >
+                <RIcon name="bell" size={17} />
+                {unreadCount > 0 && <span className="rc-notif-count">{unreadCount}</span>}
+              </button>
+
+              {notifOpen && (
+                <div className="rc-popover">
+                  <div className="rc-popover-head">
+                    <span>Notifications ({unreadCount} unread)</span>
+                    <Link to={`${basePath}/messages`} className="link" onClick={() => setNotifOpen(false)}>Inbox</Link>
+                  </div>
+                  <div className="rc-popover-body">
+                    {notifications.length === 0 ? (
+                      <div style={{ padding: 16, textAlign: 'center', fontSize: 12.5, color: '#667085' }}>
+                        All caught up!
+                      </div>
+                    ) : (
+                      notifications.slice(0, 6).map(n => (
+                        <button
+                          key={n.id}
+                          type="button"
+                          className="rc-notif-item"
+                          onClick={() => toggleNotif(n.id)}
+                        >
+                          <span className={`rc-notif-dot ${n.read ? 'read' : ''}`} />
+                          <div>
+                            <div style={{ fontSize: 12.5, fontWeight: n.read ? 500 : 700, color: '#101828' }}>
+                              {n.title}
+                            </div>
+                            <div style={{ fontSize: 11, color: '#667085' }}>{n.time}</div>
+                          </div>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <Link to={`${basePath}/post-job`} className="rc-btn primary rc-hide-sm">
+              <RIcon name="plusCircle" size={15} /> Post a Job
+            </Link>
+
+            {authSlot}
+          </div>
+        </header>
+
+        {companyStatusBanner}
+
+        <main className="rc-content">{children}</main>
+      </div>
+    </div>
+  )
+}

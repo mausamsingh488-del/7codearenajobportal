@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useRef } from 'react'
 import { useOutletContext } from 'react-router-dom'
 import { Card, PageHead, Btn, Status, Modal, Field, Empty } from '../components/ui.jsx'
-import { api } from '../api.js'
+import { api, getAuthToken } from '../api.js'
 
 // Helper to calculate normalized annual salary number in INR for consistent comparisons
 function getSalaryNumber(j) {
@@ -84,11 +84,26 @@ export function JobModal({ job, onClose }) {
   const [step, setStep] = useState(0), [id, setId] = useState(''), [ans, setAns] = useState('')
   const [resumes, setResumes] = useState([])
   const [selectedResume, setSelectedResume] = useState('')
+  const [resumeFile, setResumeFile] = useState(null)
+  const [currentPhotoFile, setCurrentPhotoFile] = useState(null)
+  const [eligibilityCode, setEligibilityCode] = useState('')
+  const [codeCheckStatus, setCodeCheckStatus] = useState(null)
+  const [extraProfile, setExtraProfile] = useState({
+    phone: '',
+    college: '',
+    course: '',
+    branch: '',
+    graduationYear: '',
+    cgpa: '',
+    github: '',
+    linkedin: ''
+  })
+  const [serverCheckedApplied, setServerCheckedApplied] = useState(false)
   const [toastMsg, setToastMsg] = useState('')
   const [reportOpen, setReportOpen] = useState(false)
   const [reportReason, setReportReason] = useState('Suspicious / Scam listing')
   const [reportDetails, setReportDetails] = useState('')
-  const done = apps.some((a) => a.jobId === job.id)
+  const done = serverCheckedApplied || apps.some((a) => a.jobId === job.id)
   const isSaved = saved.includes(job.id)
 
   useEffect(() => {
@@ -102,8 +117,14 @@ export function JobModal({ job, onClose }) {
     }).catch(err => {
       console.warn('Could not load resumes from DB:', err)
     })
+
+    if (getAuthToken()) {
+      api.checkJobApplication(job.id).then(res => {
+        if (active && res?.applied) setServerCheckedApplied(true)
+      }).catch(() => {})
+    }
     return () => { active = false }
-  }, [])
+  }, [job.id])
 
   const showToast = (msg) => {
     setToastMsg(msg)
@@ -207,15 +228,36 @@ export function JobModal({ job, onClose }) {
             {job.certificate && <span className="pill-perk cert">📜 Certificate Provided</span>}
             {job.immediate && <span className="pill-perk imm">🚀 Immediate Joining</span>}
             {job.fastResponse && <span className="pill-perk fast">⏱ Fast Response</span>}
+            {Number(job.minimumBattleArenaLevel) > 0 && (
+              <span className="pill-perk easy">⚔ Min Battle Arena Lv.{job.minimumBattleArenaLevel}</span>
+            )}
           </div>
 
           {/* Role Description */}
           <div>
             <h4 style={{ fontSize: 14, fontWeight: 700, margin: '0 0 6px 0', color: '#1e293b' }}>About the Role</h4>
             <p style={{ fontSize: 13.5, lineHeight: 1.6, color: '#475569' }}>
-              {job.desc || 'Join our team to design, build, and deploy high-performance applications with modern engineering standards.'}
+              {job.description || job.desc || 'Join our team to design, build, and deploy high-performance applications with modern engineering standards.'}
             </p>
           </div>
+
+          {Array.isArray(job.responsibilities) && job.responsibilities.length > 0 && (
+            <div>
+              <h4 style={{ fontSize: 14, fontWeight: 700, margin: '0 0 6px 0', color: '#1e293b' }}>Responsibilities</h4>
+              <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13, color: '#475569' }}>
+                {job.responsibilities.map((item, i) => <li key={i}>{item}</li>)}
+              </ul>
+            </div>
+          )}
+
+          {Array.isArray(job.requirements) && job.requirements.length > 0 && (
+            <div>
+              <h4 style={{ fontSize: 14, fontWeight: 700, margin: '0 0 6px 0', color: '#1e293b' }}>Requirements</h4>
+              <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13, color: '#475569' }}>
+                {job.requirements.map((item, i) => <li key={i}>{item}</li>)}
+              </ul>
+            </div>
+          )}
 
           {/* Required Skills */}
           <div>
@@ -332,6 +374,73 @@ export function JobModal({ job, onClose }) {
               )}
             </select>
           </Field>
+          <Field label="Or Upload Resume File (PDF / DOC / DOCX, optional)">
+            <input
+              type="file"
+              accept=".pdf,.doc,.docx,.txt"
+              onChange={(e) => setResumeFile(e.target.files?.[0] || null)}
+            />
+          </Field>
+          <Field label="Upload Current Photo (JPG / PNG / WEBP, max 2 MB, optional)">
+            <input
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              onChange={(e) => setCurrentPhotoFile(e.target.files?.[0] || null)}
+            />
+          </Field>
+          <Field label="7CodeArena Eligibility Code (Optional — bypasses Arena Level)">
+            <div className="row" style={{ gap: 8 }}>
+              <input
+                type="text"
+                value={eligibilityCode}
+                onChange={(e) => {
+                  setEligibilityCode(e.target.value.toUpperCase())
+                  setCodeCheckStatus(null)
+                }}
+                placeholder="e.g. A1B2C3D4E5F6"
+              />
+              <Btn
+                type="button"
+                v="sm"
+                onClick={async () => {
+                  if (!eligibilityCode.trim()) return
+                  try {
+                    const res = await api.verifyEligibilityCode(job.id, eligibilityCode.trim())
+                    setCodeCheckStatus(res)
+                  } catch (err) {
+                    setCodeCheckStatus({ valid: false, message: err.message || 'Verification failed' })
+                  }
+                }}
+              >
+                Verify
+              </Btn>
+            </div>
+            {codeCheckStatus && (
+              <span style={{ fontSize: 12, color: codeCheckStatus.valid ? '#067647' : '#B42318', marginTop: 4, display: 'block' }}>
+                {codeCheckStatus.message}
+              </span>
+            )}
+          </Field>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 10 }}>
+            <Field label="Phone (optional)">
+              <input value={extraProfile.phone} onChange={(e) => setExtraProfile({ ...extraProfile, phone: e.target.value })} placeholder="+91 ..." />
+            </Field>
+            <Field label="College / University">
+              <input value={extraProfile.college} onChange={(e) => setExtraProfile({ ...extraProfile, college: e.target.value })} placeholder="IIT / NIT / University" />
+            </Field>
+            <Field label="Course & Branch">
+              <input value={extraProfile.course} onChange={(e) => setExtraProfile({ ...extraProfile, course: e.target.value })} placeholder="B.Tech CSE" />
+            </Field>
+            <Field label="CGPA">
+              <input value={extraProfile.cgpa} onChange={(e) => setExtraProfile({ ...extraProfile, cgpa: e.target.value })} placeholder="8.4" />
+            </Field>
+            <Field label="GitHub URL">
+              <input value={extraProfile.github} onChange={(e) => setExtraProfile({ ...extraProfile, github: e.target.value })} placeholder="https://github.com/..." />
+            </Field>
+            <Field label="LinkedIn URL">
+              <input value={extraProfile.linkedin} onChange={(e) => setExtraProfile({ ...extraProfile, linkedin: e.target.value })} placeholder="https://linkedin.com/in/..." />
+            </Field>
+          </div>
           <Field label="Why are you a good fit for this role?" wide>
             <textarea
               rows="4"
@@ -355,7 +464,8 @@ export function JobModal({ job, onClose }) {
             <p><strong>Applicant Name:</strong> {profile?.name || 'Aarav Mehta'}</p>
             <p><strong>Applicant Email:</strong> {profile?.email || 'aarav.mehta@example.com'}</p>
             <p><strong>Applicant Phone:</strong> {profile?.phone || '+91 98765 43210'}</p>
-            <p><strong>Selected Resume:</strong> {selectedResume || 'Master_Resume.pdf'}</p>
+            <p><strong>Selected Resume:</strong> {resumeFile?.name || selectedResume || 'Master_Resume.pdf'}</p>
+            {currentPhotoFile && <p><strong>Current Photo:</strong> {currentPhotoFile.name}</p>}
             <p><strong>Cover Note:</strong> {ans || 'No note added (standard profile summary attached)'}</p>
           </div>
           <div className="row end" style={{ gap: 8, marginTop: 10 }}>
@@ -363,7 +473,14 @@ export function JobModal({ job, onClose }) {
             <Btn
               v="primary"
               onClick={() => {
-                const newId = apply(job, { resume: selectedResume, answer: ans })
+                const newId = apply(job, {
+                  resume: selectedResume,
+                  resumeFile,
+                  currentPhotoFile,
+                  eligibilityCode: eligibilityCode.trim() || undefined,
+                  ...extraProfile,
+                  answer: ans
+                })
                 setId(newId)
                 setStep(3)
               }}

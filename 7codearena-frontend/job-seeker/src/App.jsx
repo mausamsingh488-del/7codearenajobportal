@@ -3,7 +3,7 @@ import { Routes, Route } from 'react-router-dom'
 import Layout from './components/Layout.jsx'
 import { APPS, JOBS } from './data.js'
 import { CANDIDATES } from './recruiterData.js'
-import { api } from './api.js'
+import { api, getAuthToken } from './api.js'
 
 // Seeker Pages
 import Dashboard from './pages/Dashboard.jsx'
@@ -93,16 +93,54 @@ export default function App() {
       status: 'Applied',
       applied: 'Today',
       updated: 'Today',
-      next: 'Wait for employer review'
+      next: 'Wait for employer review',
+      resume: details.resumeFile?.name || details.resume || 'Master_Resume.pdf',
+      currentPhoto: details.currentPhotoFile?.name || ''
     }
     setApps(prev => [newApp, ...prev])
-    api.apply(job.id, details).then(res => {
+
+    const useMultipartRoute = Boolean(details.resumeFile || details.currentPhotoFile || getAuthToken())
+    let reqPromise
+
+    if (useMultipartRoute) {
+      const formData = new FormData()
+      formData.append('jobId', String(job.id))
+      if (details.resume) formData.append('resumeName', details.resume)
+      if (details.answer || details.coverNote || details.coverLetter) {
+        const letter = details.coverLetter || details.answer || details.coverNote
+        formData.append('coverNote', letter)
+        formData.append('coverLetter', letter)
+      }
+      const optionalFields = [
+        'fullName', 'email', 'phone', 'college', 'course', 'branch',
+        'graduationYear', 'cgpa', 'currentLocation', 'github', 'linkedin',
+        'portfolio', 'eligibilityCode', 'instagramUsername', 'socialLinkedin'
+      ]
+      optionalFields.forEach((k) => {
+        if (details[k]) formData.append(k, String(details[k]))
+      })
+      if (details.resumeFile) formData.append('resume', details.resumeFile)
+      if (details.currentPhotoFile) formData.append('currentPhoto', details.currentPhotoFile)
+      reqPromise = api.applyToJob(formData)
+    } else {
+      reqPromise = api.apply(job.id, details)
+    }
+
+    reqPromise.then(res => {
       if (res && res.id) {
         setApps(prev => prev.map(a => a.id === tempId ? res : a))
       }
       loadData()
     }).catch(err => console.error('Apply error:', err))
     return tempId
+  }
+
+  const deleteApplication = async (applicationId) => {
+    setApps(prev => prev.filter(a => a.id !== applicationId))
+    if (getAuthToken()) {
+      await api.deleteMyApplication(applicationId).catch(err => console.error('Delete application error:', err))
+    }
+    loadData()
   }
 
   const handleSetApps = (action) => {
@@ -145,6 +183,7 @@ export default function App() {
     apps,
     setApps: handleSetApps,
     apply,
+    deleteApplication,
     unread,
     setUnread,
     profile,

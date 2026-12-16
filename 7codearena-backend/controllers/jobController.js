@@ -1,9 +1,10 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { Job, Setting } from '../models/index.js'
+import mongoose from 'mongoose'
+import { Job, Application, Setting } from '../models/index.js'
 import { isConnected } from '../config/db.js'
-import { wrap, clean, cleanAll, getSetting, setSetting, stripId, NEWEST_FIRST } from '../utils/helpers.js'
+import { wrap, clean, cleanAll, getSetting, setSetting, stripId, NEWEST_FIRST, getLocalCollection } from '../utils/helpers.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const DATA_FILE = path.join(__dirname, '..', 'data', 'db.json')
@@ -276,140 +277,195 @@ export const getJobById = wrap(async (req, res) => {
   res.json(localJobs[idx])
 })
 
-// POST /api/jobs
+// POST /api/jobs & /job/create
 export const createJob = wrap(async (req, res) => {
   const body = req.body || {}
   const localJobs = loadLocalJobs()
   const maxId = localJobs.reduce((m, j) => Math.max(m, j.id || 0), 0)
   const company = isConnected ? await getSetting(Setting, 'company', {}) : {}
 
-  const creatorUid = req.user ? req.user.uid : 'seed_company_uid'
+  const creatorUid = req.user ? (req.user._id || req.user.uid) : 'seed_company_uid'
   const creatorCompany = (req.user && req.user.companyName) || body.company || company.name || '7CodeArena Partner'
+
+  const workMode = body.workMode || body.mode || 'Remote'
+  const employmentType = body.employmentType || body.type || 'Full-Time'
+  const location = body.location || body.loc || 'Remote'
+  const description = body.description || body.desc || ''
+  const experienceLevel = body.experienceLevel || body.expLevel || body.exp || 'Fresher'
+  const minCgpaVal = Number(body.minimumCGPA ?? body.cgpa ?? 7.0) || 0
+  const deadlineRaw = body.applicationDeadline || body.deadline || '2026-12-31'
 
   const newJob = {
     id: maxId + 1,
     title: body.title || 'Untitled Role',
     company: creatorCompany,
+    companyLogo: body.companyLogo || '',
+    companyWebsite: body.companyWebsite || '',
+    companyDescription: body.companyDescription || '',
     createdBy: creatorUid,
     dept: body.dept || 'Engineering',
     category: body.category || 'Software Development',
-    loc: body.location || body.loc || 'Remote',
+    loc: location,
+    location,
     state: body.state || 'Karnataka',
     country: body.country || 'India',
-    mode: body.mode || 'Hybrid',
-    type: body.type || 'Full-time',
-    exp: body.exp || '0–2 years',
-    expLevel: body.exp || '0–2 Years',
-    pay: body.salary || body.pay || '₹6–10 LPA',
-    salaryMin: body.salaryMin || 600000,
-    salaryMax: body.salaryMax || 1000000,
+    mode: workMode,
+    workMode,
+    type: employmentType,
+    employmentType,
+    exp: body.exp || experienceLevel,
+    expLevel: experienceLevel,
+    experienceLevel,
+    pay: body.salary || body.pay || (body.salaryMin && body.salaryMax ? `₹${Math.round(body.salaryMin / 100000)}–${Math.round(body.salaryMax / 100000)} LPA` : '₹6–10 LPA'),
+    salaryMin: Number(body.salaryMin ?? 600000),
+    salaryMax: Number(body.salaryMax ?? 1000000),
     salaryPeriod: body.salaryPeriod || 'Yearly',
+    salaryCurrency: body.salaryCurrency || 'INR',
     skills: Array.isArray(body.skills) && body.skills.length ? body.skills : ['React', 'Node.js'],
-    deadline: body.deadline || '31 Dec 2026',
+    tags: Array.isArray(body.tags) ? body.tags : [],
+    responsibilities: Array.isArray(body.responsibilities) ? body.responsibilities : [],
+    requirements: Array.isArray(body.requirements) ? body.requirements : [],
+    perks: Array.isArray(body.perks) ? body.perks : [],
+    internshipDuration: Number(body.internshipDuration || 0),
+    internshipDurationUnit: body.internshipDurationUnit || 'Months',
+    workingHoursPerDay: Number(body.workingHoursPerDay || 8),
+    workingDaysPerWeek: Number(body.workingDaysPerWeek || 5),
+    deadline: typeof deadlineRaw === 'string' ? deadlineRaw : new Date(deadlineRaw).toISOString().slice(0, 10),
+    applicationDeadline: deadlineRaw,
+    applyLink: body.applyLink || '',
+    externalApplication: Boolean(body.externalApplication),
     posted: 'Just now',
     postedHours: 1,
-    status: body.status || 'Active',
+    status: body.status || (body.isActive === false ? 'Closed' : 'Active'),
+    isActive: body.isActive !== undefined ? Boolean(body.isActive) : true,
+    featured: Boolean(body.featured),
     match: Math.floor(75 + Math.random() * 20),
     why: 'Matches required technical criteria',
-    verified: true,
+    verified: body.verified !== undefined ? Boolean(body.verified) : true,
     companyType: body.companyType || 'Startup',
     industry: body.industry || 'Product / SaaS',
     directEmployer: true,
-    easyApply: true,
+    easyApply: !body.externalApplication,
     immediate: true,
     walkin: false,
     relocation: false,
     visa: false,
-    elig: `Min CGPA ${body.cgpa || '7.0'} · Max backlogs ${body.backlogs || '0'}`,
+    elig: `Min CGPA ${minCgpaVal} · Max backlogs ${body.backlogs || '0'}`,
     education: body.education || 'B.Tech / B.E.',
+    eligibleCourses: Array.isArray(body.eligibleCourses) ? body.eligibleCourses : [],
+    eligibleBranches: Array.isArray(body.eligibleBranches) ? body.eligibleBranches : [],
+    eligibleBatches: Array.isArray(body.eligibleBatches) ? body.eligibleBatches : [],
+    minimumAge: Number(body.minimumAge || 18),
+    maximumAge: Number(body.maximumAge || 100),
+    minimumBattleArenaLevel: Number(body.minimumBattleArenaLevel || 0),
     openings: parseInt(body.openings || '1', 10),
-    cgpa: body.cgpa || '7.0',
+    minimumCGPA: minCgpaVal,
+    cgpa: String(body.cgpa ?? minCgpaVal),
     backlogs: body.backlogs || '0',
     apps: 0,
-    desc: body.desc || ''
+    totalApplications: 0,
+    views: 0,
+    totalViews: 0,
+    desc: description,
+    description,
+    publishedAt: new Date()
   }
 
   if (isConnected) {
     try {
       const created = await Job.create(newJob)
-      return res.status(201).json(clean(created))
+      return res.status(201).json({ ...clean(created), job: clean(created), message: 'Job created successfully' })
     } catch {}
   }
 
   saveLocalJobs([newJob, ...localJobs])
-  res.status(201).json(newJob)
+  res.status(201).json({ ...newJob, job: newJob, message: 'Job created successfully' })
 })
 
-// PUT/PATCH /api/jobs/:id
+// PUT/PATCH /api/jobs/:id & /job/update/:jobId
 export const updateJob = wrap(async (req, res) => {
-  const id = parseInt(req.params.id, 10)
+  const rawId = req.params.id || req.params.jobId
+  const numId = parseInt(rawId, 10)
+  const filter = mongoose.Types.ObjectId.isValid(rawId)
+    ? { $or: [{ _id: rawId }, ...(Number.isFinite(numId) ? [{ id: numId }] : [])] }
+    : { id: numId }
 
   // Ownership verification: superadmin can edit any job; admin can only edit their own
-  if (req.user && req.user.role !== 'superadmin') {
+  if (req.user && !['superadmin', 'super_admin'].includes(req.user.role)) {
     let existingJob = null
     if (isConnected) {
       try {
-        existingJob = await Job.findOne({ id }).lean()
+        existingJob = await Job.findOne(filter).lean()
       } catch {}
     }
     if (!existingJob) {
       const localJobs = loadLocalJobs()
-      existingJob = localJobs.find(j => j.id === id)
+      existingJob = localJobs.find(j => String(j.id) === String(rawId) || String(j._id) === String(rawId))
     }
     if (!existingJob) return res.status(404).json({ error: 'Job not found' })
-    if (existingJob.createdBy && existingJob.createdBy !== req.user.uid) {
+    if (existingJob.createdBy && String(existingJob.createdBy) !== String(req.user.uid || req.user._id)) {
       return res.status(403).json({ error: 'Unauthorized: You can only update your own job postings' })
     }
   }
 
+  const patch = stripId(req.body || {})
+  if (patch.location && !patch.loc) patch.loc = patch.location
+  if (patch.workMode && !patch.mode) patch.mode = patch.workMode
+  if (patch.employmentType && !patch.type) patch.type = patch.employmentType
+  if (patch.description && !patch.desc) patch.desc = patch.description
+
   if (isConnected) {
     try {
-      const updated = await Job.findOneAndUpdate({ id }, { $set: stripId(req.body) }, { new: true, strict: false }).lean()
-      if (updated) return res.json(clean(updated))
+      const updated = await Job.findOneAndUpdate(filter, { $set: patch }, { new: true, strict: false }).lean()
+      if (updated) return res.json({ ...clean(updated), job: clean(updated), message: 'Job updated successfully' })
     } catch {}
   }
 
   const localJobs = loadLocalJobs()
-  const idx = localJobs.findIndex(j => j.id === id)
+  const idx = localJobs.findIndex(j => String(j.id) === String(rawId) || String(j._id) === String(rawId))
   if (idx === -1) return res.status(404).json({ error: 'Job not found' })
-  localJobs[idx] = { ...localJobs[idx], ...stripId(req.body) }
+  localJobs[idx] = { ...localJobs[idx], ...patch }
   saveLocalJobs(localJobs)
-  res.json(localJobs[idx])
+  res.json({ ...localJobs[idx], job: localJobs[idx], message: 'Job updated successfully' })
 })
 
-// DELETE /api/jobs/:id
+// DELETE /api/jobs/:id & /job/delete/:jobId
 export const deleteJob = wrap(async (req, res) => {
-  const id = parseInt(req.params.id, 10)
+  const rawId = req.params.id || req.params.jobId
+  const numId = parseInt(rawId, 10)
+  const filter = mongoose.Types.ObjectId.isValid(rawId)
+    ? { $or: [{ _id: rawId }, ...(Number.isFinite(numId) ? [{ id: numId }] : [])] }
+    : { id: numId }
 
   let existingJob = null
   if (isConnected) {
     try {
-      existingJob = await Job.findOne({ id }).lean()
+      existingJob = await Job.findOne(filter).lean()
     } catch {}
   }
   if (!existingJob) {
     const localJobs = loadLocalJobs()
-    existingJob = localJobs.find(j => j.id === id)
+    existingJob = localJobs.find(j => String(j.id) === String(rawId) || String(j._id) === String(rawId))
   }
   if (!existingJob) return res.status(404).json({ error: 'Job not found' })
 
   // Ownership check: superadmin can delete any job; admin can only delete their own
-  if (req.user && req.user.role !== 'superadmin') {
-    if (existingJob.createdBy && existingJob.createdBy !== req.user.uid) {
+  if (req.user && !['superadmin', 'super_admin'].includes(req.user.role)) {
+    if (existingJob.createdBy && String(existingJob.createdBy) !== String(req.user.uid || req.user._id)) {
       return res.status(403).json({ error: 'Unauthorized: You can only delete your own job postings' })
     }
   }
 
   if (isConnected) {
     try {
-      await Job.findOneAndDelete({ id })
+      await Job.findOneAndDelete(filter)
     } catch {}
   }
 
   const localJobs = loadLocalJobs()
-  const filtered = localJobs.filter(j => j.id !== id)
+  const filtered = localJobs.filter(j => String(j.id) !== String(rawId) && String(j._id) !== String(rawId))
   saveLocalJobs(filtered)
-  res.json({ message: 'Job deleted successfully', id })
+  res.json({ message: 'Job deleted successfully', id: rawId })
 })
 
 // GET /api/jobs/filters & /api/jobs/metadata - Complete dynamic filter metadata from database
@@ -516,4 +572,306 @@ export const getJobFilters = wrap(async (req, res) => {
 export const updateJobFilters = wrap(async (req, res) => {
   const updated = await setSetting(Setting, 'jobFilters', req.body)
   res.json(updated)
+})
+
+// ============================================================
+// MAIN 7CODEARENA PLATFORM COMPATIBLE JOB HANDLERS (/job/*)
+// ============================================================
+
+async function loadAllJobsSafe() {
+  if (isConnected) {
+    try {
+      return cleanAll(await Job.find().sort(NEWEST_FIRST).lean())
+    } catch {}
+  }
+  return loadLocalJobs()
+}
+
+function findJobFilter(rawId) {
+  const numId = Number(rawId)
+  if (mongoose.Types.ObjectId.isValid(String(rawId))) {
+    return { $or: [{ _id: rawId }, ...(Number.isFinite(numId) ? [{ id: numId }] : [])] }
+  }
+  return { id: numId }
+}
+
+// GET /job/getalljobs
+export const getAllJobsMain = wrap(async (req, res) => {
+  const page = Math.max(1, Number(req.query.page) || 1)
+  const limit = Math.min(1000, Math.max(1, Number(req.query.limit) || 10))
+  const all = (await loadAllJobsSafe()).filter(
+    (j) => j.isActive !== false && !['closed', 'expired'].includes((j.status || '').toLowerCase())
+  )
+  all.sort((a, b) => Number(Boolean(b.featured)) - Number(Boolean(a.featured)))
+  const totalJobs = all.length
+  const totalPages = Math.max(1, Math.ceil(totalJobs / limit))
+  const skip = (page - 1) * limit
+  res.json({
+    jobs: all.slice(skip, skip + limit),
+    totalJobs,
+    totalPages,
+    currentPage: page
+  })
+})
+
+// GET /job/admin/getalljobs
+export const getAllJobsForAdmin = wrap(async (_req, res) => {
+  const jobs = await loadAllJobsSafe()
+  res.json({
+    success: true,
+    message: 'Jobs fetched successfully',
+    jobs
+  })
+})
+
+// GET /job/details/:id & GET /job/:jobId
+export const getJobDetailsMain = wrap(async (req, res) => {
+  const rawId = req.params.id || req.params.jobId
+  const filter = findJobFilter(rawId)
+  if (isConnected) {
+    try {
+      const updated = await Job.findOneAndUpdate(
+        filter,
+        { $inc: { views: 1, totalViews: 1 } },
+        { new: true, strict: false }
+      ).lean()
+      if (updated) {
+        const job = clean(updated)
+        return res.json({ success: true, job, ...job })
+      }
+    } catch {}
+  }
+
+  const localJobs = loadLocalJobs()
+  const idx = localJobs.findIndex((j) => String(j.id) === String(rawId) || String(j._id) === String(rawId))
+  if (idx === -1) return res.status(404).json({ success: false, error: 'Job not found' })
+  localJobs[idx].views = (localJobs[idx].views || 0) + 1
+  localJobs[idx].totalViews = (localJobs[idx].totalViews || localJobs[idx].views)
+  saveLocalJobs(localJobs)
+  return res.json({ success: true, job: localJobs[idx], ...localJobs[idx] })
+})
+
+// GET /job/featured
+export const getFeaturedJobs = wrap(async (_req, res) => {
+  const jobs = (await loadAllJobsSafe()).filter(
+    (j) => (j.featured || (j.match || 0) >= 90) && j.isActive !== false
+  )
+  res.json({ success: true, jobs: jobs.slice(0, 12) })
+})
+
+// GET /job/recommended
+export const getRecommendedJobs = wrap(async (_req, res) => {
+  const profile = await getSetting(Setting, 'profile', {})
+  const mySkills = new Set((profile?.skills || []).map((s) => String(s).toLowerCase()))
+  const jobs = (await loadAllJobsSafe())
+    .filter((j) => j.isActive !== false)
+    .map((j) => {
+      const overlap = (j.skills || []).filter((s) => mySkills.has(String(s).toLowerCase())).length
+      return { ...j, _score: overlap * 15 + (j.match || 70) }
+    })
+    .sort((a, b) => b._score - a._score)
+    .slice(0, 12)
+  res.json({ success: true, jobs })
+})
+
+// GET /job/search
+export const searchJobsMain = wrap(async (req, res) => {
+  const { q = '', keyword = '', category, workMode, employmentType, experienceLevel, location, page = 1, limit = 20 } = req.query
+  const term = (q || keyword || '').trim().toLowerCase()
+  let jobs = (await loadAllJobsSafe()).filter((j) => j.isActive !== false)
+
+  if (term) {
+    jobs = jobs.filter((j) =>
+      `${j.title} ${j.company} ${j.category} ${j.location || j.loc} ${(j.skills || []).join(' ')} ${j.description || j.desc || ''}`
+        .toLowerCase()
+        .includes(term)
+    )
+  }
+  if (category) jobs = jobs.filter((j) => (j.category || '').toLowerCase() === String(category).toLowerCase())
+  if (workMode) jobs = jobs.filter((j) => (j.workMode || j.mode || '').toLowerCase() === String(workMode).toLowerCase())
+  if (employmentType) jobs = jobs.filter((j) => (j.employmentType || j.type || '').toLowerCase() === String(employmentType).toLowerCase())
+  if (experienceLevel) jobs = jobs.filter((j) => (j.experienceLevel || j.expLevel || '').toLowerCase() === String(experienceLevel).toLowerCase())
+  if (location) jobs = jobs.filter((j) => (j.location || j.loc || '').toLowerCase().includes(String(location).toLowerCase()))
+
+  const p = Math.max(1, Number(page) || 1)
+  const l = Math.min(100, Math.max(1, Number(limit) || 20))
+  res.json({
+    success: true,
+    jobs: jobs.slice((p - 1) * l, p * l),
+    totalJobs: jobs.length,
+    totalPages: Math.max(1, Math.ceil(jobs.length / l)),
+    currentPage: p
+  })
+})
+
+// GET /job/similar/:id
+export const getSimilarJobs = wrap(async (req, res) => {
+  const rawId = req.params.id
+  const all = await loadAllJobsSafe()
+  const base = all.find((j) => String(j.id) === String(rawId) || String(j._id) === String(rawId))
+  if (!base) return res.json({ success: true, jobs: all.slice(0, 4) })
+
+  const baseSkills = new Set((base.skills || []).map((s) => String(s).toLowerCase()))
+  const similar = all
+    .filter((j) => String(j.id) !== String(base.id) && j.isActive !== false)
+    .map((j) => {
+      const sameCat = j.category === base.category ? 20 : 0
+      const shared = (j.skills || []).filter((s) => baseSkills.has(String(s).toLowerCase())).length * 10
+      return { ...j, _sim: sameCat + shared }
+    })
+    .sort((a, b) => b._sim - a._sim)
+    .slice(0, 6)
+
+  res.json({ success: true, jobs: similar })
+})
+
+// GET /job/saved
+export const getSavedJobsMain = wrap(async (_req, res) => {
+  const savedIds = await getSetting(Setting, 'savedJobs', [])
+  const idSet = new Set((Array.isArray(savedIds) ? savedIds : []).map(String))
+  const jobs = (await loadAllJobsSafe()).filter((j) => idSet.has(String(j.id)) || idSet.has(String(j._id)))
+  res.json({ success: true, savedJobIds: Array.isArray(savedIds) ? savedIds : [], jobs })
+})
+
+// POST /job/save/:id
+export const saveJobMain = wrap(async (req, res) => {
+  const rawId = req.params.id
+  const numId = Number(rawId)
+  const val = Number.isFinite(numId) && String(numId) === String(rawId) ? numId : rawId
+  const saved = await getSetting(Setting, 'savedJobs', [])
+  const list = Array.isArray(saved) ? saved : []
+  if (!list.some((x) => String(x) === String(val))) {
+    list.push(val)
+    await setSetting(Setting, 'savedJobs', list)
+  }
+  res.json({ success: true, message: 'Job saved', savedJobIds: list })
+})
+
+// DELETE /job/unsave/:id
+export const unsaveJobMain = wrap(async (req, res) => {
+  const rawId = req.params.id
+  const saved = await getSetting(Setting, 'savedJobs', [])
+  const next = (Array.isArray(saved) ? saved : []).filter((x) => String(x) !== String(rawId))
+  await setSetting(Setting, 'savedJobs', next)
+  res.json({ success: true, message: 'Job removed from saved', savedJobIds: next })
+})
+
+// GET /job/referrals
+export const getReferralJobs = wrap(async (_req, res) => {
+  const jobs = (await loadAllJobsSafe()).filter((j) => j.isActive !== false && (j.verified || j.directEmployer))
+  res.json({ success: true, jobs })
+})
+
+// GET /job/validate-battle-level/:jobId
+export const validateBattleArenaLevel = wrap(async (req, res) => {
+  const rawId = req.params.jobId
+  const jobs = await loadAllJobsSafe()
+  const job = jobs.find((j) => String(j.id) === String(rawId) || String(j._id) === String(rawId))
+  if (!job) {
+    return res.status(404).json({ success: false, error: 'Job not found' })
+  }
+  const requiredLevel = Number(job.minimumBattleArenaLevel || 0)
+  const userLevel = Number(req.user?.battleArenaLevel ?? req.result?.battleArenaLevel ?? 1)
+  const eligible = requiredLevel <= 0 || userLevel >= requiredLevel
+  res.json({
+    success: true,
+    eligible,
+    userLevel,
+    requiredLevel,
+    message: eligible
+      ? `Battle Arena Level ${userLevel} meets requirement (${requiredLevel}).`
+      : `Requires Battle Arena Level ${requiredLevel} (current: ${userLevel}). Use an Eligibility Code to bypass.`
+  })
+})
+
+// PATCH /job/open/:id & /job/close/:id
+export const openJob = wrap(async (req, res) => {
+  const rawId = req.params.id
+  const filter = findJobFilter(rawId)
+  if (isConnected) {
+    try {
+      const updated = await Job.findOneAndUpdate(filter, { $set: { isActive: true, status: 'Active' } }, { new: true }).lean()
+      if (updated) return res.json({ success: true, message: 'Job opened successfully', job: clean(updated) })
+    } catch {}
+  }
+  const localJobs = loadLocalJobs()
+  const idx = localJobs.findIndex((j) => String(j.id) === String(rawId))
+  if (idx === -1) return res.status(404).json({ success: false, error: 'Job not found' })
+  localJobs[idx] = { ...localJobs[idx], isActive: true, status: 'Active' }
+  saveLocalJobs(localJobs)
+  res.json({ success: true, message: 'Job opened successfully', job: localJobs[idx] })
+})
+
+export const closeJob = wrap(async (req, res) => {
+  const rawId = req.params.id
+  const filter = findJobFilter(rawId)
+  if (isConnected) {
+    try {
+      const updated = await Job.findOneAndUpdate(filter, { $set: { isActive: false, status: 'Closed' } }, { new: true }).lean()
+      if (updated) return res.json({ success: true, message: 'Job closed successfully', job: clean(updated) })
+    } catch {}
+  }
+  const localJobs = loadLocalJobs()
+  const idx = localJobs.findIndex((j) => String(j.id) === String(rawId))
+  if (idx === -1) return res.status(404).json({ success: false, error: 'Job not found' })
+  localJobs[idx] = { ...localJobs[idx], isActive: false, status: 'Closed' }
+  saveLocalJobs(localJobs)
+  res.json({ success: true, message: 'Job closed successfully', job: localJobs[idx] })
+})
+
+// GET /job/admin/analytics/:jobId
+export const getJobAnalytics = wrap(async (req, res) => {
+  const rawId = req.params.jobId
+  const jobs = await loadAllJobsSafe()
+  const job = jobs.find((j) => String(j.id) === String(rawId) || String(j._id) === String(rawId))
+  if (!job) return res.status(404).json({ success: false, error: 'Job not found' })
+
+  let apps = []
+  if (isConnected) {
+    try {
+      apps = cleanAll(await Application.find({ $or: [{ jobId: job.id }, { jobId: String(job.id) }] }).lean())
+    } catch {
+      apps = getLocalCollection('applications').filter((a) => String(a.jobId) === String(job.id))
+    }
+  } else {
+    apps = getLocalCollection('applications').filter((a) => String(a.jobId) === String(job.id))
+  }
+
+  const byStatus = {}
+  for (const a of apps) {
+    const st = a.status || 'Applied'
+    byStatus[st] = (byStatus[st] || 0) + 1
+  }
+  const views = Number(job.totalViews ?? job.views ?? 0)
+  const totalApplications = Math.max(apps.length, Number(job.totalApplications ?? job.apps ?? 0))
+  res.json({
+    success: true,
+    analytics: {
+      jobId: job.id,
+      title: job.title,
+      views,
+      totalApplications,
+      conversionRate: views > 0 ? Math.round((totalApplications / views) * 1000) / 10 : 0,
+      byStatus
+    }
+  })
+})
+
+// GET /job/admin/analytics
+export const getAllJobsAnalytics = wrap(async (_req, res) => {
+  const jobs = await loadAllJobsSafe()
+  const totalJobs = jobs.length
+  const activeJobs = jobs.filter((j) => j.isActive !== false && (j.status || 'Active') !== 'Closed').length
+  const totalViews = jobs.reduce((s, j) => s + (Number(j.totalViews ?? j.views ?? 0)), 0)
+  const totalApplications = jobs.reduce((s, j) => s + (Number(j.totalApplications ?? j.apps ?? 0)), 0)
+  res.json({
+    success: true,
+    analytics: {
+      totalJobs,
+      activeJobs,
+      closedJobs: totalJobs - activeJobs,
+      totalViews,
+      totalApplications
+    }
+  })
 })

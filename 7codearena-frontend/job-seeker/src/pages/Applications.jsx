@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
 import { Card, PageHead, Tabs, Status, Btn, Empty, Modal } from '../components/ui.jsx'
+import { API_ORIGIN } from '../api.js'
 import { PIPELINE } from '../data.js'
 
 const TABS = ['All', 'Applied', 'Under Review', 'Shortlisted', 'Interview', 'Selected', 'Rejected', 'Withdrawn']
@@ -13,7 +14,7 @@ const KANBAN_COLS = [
 ]
 
 export default function Applications() {
-  const { jobs, apps, setApps } = useOutletContext()
+  const { jobs, apps, setApps, deleteApplication } = useOutletContext()
   const [tab, setTab] = useState('All')
   const [viewMode, setViewMode] = useState('kanban') // 'kanban' | 'list'
   const [q, setQ] = useState('')
@@ -134,25 +135,52 @@ export default function Applications() {
                 </li>
               ))}
             </ol>
-            <p className="muted">Resume submitted: {a.resume || 'Master_Resume.pdf'}. Status updates depend on the employer.</p>
+            <p className="muted">
+              Resume submitted: {a.resume || 'Master_Resume.pdf'}
+              {a.resumeUrl && (
+                <>
+                  {' · '}
+                  <a href={`${API_ORIGIN}${a.resumeUrl}`} target="_blank" rel="noreferrer">View uploaded file</a>
+                </>
+              )}
+              . Status updates depend on the employer.
+            </p>
+            {a.currentPhotoUrl && (
+              <div>
+                <img
+                  src={`${API_ORIGIN}${a.currentPhotoUrl}`}
+                  alt="Submitted applicant"
+                  style={{ width: 64, height: 64, borderRadius: 8, objectFit: 'cover', border: '1px solid #DDE3E8' }}
+                />
+              </div>
+            )}
             {ask ? (
               <div className="row end">
-                <span>Withdraw this application?</span>
+                <span>Withdraw or delete this application?</span>
                 <Btn onClick={() => setAsk(false)}>Keep it</Btn>
                 <Btn
-                  v="danger"
                   onClick={() => {
                     setApps(apps.map((x) => (x.id === a.id ? { ...x, status: 'Withdrawn', next: 'Withdrawn by you' } : x)))
                     setAsk(false)
                   }}
                 >
-                  Yes, withdraw
+                  Mark Withdrawn
+                </Btn>
+                <Btn
+                  v="danger"
+                  onClick={() => {
+                    if (deleteApplication) deleteApplication(a.id)
+                    setSel(null)
+                    setAsk(false)
+                  }}
+                >
+                  Delete permanently
                 </Btn>
               </div>
             ) : (
               <div className="row end">
                 {!['Withdrawn', 'Rejected', 'Hired'].includes(a.status) && (
-                  <Btn v="danger" onClick={() => setAsk(true)}>Withdraw</Btn>
+                  <Btn v="danger" onClick={() => setAsk(true)}>Withdraw / Delete</Btn>
                 )}
               </div>
             )}
