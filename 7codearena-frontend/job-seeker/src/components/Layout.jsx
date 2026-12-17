@@ -4,7 +4,6 @@ import { useAuth } from '../context/AuthContext.jsx'
 import AuthModal from './AuthModal.jsx'
 import RecruiterShell from './recruiter/RecruiterShell.jsx'
 import SeekerShell from './seeker/SeekerShell.jsx'
-import ChatWidget from './ChatWidget.jsx'
 
 export default function Layout({ ctx }) {
   const navigate = useNavigate()
@@ -187,17 +186,6 @@ export default function Layout({ ctx }) {
         onClose={() => setAuthModalOpen(false)}
         initialMode={authModalMode}
         defaultRole={authModalDefaultRole}
-      />
-
-      <ChatWidget
-        mode={isRecruiter ? 'recruiter' : 'seeker'}
-        portalData={{
-          jobs: ctx.jobs || [],
-          apps: ctx.apps || [],
-          saved: ctx.saved || [],
-          candidates: ctx.candidates || [],
-          profile: ctx.profile || null,
-        }}
       />
     </>
   )

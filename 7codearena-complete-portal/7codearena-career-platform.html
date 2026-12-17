@@ -33,9 +33,6 @@
       background-color: #F4F5F7;
       color: #111827;
     }
-    .plum-bg { background-color: #3B1835; }
-    .plum-bg-hover:hover { background-color: #4E2146; }
-    .plum-text { color: #3B1835; }
     .thin-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
     .thin-scroll::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 9999px; }
     .thin-scroll::-webkit-scrollbar-track { background: transparent; }
@@ -76,7 +73,7 @@
           </span>
           <div class="hidden sm:block">
             <div class="text-sm font-bold text-gray-900 leading-tight">7CodeArena Career Platform</div>
-            <div class="text-[11px] text-gray-500 leading-tight">AI Recruitment &amp; Talent Hub</div>
+            <div class="text-[11px] text-gray-500 leading-tight">AI Career &amp; Recruitment Hub</div>
           </div>
         </button>
 
@@ -96,7 +93,6 @@
 
       <!-- Right: Mode Toggle + Notification Bell + Authenticated Profile Badge -->
       <div class="flex items-center gap-2.5 sm:gap-3 shrink-0">
-        <!-- Mode Toggle Pill -->
         <div
           role="tablist"
           aria-label="Portal Mode"
@@ -122,7 +118,6 @@
           </button>
         </div>
 
-        <!-- Notifications -->
         <div class="relative">
           <button
             id="notifBtn"
@@ -152,7 +147,6 @@
           </div>
         </div>
 
-        <!-- Authenticated Candidate Profile Badge -->
         <button
           type="button"
           onclick="app.setTab('profile')"
@@ -163,7 +157,7 @@
           </span>
           <div class="hidden sm:block text-left">
             <div id="navProfileTitle" class="text-xs font-semibold text-gray-900 leading-tight">Welcome back, Candidate</div>
-            <div id="navProfileSub" class="text-[11px] text-gray-500 leading-tight">Verified Profile</div>
+            <div id="navProfileSub" class="text-[11px] text-gray-500 leading-tight">Software Engineer</div>
           </div>
         </button>
       </div>
@@ -202,8 +196,8 @@
       <div class="mt-6 pt-4 border-t border-[#E5E7EB]">
         <div class="p-3 rounded-xl bg-sky-50 border border-sky-200">
           <div class="flex items-center justify-between mb-1">
-            <span class="text-xs font-bold text-sky-900">7C AI Copilot</span>
-            <span class="px-1.5 py-0.5 text-[10px] font-bold rounded bg-[#3B1835] text-white">LIVE</span>
+            <span class="text-xs font-bold text-sky-900">7CodeArena AI Copilot</span>
+            <span class="px-1.5 py-0.5 text-[10px] font-bold rounded bg-[#3B1835] text-white">AI</span>
           </div>
           <p class="text-[11px] text-sky-800 leading-relaxed mb-2">
             Instant ATS audits, smart job matches &amp; mock interviews.
@@ -213,7 +207,7 @@
             onclick="app.openChatDrawer(); app.closeMobileSidebar()"
             class="w-full py-1.5 px-2.5 rounded-lg bg-[#3B1835] hover:bg-[#4E2146] text-white text-xs font-semibold transition"
           >
-            Ask AI Assistant
+            Open 7C AI Assistant
           </button>
         </div>
       </div>
@@ -247,7 +241,6 @@
       aria-label="7C AI Assistant"
       class="w-[calc(100vw-2rem)] sm:w-[390px] h-[520px] max-h-[calc(100vh-5.5rem)] bg-white border border-[#E5E7EB] rounded-2xl shadow-2xl flex flex-col overflow-hidden"
     >
-      <!-- Header -->
       <div class="px-4 py-3 bg-[#3B1835] text-white flex items-center justify-between gap-2 shrink-0">
         <div class="flex items-center gap-2.5 min-w-0">
           <span class="w-8 h-8 rounded-lg bg-white/15 text-sky-200 font-bold text-xs flex items-center justify-center shrink-0">
@@ -255,7 +248,7 @@
           </span>
           <div class="min-w-0">
             <h2 class="text-sm font-bold leading-tight truncate">7C AI Assistant</h2>
-            <p class="text-[11px] text-sky-200 leading-tight truncate">7CodeArena AI Copilot • Online</p>
+            <p class="text-[11px] text-sky-200 leading-tight truncate">7CodeArena AI Copilot • Synced</p>
           </div>
         </div>
         <div class="flex items-center gap-1.5 shrink-0">
@@ -282,13 +275,9 @@
         </div>
       </div>
 
-      <!-- Messages -->
       <div id="floatingChatMessages" class="flex-1 overflow-y-auto thin-scroll p-3.5 space-y-3 bg-[#F4F5F7]"></div>
-
-      <!-- Quick Prompt Chips -->
       <div id="floatingQuickChips" class="px-3 py-2 bg-white border-t border-[#E5E7EB] flex flex-wrap gap-1.5 shrink-0"></div>
 
-      <!-- Input -->
       <form onsubmit="app.handleChatSubmit(event, 'floating')" class="p-2.5 bg-white border-t border-[#E5E7EB] flex items-end gap-2 shrink-0">
         <textarea
           id="floatingChatInput"
@@ -332,24 +321,24 @@
 
       const MOCK_QUESTIONS = [
         {
-          q: 'Question 1/3 (React): What is the difference between `useEffect` and `useMemo`, and when would misuse of either hurt performance?',
+          q: 'Question 1/3 (React): What is the difference between `useEffect` and `useMemo`, and when can using the wrong one hurt performance?',
           keywords: ['render', 'side effect', 'dependency', 'cache', 'compute', 'memo', 're-render', 'value'],
-          idealHint: 'useEffect runs side effects after commit/render, while useMemo caches expensive derived values during render to skip redundant computation.',
+          idealHint: 'useEffect runs side effects after render commit, whereas useMemo memoizes expensive derived values during render to avoid recomputation.',
         },
         {
-          q: 'Question 2/3 (Node.js & APIs): How do you prevent unhandled async errors and slow database queries from crashing or stalling an Express REST endpoint?',
-          keywords: ['try', 'catch', 'middleware', 'index', 'async', 'timeout', 'pagination', 'error', 'pool'],
-          idealHint: 'Use centralized async error middleware / try-catch, proper HTTP status codes, MongoDB indexes, pagination, and request timeouts.',
+          q: 'Question 2/3 (Node.js & Express): How do you handle unhandled async errors and optimize slow MongoDB endpoints in production?',
+          keywords: ['try', 'catch', 'middleware', 'index', 'async', 'timeout', 'pagination', 'error', 'lean'],
+          idealHint: 'Use async error-handling middleware / try-catch, proper HTTP status codes, MongoDB indexes, `.lean()`, and pagination.',
         },
         {
-          q: 'Question 3/3 (System Design): Suppose job search traffic spikes 10x. What 2 changes would you make first to keep search latency under 150ms?',
+          q: 'Question 3/3 (System Design): Your job search endpoint traffic spikes 10x. What 2 improvements would you ship first to keep latency under 150ms?',
           keywords: ['cache', 'redis', 'index', 'cdn', 'debounce', 'pagination', 'replica', 'query'],
-          idealHint: 'Add Redis caching for hot queries, compound/text DB indexes, frontend input debouncing, and cursor/limit pagination.',
+          idealHint: 'Add Redis caching for hot queries, compound/text DB indexes, frontend search debouncing, and limit/cursor pagination.',
         },
       ];
 
       const state = {
-        mode: 'seeker', // 'seeker' | 'recruiter'
+        mode: 'seeker',
         tab: 'dashboard',
         searchQuery: '',
         copilotFilterQuery: '',
@@ -366,7 +355,7 @@
           location: 'Bengaluru, India',
           college: 'IIT Kharagpur',
           cgpa: '8.7',
-          bio: 'Full-stack MERN developer focused on React, Node.js, MongoDB, and scalable API design.',
+          bio: 'Full-stack MERN developer focused on React, Node.js, MongoDB, and scalable REST architectures.',
           skills: ['React', 'Node.js', 'JavaScript', 'MongoDB', 'Express', 'Tailwind CSS', 'SQL'],
           github: 'https://github.com/aarav-mehta',
           linkedin: 'https://linkedin.com/in/aarav-mehta',
@@ -390,7 +379,7 @@
             rationale: 'Matches React, Node.js, MongoDB & REST APIs on your profile',
             deadline: '28 Dec 2026',
             applicants: 42,
-            description: 'Own end-to-end React + Node.js product modules, optimize MongoDB aggregation pipelines, and collaborate closely with product designers.',
+            description: 'Own end-to-end React + Node.js modules, optimize MongoDB pipelines, and collaborate closely with product engineers.',
           },
           {
             id: 102,
@@ -403,10 +392,10 @@
             pay: '₹25,000/month',
             fit: 89,
             skills: ['React', 'JavaScript', 'Tailwind CSS', 'TypeScript'],
-            rationale: 'Strong alignment with React, JavaScript & Tailwind CSS (PPO eligible)',
+            rationale: 'Strong match with React, JavaScript & Tailwind CSS (PPO eligible)',
             deadline: '24 Dec 2026',
             applicants: 67,
-            description: 'Build accessible dashboard interfaces in React + Tailwind CSS with automated UI testing and mentorship for full-time PPO conversion.',
+            description: 'Build accessible dashboard interfaces in React + Tailwind CSS with mentorship for full-time PPO conversion.',
           },
           {
             id: 103,
@@ -451,7 +440,7 @@
             pay: '₹6–8 LPA',
             fit: 84,
             skills: ['JavaScript', 'React', 'SQL', 'Git'],
-            rationale: 'Great entry-level match for JavaScript, React & SQL fundamentals',
+            rationale: 'Strong entry-level match for JavaScript, React & SQL fundamentals',
             deadline: '02 Jan 2027',
             applicants: 51,
             description: 'Ship customer-facing web workflows alongside senior engineers in fast 2-week product sprints.',
@@ -467,7 +456,7 @@
             pay: '₹30,000/month',
             fit: 94,
             skills: ['React', 'Node.js', 'Python', 'MongoDB', 'AI APIs'],
-            rationale: 'Top 94% match across your MERN projects and AI integration interest',
+            rationale: 'Top 94% match across your MERN projects and AI workflow focus',
             deadline: '31 Dec 2026',
             applicants: 19,
             description: 'Help build intelligent resume scoring, coding challenge evaluators, and conversational career copilots.',
@@ -481,7 +470,7 @@
             title: 'Full Stack MERN Engineer',
             company: 'Northwind Labs',
             appliedDate: '12 Dec 2026',
-            stageIndex: 3, // Interview
+            stageIndex: 3,
             status: 'Shortlisted',
             candidateName: 'Aarav Mehta',
           },
@@ -491,7 +480,7 @@
             title: 'Backend Node.js Engineer',
             company: 'Meridian FinTech',
             appliedDate: '09 Dec 2026',
-            stageIndex: 2, // Technical Test
+            stageIndex: 2,
             status: 'Technical Test',
             candidateName: 'Aarav Mehta',
           },
@@ -528,8 +517,8 @@
           { id: 3, text: 'Your ATS Resume Score improved to 84%.', time: 'Yesterday', read: false },
         ],
         messages: [
-          { id: 1, from: 'Northwind Labs Talent Team', role: 'Recruiter', time: 'Today, 11:20 AM', text: 'Hi Aarav! Your portfolio and React/Node project stood out. Looking forward to Thursday at 3:00 PM IST.' },
-          { id: 2, from: 'Brightpath Systems HR', role: 'Recruiter', time: 'Yesterday', text: 'Thanks for saving our Frontend Intern role — applications close on 24 Dec!' },
+          { id: 1, from: 'Northwind Labs Talent Team', time: 'Today, 11:20 AM', text: 'Hi Aarav! Your React & Node portfolio stood out. Looking forward to Thursday at 3:00 PM IST.' },
+          { id: 2, from: 'Brightpath Systems HR', time: 'Yesterday', text: 'Thanks for saving our Frontend Intern role — applications close on 24 Dec!' },
         ],
         documents: [
           { id: 1, name: 'Aarav_Mehta_FullStack_2026.pdf', size: '245 KB', uploaded: '14 Dec 2026', isDefault: true },
@@ -544,7 +533,7 @@
             id: 'welcome',
             sender: 'bot',
             type: 'text',
-            text: "Hi Candidate! I'm your **7CodeArena AI Copilot**. Ask me to find matching React/Node.js jobs, audit your ATS resume score, draft a recruiter pitch, or run a live mock interview.",
+            text: "Hi Candidate! I'm your **7CodeArena AI Copilot**. Ask me to find matching React/Node.js jobs, check your resume ATS score, generate a recruiter pitch, or start a mock interview.",
           },
         ],
       };
@@ -637,9 +626,6 @@
         });
       }
 
-      // ================================================================
-      // RENDER SIDEBAR & TOPBAR STATE
-      // ================================================================
       function renderChrome() {
         const seekerBtn = document.getElementById('modeSeekerBtn');
         const recruiterBtn = document.getElementById('modeRecruiterBtn');
@@ -701,7 +687,6 @@
           `).join('');
         }
 
-        // Notifications badge
         const unreadCount = state.notifications.filter((n) => !n.read).length;
         const notifBadge = document.getElementById('notifCountBadge');
         notifBadge.textContent = unreadCount;
@@ -717,9 +702,6 @@
           .join('');
       }
 
-      // ================================================================
-      // JOB CARD COMPONENT
-      // ================================================================
       function renderJobCard(j) {
         const applied = hasApplied(j.id);
         const saved = isSaved(j.id);
@@ -788,9 +770,6 @@
         `;
       }
 
-      // ================================================================
-      // VIEWS RENDERERS
-      // ================================================================
       function renderDashboard() {
         const completion = computeProfileCompletion();
         const todayStr = new Date().toLocaleDateString('en-IN', {
@@ -813,7 +792,6 @@
 
         return `
           <div class="space-y-6">
-            <!-- Hero Banner -->
             <section class="bg-white border border-[#E5E7EB] rounded-2xl p-6 shadow-sm">
               <div class="grid grid-cols-1 xl:grid-cols-3 gap-6 items-center">
                 <div class="xl:col-span-2 space-y-3">
@@ -840,7 +818,6 @@
                   </div>
                 </div>
 
-                <!-- Live Profile Completion Card -->
                 <div class="p-4 rounded-2xl bg-[#F4F5F7] border border-[#E5E7EB] space-y-2.5">
                   <div class="flex items-center justify-between">
                     <span class="text-xs font-bold text-gray-800">Profile Completion</span>
@@ -856,7 +833,6 @@
               </div>
             </section>
 
-            <!-- 6-Metric Horizontal KPI Row -->
             <section class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3.5">
               ${kpis
                 .map(
@@ -874,7 +850,6 @@
                 .join('')}
             </section>
 
-            <!-- Main Grid + Right Widgets -->
             <div class="grid grid-cols-1 xl:grid-cols-3 gap-6">
               <section class="xl:col-span-2 space-y-4">
                 <div class="flex items-center justify-between">
@@ -891,9 +866,7 @@
                 </div>
               </section>
 
-              <!-- Right Widgets -->
               <aside class="space-y-5">
-                <!-- Upcoming Interviews -->
                 <div class="bg-white border border-[#E5E7EB] rounded-2xl p-5 space-y-3.5">
                   <div class="flex items-center justify-between">
                     <h3 class="text-sm font-bold text-gray-900">Upcoming Interviews</h3>
@@ -916,7 +889,6 @@
                   </div>
                 </div>
 
-                <!-- Recommended Skills to Learn (Skill Gap) -->
                 <div class="bg-white border border-[#E5E7EB] rounded-2xl p-5 space-y-3">
                   <div class="flex items-center justify-between">
                     <h3 class="text-sm font-bold text-gray-900">Recommended Skills to Learn</h3>
@@ -980,7 +952,6 @@
             </div>
 
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-              <!-- Left: Synced Interactive AI Chat Thread -->
               <section class="lg:col-span-5 bg-white border border-[#E5E7EB] rounded-2xl shadow-sm flex flex-col h-[600px] overflow-hidden">
                 <div class="px-4 py-3 bg-[#3B1835] text-white flex items-center justify-between">
                   <div>
@@ -1003,7 +974,6 @@
                 </form>
               </section>
 
-              <!-- Right: Live Filtered Job Cards -->
               <section class="lg:col-span-7 space-y-3">
                 <div class="flex items-center justify-between">
                   <span class="text-xs font-bold text-gray-700">${matches.length} Smart-Matched Roles</span>
@@ -1023,59 +993,56 @@
           <div class="space-y-5">
             <div>
               <h1 class="text-2xl font-extrabold text-gray-900">My Applications</h1>
-              <p class="text-xs text-gray-500">Live step-by-step progress timeline for every role you applied to</p>
+              <p class="text-xs text-gray-500">Visual step-by-step progress timeline for every role you applied to</p>
             </div>
 
             <div class="space-y-4">
               ${state.applications.length === 0
                 ? '<div class="bg-white border border-[#E5E7EB] rounded-2xl p-8 text-center text-sm text-gray-500">No applications yet. Apply with 1-Click from Find Jobs!</div>'
                 : state.applications
-                    .map((a) => {
-                      return `
-                        <article class="bg-white border border-[#E5E7EB] rounded-2xl p-5 space-y-4">
-                          <div class="flex flex-wrap items-center justify-between gap-2">
-                            <div>
-                              <div class="flex items-center gap-2">
-                                <h3 class="text-base font-bold text-gray-900">${escapeHtml(a.title)}</h3>
-                                <span class="px-2 py-0.5 rounded-md bg-[#F4F5F7] text-[11px] font-semibold text-gray-600">${escapeHtml(a.id)}</span>
-                              </div>
-                              <p class="text-xs text-gray-600">${escapeHtml(a.company)} • Applied on ${escapeHtml(a.appliedDate)}</p>
+                    .map((a) => `
+                      <article class="bg-white border border-[#E5E7EB] rounded-2xl p-5 space-y-4">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <div class="flex items-center gap-2">
+                              <h3 class="text-base font-bold text-gray-900">${escapeHtml(a.title)}</h3>
+                              <span class="px-2 py-0.5 rounded-md bg-[#F4F5F7] text-[11px] font-semibold text-gray-600">${escapeHtml(a.id)}</span>
                             </div>
-                            <span class="px-3 py-1 rounded-full text-xs font-bold ${
-                              a.status === 'Rejected'
-                                ? 'bg-red-50 text-red-700 border border-red-200'
-                                : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                            }">
-                              ${escapeHtml(a.status)}
-                            </span>
+                            <p class="text-xs text-gray-600">${escapeHtml(a.company)} • Applied on ${escapeHtml(a.appliedDate)}</p>
                           </div>
+                          <span class="px-3 py-1 rounded-full text-xs font-bold ${
+                            a.status === 'Rejected'
+                              ? 'bg-red-50 text-red-700 border border-red-200'
+                              : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                          }">
+                            ${escapeHtml(a.status)}
+                          </span>
+                        </div>
 
-                          <!-- 5-Step Progress Timeline -->
-                          <div class="grid grid-cols-5 gap-2 pt-2">
-                            ${TIMELINE_STEPS.map((stepName, idx) => {
-                              const done = a.status !== 'Rejected' && idx <= a.stageIndex;
-                              const current = a.status !== 'Rejected' && idx === a.stageIndex;
-                              return `
-                                <div class="flex flex-col items-center text-center">
-                                  <div class="w-full flex items-center">
-                                    <div class="h-1 flex-1 ${idx === 0 ? 'opacity-0' : done ? 'bg-[#3B1835]' : 'bg-gray-200'}"></div>
-                                    <span class="w-7 h-7 rounded-full text-[11px] font-bold flex items-center justify-center shrink-0 ${
-                                      current
-                                        ? 'bg-[#3B1835] text-white ring-4 ring-[#3B1835]/15'
-                                        : done
-                                        ? 'bg-[#3B1835] text-white'
-                                        : 'bg-gray-100 text-gray-500 border border-gray-200'
-                                    }">
-                                      ${done ? '✓' : idx + 1}
-                                    </span>
-                                    <div class="h-1 flex-1 ${idx === TIMELINE_STEPS.length - 1 ? 'opacity-0' : idx < a.stageIndex && a.status !== 'Rejected' ? 'bg-[#3B1835]' : 'bg-gray-200'}"></div>
-                                  </div>
-                                  <span class="text-[11px] mt-1.5 ${done ? 'font-semibold text-gray-900' : 'text-gray-500'}">${stepName}</span>
-                                </div>`;
-                            }).join('')}
-                          </div>
-                        </article>`;
-                    })
+                        <div class="grid grid-cols-5 gap-2 pt-2">
+                          ${TIMELINE_STEPS.map((stepName, idx) => {
+                            const done = a.status !== 'Rejected' && idx <= a.stageIndex;
+                            const current = a.status !== 'Rejected' && idx === a.stageIndex;
+                            return `
+                              <div class="flex flex-col items-center text-center">
+                                <div class="w-full flex items-center">
+                                  <div class="h-1 flex-1 ${idx === 0 ? 'opacity-0' : done ? 'bg-[#3B1835]' : 'bg-gray-200'}"></div>
+                                  <span class="w-7 h-7 rounded-full text-[11px] font-bold flex items-center justify-center shrink-0 ${
+                                    current
+                                      ? 'bg-[#3B1835] text-white ring-4 ring-[#3B1835]/15'
+                                      : done
+                                      ? 'bg-[#3B1835] text-white'
+                                      : 'bg-gray-100 text-gray-500 border border-gray-200'
+                                  }">
+                                    ${done ? '✓' : idx + 1}
+                                  </span>
+                                  <div class="h-1 flex-1 ${idx === TIMELINE_STEPS.length - 1 ? 'opacity-0' : idx < a.stageIndex && a.status !== 'Rejected' ? 'bg-[#3B1835]' : 'bg-gray-200'}"></div>
+                                </div>
+                                <span class="text-[11px] mt-1.5 ${done ? 'font-semibold text-gray-900' : 'text-gray-500'}">${stepName}</span>
+                              </div>`;
+                          }).join('')}
+                        </div>
+                      </article>`)
                     .join('')}
             </div>
           </div>
@@ -1089,7 +1056,7 @@
             <div class="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h1 class="text-2xl font-extrabold text-gray-900">Recruiter Command Dashboard</h1>
-                <p class="text-xs text-gray-500">Post jobs directly to the live candidate feed and review applicants</p>
+                <p class="text-xs text-gray-500">Post jobs directly to the live candidate feed and review applicant counts</p>
               </div>
               <button type="button" onclick="app.setMode('seeker')" class="px-3.5 py-2 rounded-xl bg-white border border-[#E5E7EB] text-xs font-semibold text-gray-700 hover:bg-gray-50">
                 Switch to Candidate View
@@ -1106,13 +1073,12 @@
                 <div class="text-2xl font-extrabold text-[#3B1835] mt-1">${totalApplicants}</div>
               </div>
               <div class="bg-white border border-[#E5E7EB] rounded-2xl p-5">
-                <div class="text-xs font-semibold text-gray-500">Candidate Portal Applications</div>
+                <div class="text-xs font-semibold text-gray-500">Portal Applications Tracked</div>
                 <div class="text-2xl font-extrabold text-emerald-700 mt-1">${state.applications.length}</div>
               </div>
             </div>
 
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-              <!-- Post a New Job Form -->
               <section class="lg:col-span-5 bg-white border border-[#E5E7EB] rounded-2xl p-5 space-y-4">
                 <h2 class="text-base font-bold text-gray-900">Post a New Job</h2>
                 <form onsubmit="app.handleRecruiterPostJob(event)" class="space-y-3">
@@ -1162,7 +1128,6 @@
                 </form>
               </section>
 
-              <!-- Applicant Counts & Application Management -->
               <section class="lg:col-span-7 space-y-5">
                 <div class="bg-white border border-[#E5E7EB] rounded-2xl p-5">
                   <h2 class="text-base font-bold text-gray-900 mb-3">Live Jobs &amp; Applicant Counts</h2>
@@ -1453,9 +1418,6 @@
         renderChats();
       }
 
-      // ================================================================
-      // DUAL SYNCED AI CHATBOT RENDERER & LOGIC
-      // ================================================================
       function renderMessageBubble(msg) {
         if (msg.sender === 'user') {
           return `
@@ -1570,7 +1532,7 @@
           </div>`;
       }
 
-      function renderChipsHtml(source) {
+      function renderChipsHtml() {
         return QUICK_CHIPS.map(
           (chip) => `
           <button
@@ -1595,7 +1557,7 @@
           floatBox.scrollTop = floatBox.scrollHeight;
         }
         const floatChips = document.getElementById('floatingQuickChips');
-        if (floatChips) floatChips.innerHTML = renderChipsHtml('floating');
+        if (floatChips) floatChips.innerHTML = renderChipsHtml();
 
         const splitBox = document.getElementById('splitChatMessages');
         if (splitBox) {
@@ -1603,9 +1565,8 @@
           splitBox.scrollTop = splitBox.scrollHeight;
         }
         const splitChips = document.getElementById('splitQuickChips');
-        if (splitChips) splitChips.innerHTML = renderChipsHtml('split');
+        if (splitChips) splitChips.innerHTML = renderChipsHtml();
 
-        // Toggle collapsed/open floating drawer
         const drawer = document.getElementById('chatDrawer');
         const collapsedBtn = document.getElementById('chatCollapsedBtn');
         if (state.chatOpen) {
@@ -1622,18 +1583,16 @@
       function generateBotReply(userText) {
         const lower = userText.toLowerCase();
 
-        // Active multi-turn mock interview evaluation
         if (state.mockInterview.active && !lower.includes('find ') && !lower.includes('ats') && !lower.includes('pitch')) {
           if (lower === 'stop' || lower === 'end interview' || lower === 'exit') {
             state.mockInterview = { active: false, step: 0 };
-            return { sender: 'bot', type: 'text', text: 'Mock interview ended. Great practice! Click **Start mock interview** anytime to run another session.' };
+            return { sender: 'bot', type: 'text', text: 'Mock interview ended. Click **Start mock interview** anytime to practice again.' };
           }
           const idx = state.mockInterview.step;
           const qObj = MOCK_QUESTIONS[idx];
           const matched = qObj.keywords.filter((kw) => lower.includes(kw));
           const lenBonus = userText.trim().split(/\s+/).length >= 12 ? 1.5 : 0;
-          const rawScore = Math.min(9.8, Math.max(5.5, 5.5 + matched.length * 1.1 + lenBonus));
-          const score = rawScore.toFixed(1);
+          const score = Math.min(9.8, Math.max(5.5, 5.5 + matched.length * 1.1 + lenBonus)).toFixed(1);
           const nextIdx = idx + 1;
 
           if (nextIdx < MOCK_QUESTIONS.length) {
@@ -1651,12 +1610,11 @@
             sender: 'bot',
             type: 'interview-eval',
             score,
-            feedback: `Mock Interview Complete! Ideal point: ${qObj.idealHint} Overall readiness looks strong for SDE / MERN rounds.`,
+            feedback: `Mock Interview Complete! Ideal point: ${qObj.idealHint} Strong readiness for SDE / MERN rounds.`,
             nextQuestion: null,
           };
         }
 
-        // Start Mock Interview
         if (lower.includes('mock') || lower.includes('interview')) {
           state.mockInterview = { active: true, step: 0 };
           return {
@@ -1666,7 +1624,6 @@
           };
         }
 
-        // ATS & Skill Gap Audit
         if (lower.includes('ats') || lower.includes('resume') || lower.includes('score') || lower.includes('audit')) {
           const textLower = state.profile.resumeText.toLowerCase();
           const targetKeywords = ['React', 'Node.js', 'JavaScript', 'MongoDB', 'TypeScript', 'Docker', 'Redis', 'AWS', 'SQL'];
@@ -1684,7 +1641,6 @@
           };
         }
 
-        // Recruiter Pitch / Cover Letter
         if (lower.includes('pitch') || lower.includes('cover letter') || lower.includes('message')) {
           const topJob = state.jobs[0];
           const pitch = `Hi ${topJob.company} Hiring Team,\n\nI'm ${state.profile.name} (${state.profile.college}, CGPA ${state.profile.cgpa}), a full-stack developer specializing in ${state.profile.skills.slice(0, 4).join(', ')}. I recently built production-ready MERN modules and noticed your ${topJob.title} (${topJob.pay}) opening—my experience aligns at ${topJob.fit}% with your stack.\n\nWould love 10 minutes to share how I can contribute immediately.\nPortfolio: ${state.profile.portfolio} | GitHub: ${state.profile.github}`;
@@ -1696,7 +1652,6 @@
           };
         }
 
-        // Conversational Job Search + Live Split-View Sync
         if (lower.includes('job') || lower.includes('find') || lower.includes('react') || lower.includes('node') || lower.includes('intern') || lower.includes('remote')) {
           const cleanFilter = lower
             .replace(/\b(find|show|me|jobs|roles|for|with|and|please|any)\b/g, ' ')
@@ -1717,13 +1672,10 @@
         return {
           sender: 'bot',
           type: 'text',
-          text: 'I can help you **find React & Node.js jobs**, **check your resume ATS score**, **generate a recruiter pitch**, or **start a mock interview**. Try one of the quick prompt chips below!',
+          text: 'I can help you **find React & Node.js jobs**, **check your resume ATS score**, **generate a recruiter pitch**, or **start a mock interview**. Click any quick prompt chip below!',
         };
       }
 
-      // ================================================================
-      // PUBLIC CONTROLLER API
-      // ================================================================
       window.app = {
         setTab(tab) {
           state.mode = 'seeker';
@@ -2031,7 +1983,6 @@
         },
       };
 
-      // Wire Global Search + Mobile Sidebar + Esc Close
       const syncSearch = (val) => {
         state.searchQuery = val;
         document.getElementById('globalSearchInput').value = val;
