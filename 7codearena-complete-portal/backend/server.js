@@ -13,6 +13,7 @@ import { getUserByEmail, upsertUser } from './utils/helpers.js'
 
 import authRoutes from './routes/auth.js'
 import adminRoutes from './routes/admin.js'
+import superAdminRoutes from './routes/superAdminRoute.js'
 import systemRoutes from './routes/system.js'
 import jobsRoutes from './routes/jobs.js'
 import candidatesRoutes from './routes/candidates.js'
@@ -88,6 +89,8 @@ app.use(systemRoutes)
 // Authentication & Superadmin Routes
 app.use('/api/auth', authRoutes)
 app.use('/api/admin', adminRoutes)
+app.use('/superadmin', superAdminRoutes)
+app.use('/api/superadmin', superAdminRoutes)
 
 // Core Application Endpoints
 app.use('/api/jobs', jobsRoutes)

@@ -178,6 +178,33 @@ export const applyForJob = wrap(async (req, res) => {
     })
   }
 
+  // Validate 7CodeArena academic / Aadhaar fields when supplied
+  const aadhaarClean = String(body.aadhaarNumber || '').trim()
+  if (aadhaarClean && !/^\d{12}$/.test(aadhaarClean)) {
+    return res.status(400).json({
+      success: false,
+      message: 'Aadhaar number must contain exactly 12 digits.'
+    })
+  }
+  if (body.cgpa !== undefined && body.cgpa !== '') {
+    const cgpaVal = Number(body.cgpa)
+    if (Number.isNaN(cgpaVal) || cgpaVal < 0 || cgpaVal > 10) {
+      return res.status(400).json({
+        success: false,
+        message: 'CGPA must be between 0 and 10.'
+      })
+    }
+  }
+  if (body.graduationYear !== undefined && body.graduationYear !== '') {
+    const gyVal = Number(body.graduationYear)
+    if (Number.isNaN(gyVal) || gyVal < 2000 || gyVal > 2100) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please enter a valid graduation year.'
+      })
+    }
+  }
+
   // Optional 7CodeArena Eligibility Code verification & consumption
   let eligibilityCodeUsed = false
   let eligibilityBypassed = false
@@ -522,18 +549,36 @@ export const getAllApplications = wrap(async (req, res) => {
   const page = Math.max(1, parseInt(req.query.page || '1', 10) || 1)
   const limit = Math.min(100, Math.max(1, parseInt(req.query.limit || '20', 10) || 20))
   const statusFilter = (req.query.status || '').trim()
+  const searchFilter = (req.query.search || '').trim()
   const jobIdFilter = normalizeJobId(req.query.jobId)
 
   let list = []
   if (isConnected) {
     try {
       const query = {}
-      if (statusFilter) {
+      if (statusFilter && statusFilter.toLowerCase() !== 'all') {
         query.status = new RegExp(`^${statusFilter.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i')
       }
       if (jobIdFilter !== null) {
         const matches = typeof jobIdFilter === 'number' ? [jobIdFilter, String(jobIdFilter)] : [String(jobIdFilter)]
         query.$or = [{ jobId: { $in: matches } }, { job: { $in: matches } }]
+      }
+      if (searchFilter) {
+        const safeRegex = new RegExp(searchFilter.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i')
+        query.$and = query.$and || []
+        query.$and.push({
+          $or: [
+            { fullName: safeRegex },
+            { candidateName: safeRegex },
+            { email: safeRegex },
+            { candidateEmail: safeRegex },
+            { college: safeRegex },
+            { branch: safeRegex },
+            { role: safeRegex },
+            { company: safeRegex },
+            { id: safeRegex }
+          ]
+        })
       }
       const total = await Application.countDocuments(query)
       const rows = cleanAll(
@@ -555,11 +600,19 @@ export const getAllApplications = wrap(async (req, res) => {
   }
 
   list = getLocalCollection('applications')
-  if (statusFilter) {
+  if (statusFilter && statusFilter.toLowerCase() !== 'all') {
     list = list.filter((a) => (a.status || '').toLowerCase() === statusFilter.toLowerCase())
   }
   if (jobIdFilter !== null) {
     list = list.filter((a) => sameId(a.jobId, jobIdFilter) || sameId(a.job, jobIdFilter))
+  }
+  if (searchFilter) {
+    const q = searchFilter.toLowerCase()
+    list = list.filter((a) =>
+      `${a.fullName || ''} ${a.candidateName || ''} ${a.email || ''} ${a.candidateEmail || ''} ${a.college || ''} ${a.branch || ''} ${a.role || ''} ${a.company || ''} ${a.id || ''}`
+        .toLowerCase()
+        .includes(q)
+    )
   }
   const total = list.length
   const start = (page - 1) * limit

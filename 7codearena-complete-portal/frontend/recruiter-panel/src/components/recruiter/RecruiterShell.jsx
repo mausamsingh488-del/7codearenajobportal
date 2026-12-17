@@ -49,7 +49,7 @@ export function getNavGroups(basePath = '/recruiter', isSuperAdmin = false) {
     }
   ]
 
-  if (isSuperAdmin && p === '/recruiter') {
+  if (isSuperAdmin || p === '') {
     groups.push({
       label: 'GOVERNANCE',
       items: [

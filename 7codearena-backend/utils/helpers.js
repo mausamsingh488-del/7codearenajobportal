@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import mongoose from 'mongoose'
 import { isConnected } from '../config/db.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -90,16 +91,25 @@ export const stripId = (body = {}) => {
   return rest
 }
 
+function buildUserLookup(uidOrId) {
+  const key = String(uidOrId || '').trim()
+  if (!key) return { uid: '' }
+  if (mongoose.Types.ObjectId.isValid(key)) {
+    return { $or: [{ uid: key }, { _id: key }] }
+  }
+  return { uid: key }
+}
+
 // Resilient User Operations (MongoDB + db.json fallback)
 export async function getUserByUid(User, uid) {
   if (isConnected) {
     try {
-      const doc = await User.findOne({ uid }).lean()
-      if (doc) return clean(doc)
+      const doc = await User.findOne(buildUserLookup(uid)).lean()
+      if (doc) return { ...clean(doc), _id: String(doc._id), uid: doc.uid || String(doc._id) }
     } catch {}
   }
   const users = getLocalCollection('users')
-  const found = users.find(u => u.uid === uid)
+  const found = users.find(u => String(u.uid) === String(uid) || (u._id && String(u._id) === String(uid)))
   return found ? { ...found } : null
 }
 
@@ -108,44 +118,51 @@ export async function getUserByEmail(User, email) {
   const cleanEmail = email.trim().toLowerCase()
   if (isConnected) {
     try {
-      const doc = await User.findOne({ email: cleanEmail }).lean()
-      if (doc) return clean(doc)
+      const doc = await User.findOne({ $or: [{ email: cleanEmail }, { emailId: cleanEmail }] }).lean()
+      if (doc) return { ...clean(doc), _id: String(doc._id), uid: doc.uid || String(doc._id) }
     } catch {}
   }
   const users = getLocalCollection('users')
-  const found = users.find(u => (u.email || '').trim().toLowerCase() === cleanEmail)
+  const found = users.find(u => ((u.email || u.emailId || '').trim().toLowerCase()) === cleanEmail)
   return found ? { ...found } : null
 }
 
 export async function upsertUser(User, uid, updates) {
+  const normalizedUpdates = { ...updates }
+  if (normalizedUpdates.email && !normalizedUpdates.emailId) {
+    normalizedUpdates.emailId = normalizedUpdates.email.trim().toLowerCase()
+  }
   if (isConnected) {
     try {
+      const existing = await User.findOne(buildUserLookup(uid)).lean()
+      const targetFilter = existing ? { _id: existing._id } : { uid }
       const doc = await User.findOneAndUpdate(
-        { uid },
-        { $set: updates },
+        targetFilter,
+        { $set: normalizedUpdates },
         { new: true, upsert: true, setDefaultsOnInsert: true }
       ).lean()
-      if (doc) return clean(doc)
+      if (doc) return { ...clean(doc), _id: String(doc._id), uid: doc.uid || String(doc._id) }
     } catch {}
   }
   const users = getLocalCollection('users')
-  const idx = users.findIndex(u => u.uid === uid)
+  const idx = users.findIndex(u => String(u.uid) === String(uid) || (u._id && String(u._id) === String(uid)))
   const now = new Date()
   let savedUser = null
   if (idx >= 0) {
-    users[idx] = { ...users[idx], ...updates, updatedAt: now }
+    users[idx] = { ...users[idx], ...normalizedUpdates, updatedAt: now }
     savedUser = users[idx]
   } else {
     savedUser = {
       uid,
       role: 'user',
+      permissions: [],
       status: 'approved',
       emailVerified: false,
       photoURL: null,
       companyName: null,
       createdAt: now,
       updatedAt: now,
-      ...updates
+      ...normalizedUpdates
     }
     users.push(savedUser)
   }
@@ -160,17 +177,31 @@ export async function queryUsers(User, { search = '', role, status, skip = 0, li
       if (search) {
         query.$or = [
           { name: { $regex: search, $options: 'i' } },
+          { username: { $regex: search, $options: 'i' } },
           { email: { $regex: search, $options: 'i' } },
+          { emailId: { $regex: search, $options: 'i' } },
           { companyName: { $regex: search, $options: 'i' } }
         ]
       }
-      if (role) query.role = role
+      if (role) {
+        query.role = role === 'superadmin' || role === 'super_admin'
+          ? { $in: ['superadmin', 'super_admin'] }
+          : role
+      }
       if (status) query.status = status
       const [users, total] = await Promise.all([
         User.find(query).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
         User.countDocuments(query)
       ])
-      return { users: cleanAll(users), total }
+      const mapped = users.map(u => ({
+        ...clean(u),
+        _id: String(u._id),
+        uid: u.uid || String(u._id),
+        email: u.email || u.emailId || '',
+        name: u.name || u.username || 'User',
+        permissions: Array.isArray(u.permissions) ? u.permissions : []
+      }))
+      return { users: mapped, total }
     } catch {}
   }
 
@@ -179,11 +210,18 @@ export async function queryUsers(User, { search = '', role, status, skip = 0, li
     const s = search.toLowerCase()
     users = users.filter(u =>
       (u.name || '').toLowerCase().includes(s) ||
-      (u.email || '').toLowerCase().includes(s) ||
+      (u.username || '').toLowerCase().includes(s) ||
+      (u.email || u.emailId || '').toLowerCase().includes(s) ||
       (u.companyName || '').toLowerCase().includes(s)
     )
   }
-  if (role) users = users.filter(u => u.role === role)
+  if (role) {
+    users = users.filter(u =>
+      role === 'superadmin' || role === 'super_admin'
+        ? (u.role === 'superadmin' || u.role === 'super_admin')
+        : u.role === role
+    )
+  }
   if (status) users = users.filter(u => u.status === status)
 
   const total = users.length
@@ -194,12 +232,36 @@ export async function queryUsers(User, { search = '', role, status, skip = 0, li
 export async function removeUser(User, uid) {
   if (isConnected) {
     try {
-      await User.findOneAndDelete({ uid })
+      await User.findOneAndDelete(buildUserLookup(uid))
     } catch {}
   }
   const users = getLocalCollection('users')
-  const filtered = users.filter(u => u.uid !== uid)
+  const filtered = users.filter(u => String(u.uid) !== String(uid) && String(u._id) !== String(uid))
   saveLocalCollection('users', filtered)
   return true
+}
+
+export async function recordAuditLog(AuditLog, entry) {
+  const payload = {
+    user: entry.user || null,
+    action: entry.action || 'ADMIN_ACTION',
+    emailId: entry.emailId || '',
+    username: entry.username || '',
+    ip: entry.ip || '127.0.0.1',
+    userAgent: entry.userAgent || '',
+    success: entry.success !== false,
+    reason: entry.reason || '',
+    metadata: entry.metadata || {},
+    createdAt: new Date().toISOString()
+  }
+  if (isConnected && AuditLog) {
+    try {
+      await AuditLog.create(payload)
+      return payload
+    } catch {}
+  }
+  const logs = getLocalCollection('auditLogs')
+  saveLocalCollection('auditLogs', [payload, ...logs].slice(0, 500))
+  return payload
 }
 

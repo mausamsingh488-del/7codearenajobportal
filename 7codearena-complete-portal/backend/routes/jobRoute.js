@@ -3,6 +3,7 @@ import * as jobController from '../controllers/jobController.js'
 import * as jobApplicationController from '../controllers/jobApplicationController.js'
 import adminMiddleware from '../middlewares/adminMiddleware.js'
 import userMiddleware from '../middlewares/userMiddleware.js'
+import requirePermission from '../middlewares/requirePermissionMiddleware.js'
 import upload from '../middlewares/uploadMiddleware.js'
 
 const jobRouter = express.Router()
@@ -46,11 +47,11 @@ jobRouter.get('/admin/getalljobs', adminMiddleware, jobController.getAllJobsForA
 jobRouter.get('/admin/analytics', adminMiddleware, jobController.getAllJobsAnalytics)
 jobRouter.get('/admin/analytics/:jobId', adminMiddleware, jobController.getJobAnalytics)
 
-jobRouter.post('/create', adminMiddleware, jobController.createJob)
-jobRouter.put('/update/:jobId', adminMiddleware, jobController.updateJob)
-jobRouter.delete('/delete/:jobId', adminMiddleware, jobController.deleteJob)
-jobRouter.patch('/open/:id', adminMiddleware, jobController.openJob)
-jobRouter.patch('/close/:id', adminMiddleware, jobController.closeJob)
+jobRouter.post('/create', adminMiddleware, requirePermission('job:create'), jobController.createJob)
+jobRouter.put('/update/:jobId', adminMiddleware, requirePermission('job:update'), jobController.updateJob)
+jobRouter.delete('/delete/:jobId', adminMiddleware, requirePermission('job:delete'), jobController.deleteJob)
+jobRouter.patch('/open/:id', adminMiddleware, requirePermission('job:update'), jobController.openJob)
+jobRouter.patch('/close/:id', adminMiddleware, requirePermission('job:update'), jobController.closeJob)
 
 // Single Job ID (placed after static prefixes)
 jobRouter.get('/:jobId', userMiddleware, jobController.getJobDetailsMain)

@@ -410,9 +410,27 @@ export const updateJob = wrap(async (req, res) => {
 
   const patch = stripId(req.body || {})
   if (patch.location && !patch.loc) patch.loc = patch.location
+  if (patch.loc && !patch.location) patch.location = patch.loc
   if (patch.workMode && !patch.mode) patch.mode = patch.workMode
+  if (patch.mode && !patch.workMode) patch.workMode = patch.mode
   if (patch.employmentType && !patch.type) patch.type = patch.employmentType
+  if (patch.type && !patch.employmentType) patch.employmentType = patch.type
   if (patch.description && !patch.desc) patch.desc = patch.description
+  if (patch.desc && !patch.description) patch.description = patch.desc
+  if (patch.experienceLevel && !patch.expLevel) {
+    patch.expLevel = patch.experienceLevel
+    if (!patch.exp) patch.exp = patch.experienceLevel
+  }
+  if (patch.applicationDeadline && !patch.deadline) {
+    patch.deadline = typeof patch.applicationDeadline === 'string'
+      ? patch.applicationDeadline.slice(0, 10)
+      : new Date(patch.applicationDeadline).toISOString().slice(0, 10)
+  }
+  if (patch.deadline && !patch.applicationDeadline) patch.applicationDeadline = patch.deadline
+  if (patch.minimumCGPA !== undefined && patch.cgpa === undefined) patch.cgpa = String(patch.minimumCGPA)
+  if (patch.cgpa !== undefined && patch.minimumCGPA === undefined) patch.minimumCGPA = Number(patch.cgpa) || 0
+  if (patch.isActive !== undefined && !patch.status) patch.status = patch.isActive ? 'Active' : 'Closed'
+  if (patch.status && patch.isActive === undefined) patch.isActive = !['Closed', 'Expired', 'Draft', 'Paused'].includes(patch.status)
 
   if (isConnected) {
     try {

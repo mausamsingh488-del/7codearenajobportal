@@ -60,10 +60,19 @@ export const api = {
     const query = new URLSearchParams(params).toString()
     return request(`/admin/users${query ? `?${query}` : ''}`)
   },
+  getAdminDashboard: () => request('/admin/dashboard'),
+  getAdminAuditLogs: (params = {}) => {
+    const query = new URLSearchParams(params).toString()
+    return request(`/admin/audit-logs${query ? `?${query}` : ''}`)
+  },
   getPendingCompanies: () => request('/admin/pending-companies'),
   updateUserRole: (uid, role) => request(`/admin/users/${uid}/role`, {
     method: 'PATCH',
     body: JSON.stringify({ role })
+  }),
+  updateUserPermissions: (uid, permissions) => request(`/admin/users/${uid}/permissions`, {
+    method: 'PATCH',
+    body: JSON.stringify({ permissions })
   }),
   updateUserStatus: (uid, status) => request(`/admin/users/${uid}/status`, {
     method: 'PATCH',
@@ -72,15 +81,35 @@ export const api = {
   deleteAdminUser: (uid) => request(`/admin/users/${uid}`, {
     method: 'DELETE'
   }),
+  // Main 7CodeArena Platform /superadmin endpoints
+  getSuperAdminDashboard: () => request('/superadmin/dashboard'),
+  getSuperAdminAdmins: () => request('/superadmin/admins'),
+  getSuperAdminAuditLogs: (params = {}) => {
+    const query = new URLSearchParams(params).toString()
+    return request(`/superadmin/audit-logs${query ? `?${query}` : ''}`)
+  },
+  updateSuperAdminPermissions: (userId, permissions) => request(`/superadmin/admins/${userId}/permissions`, {
+    method: 'PATCH',
+    body: JSON.stringify({ permissions })
+  }),
+  changeSuperAdminUserRole: (userId, role) => request(`/superadmin/users/${userId}/role`, {
+    method: 'PATCH',
+    body: JSON.stringify({ role })
+  }),
 
   // Jobs
   getJobs: (params = {}) => {
     const query = new URLSearchParams(params).toString()
     return request(`/jobs${query ? `?${query}` : ''}`)
   },
+  getAdminJobsMain: () => request('/job/admin/getalljobs'),
   getJob: (id) => request(`/jobs/${id}`),
   getJobFilters: () => request('/jobs/filters'),
   getJobMetadata: () => request('/jobs/metadata'),
+  createJobMain: (jobData) => request('/job/create', {
+    method: 'POST',
+    body: JSON.stringify(jobData)
+  }),
   createJob: (jobData) => request('/jobs', {
     method: 'POST',
     body: JSON.stringify(jobData)
@@ -89,9 +118,16 @@ export const api = {
     method: 'POST',
     body: JSON.stringify(jobData)
   }),
+  updateJobMain: (jobId, updates) => request(`/job/update/${jobId}`, {
+    method: 'PUT',
+    body: JSON.stringify(updates)
+  }),
   updateJob: (id, updates) => request(`/jobs/${id}`, {
     method: 'PUT',
     body: JSON.stringify(updates)
+  }),
+  deleteJobMain: (jobId) => request(`/job/delete/${jobId}`, {
+    method: 'DELETE'
   }),
   deleteJob: (id) => request(`/jobs/${id}`, {
     method: 'DELETE'

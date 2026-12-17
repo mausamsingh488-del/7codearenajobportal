@@ -1,16 +1,38 @@
-const API_BASE = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '') + '/api'
+const API_ORIGIN = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '')
+const API_BASE = API_ORIGIN + '/api'
+export { API_ORIGIN }
+
+let currentAuthToken = localStorage.getItem('7ca_auth_token') || null
+
+export function setAuthToken(token) {
+  currentAuthToken = token
+  if (token) {
+    localStorage.setItem('7ca_auth_token', token)
+  } else {
+    localStorage.removeItem('7ca_auth_token')
+  }
+}
+
+export function getAuthToken() {
+  return currentAuthToken
+}
 
 async function request(path, options = {}) {
   const url = `${API_BASE}${path}`
+  const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData
   const headers = {
-    'Content-Type': 'application/json',
+    ...(!isFormData ? { 'Content-Type': 'application/json' } : {}),
+    ...(currentAuthToken ? { Authorization: `Bearer ${currentAuthToken}` } : {}),
     ...(options.headers || {})
   }
   try {
     const res = await fetch(url, { ...options, headers })
     if (!res.ok) {
       const errBody = await res.json().catch(() => ({}))
-      throw new Error(errBody.error || `HTTP error! status: ${res.status}`)
+      const err = new Error(errBody.error || errBody.message || `HTTP error! status: ${res.status}`)
+      err.status = res.status
+      err.data = errBody
+      throw err
     }
     return await res.json()
   } catch (err) {
@@ -20,18 +42,76 @@ async function request(path, options = {}) {
 }
 
 export const api = {
+  setAuthToken,
+  getAuthToken,
+  // Admin & Superadmin
+  getAdminUsers: (params = {}) => {
+    const query = new URLSearchParams(params).toString()
+    return request(`/admin/users${query ? `?${query}` : ''}`)
+  },
+  getAdminDashboard: () => request('/admin/dashboard'),
+  getAdminAuditLogs: (params = {}) => {
+    const query = new URLSearchParams(params).toString()
+    return request(`/admin/audit-logs${query ? `?${query}` : ''}`)
+  },
+  getPendingCompanies: () => request('/admin/pending-companies'),
+  updateUserRole: (uid, role) => request(`/admin/users/${uid}/role`, {
+    method: 'PATCH',
+    body: JSON.stringify({ role })
+  }),
+  updateUserPermissions: (uid, permissions) => request(`/admin/users/${uid}/permissions`, {
+    method: 'PATCH',
+    body: JSON.stringify({ permissions })
+  }),
+  updateUserStatus: (uid, status) => request(`/admin/users/${uid}/status`, {
+    method: 'PATCH',
+    body: JSON.stringify({ status })
+  }),
+  deleteAdminUser: (uid) => request(`/admin/users/${uid}`, {
+    method: 'DELETE'
+  }),
+  getSuperAdminDashboard: () => request('/superadmin/dashboard'),
+  getSuperAdminAdmins: () => request('/superadmin/admins'),
+  getSuperAdminAuditLogs: (params = {}) => {
+    const query = new URLSearchParams(params).toString()
+    return request(`/superadmin/audit-logs${query ? `?${query}` : ''}`)
+  },
+  updateSuperAdminPermissions: (userId, permissions) => request(`/superadmin/admins/${userId}/permissions`, {
+    method: 'PATCH',
+    body: JSON.stringify({ permissions })
+  }),
+  changeSuperAdminUserRole: (userId, role) => request(`/superadmin/users/${userId}/role`, {
+    method: 'PATCH',
+    body: JSON.stringify({ role })
+  }),
+
   // Jobs
   getJobs: (params = {}) => {
     const query = new URLSearchParams(params).toString()
     return request(`/jobs${query ? `?${query}` : ''}`)
   },
+  getAdminJobsMain: () => request('/job/admin/getalljobs'),
+  createJobMain: (jobData) => request('/job/create', {
+    method: 'POST',
+    body: JSON.stringify(jobData)
+  }),
   postJob: (jobData) => request('/jobs', {
     method: 'POST',
     body: JSON.stringify(jobData)
   }),
+  updateJobMain: (jobId, updates) => request(`/job/update/${jobId}`, {
+    method: 'PUT',
+    body: JSON.stringify(updates)
+  }),
   updateJob: (id, updates) => request(`/jobs/${id}`, {
     method: 'PUT',
     body: JSON.stringify(updates)
+  }),
+  deleteJobMain: (jobId) => request(`/job/delete/${jobId}`, {
+    method: 'DELETE'
+  }),
+  deleteJob: (id) => request(`/jobs/${id}`, {
+    method: 'DELETE'
   }),
 
   // Candidates & Applicants

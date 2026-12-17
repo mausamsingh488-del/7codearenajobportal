@@ -112,13 +112,18 @@ export default function App() {
         formData.append('coverLetter', letter)
       }
       const optionalFields = [
-        'fullName', 'email', 'phone', 'college', 'course', 'branch',
-        'graduationYear', 'cgpa', 'currentLocation', 'github', 'linkedin',
-        'portfolio', 'eligibilityCode', 'instagramUsername', 'socialLinkedin'
+        'fullName', 'email', 'phone', 'dateOfBirth', 'currentLocation',
+        'aadhaarNumber', 'isAppearingStudent',
+        'college', 'course', 'branch', 'graduationYear', 'cgpa',
+        'github', 'linkedin', 'portfolio', 'eligibilityCode',
+        'instagramUsername', 'socialLinkedin'
       ]
       optionalFields.forEach((k) => {
-        if (details[k]) formData.append(k, String(details[k]))
+        if (details[k] !== undefined && details[k] !== '') formData.append(k, String(details[k]))
       })
+      if (details.joinedWhatsappChannel !== undefined) {
+        formData.append('joinedWhatsappChannel', String(Boolean(details.joinedWhatsappChannel)))
+      }
       if (details.resumeFile) formData.append('resume', details.resumeFile)
       if (details.currentPhotoFile) formData.append('currentPhoto', details.currentPhotoFile)
       reqPromise = api.applyToJob(formData)

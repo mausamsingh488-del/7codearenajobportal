@@ -1,18 +1,55 @@
-import { useState, useEffect } from 'react'
-import { Card, Tabs, Table, Badge, Btn, PageHead } from '../components/ui.jsx'
+import { useState, useEffect, useMemo } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { Card, Tabs, Table, Badge, Btn, Modal, PageHead, Field, Stat } from '../components/ui.jsx'
 import { JOBS, tone } from '../data.js'
-import { api } from '../api.js'
+import { api, getAuthToken } from '../api.js'
+import {
+  EMPLOYMENT_TYPES,
+  WORK_MODES,
+  EXPERIENCE_LEVELS,
+  JOB_CATEGORIES,
+  CURRENCIES
+} from '../utils/jobConstants.js'
 
 const TABS = ['All', 'Active', 'Draft', 'Expired', 'Closed', 'Paused']
 
 export default function ManageJobs() {
+  const navigate = useNavigate()
   const [tab, setTab] = useState('All')
+  const [search, setSearch] = useState('')
   const [jobs, setJobs] = useState(JOBS)
+  const [overallAnalytics, setOverallAnalytics] = useState(null)
+  const [notice, setNotice] = useState('')
+
+  const [editJob, setEditJob] = useState(null)
+  const [savingEdit, setSavingEdit] = useState(false)
+  const [codeModalJob, setCodeModalJob] = useState(null)
+  const [codes, setCodes] = useState([])
+  const [qty, setQty] = useState(5)
+  const [notes, setNotes] = useState('')
+  const [codeMsg, setCodeMsg] = useState('')
+  const [analyticsJob, setAnalyticsJob] = useState(null)
+
+  const notify = (msg) => {
+    setNotice(msg)
+    setTimeout(() => setNotice(''), 3500)
+  }
 
   const loadJobs = async () => {
     try {
-      const data = await api.getJobs()
-      if (Array.isArray(data)) setJobs(data)
+      if (getAuthToken() && api.getAdminJobsMain) {
+        const res = await api.getAdminJobsMain().catch(() => null)
+        if (res && Array.isArray(res.jobs)) {
+          setJobs(res.jobs)
+        } else {
+          const fallback = await api.getJobs()
+          if (Array.isArray(fallback)) setJobs(fallback)
+        }
+        api.getJobAnalytics().then(a => a?.analytics && setOverallAnalytics(a.analytics)).catch(() => {})
+      } else {
+        const data = await api.getJobs()
+        if (Array.isArray(data)) setJobs(data)
+      }
     } catch (err) {
       console.warn('ManageJobs load error:', err)
     }
@@ -22,52 +59,418 @@ export default function ManageJobs() {
     loadJobs()
   }, [])
 
+  const getJobKey = (j) => j.id ?? j._id
+
   const toggleStatus = async (j) => {
-    const nextStatus = j.status === 'Active' || j.status === 'Open' ? 'Paused' : 'Active'
+    const key = getJobKey(j)
+    const isCurrentlyOpen = j.isActive !== false && (j.status === 'Active' || j.status === 'Open' || !j.status)
+    const nextStatus = isCurrentlyOpen ? 'Closed' : 'Active'
     try {
-      await api.updateJob(j.id, { status: nextStatus })
-      setJobs(prev => prev.map(item => item.id === j.id ? { ...item, status: nextStatus } : item))
+      if (isCurrentlyOpen) {
+        await api.closeJobMain(key).catch(() => api.updateJob(key, { status: 'Closed', isActive: false }))
+      } else {
+        await api.openJobMain(key).catch(() => api.updateJob(key, { status: 'Active', isActive: true }))
+      }
+      setJobs(prev => prev.map(item => getJobKey(item) === key ? { ...item, status: nextStatus, isActive: !isCurrentlyOpen } : item))
+      notify(`"${j.title}" marked as ${nextStatus}.`)
     } catch (err) {
-      console.error('Update job status error:', err)
+      notify(err.message || 'Could not update job status')
     }
   }
 
-  const extendJob = async (j) => {
-    const nextDeadline = '31 Dec 2026'
+  const handleDeleteJob = async (j) => {
+    const key = getJobKey(j)
+    if (!window.confirm(`Permanently delete "${j.title}" (${j.company || '7CodeArena'})?`)) return
     try {
-      await api.updateJob(j.id, { deadline: nextDeadline, status: 'Active' })
-      setJobs(prev => prev.map(item => item.id === j.id ? { ...item, deadline: nextDeadline, status: 'Active' } : item))
+      if (getAuthToken() && api.deleteJobMain) {
+        await api.deleteJobMain(key).catch(() => api.deleteJob(key))
+      } else {
+        await api.deleteJob(key)
+      }
+      setJobs(prev => prev.filter(item => getJobKey(item) !== key))
+      notify(`Deleted job "${j.title}".`)
     } catch (err) {
-      console.error('Extend job error:', err)
+      notify(err.message || 'Could not delete job')
     }
   }
 
-  const rows = jobs.filter((j) => tab === 'All' || j.status === tab).map((j) => [
-    <b key={j.id}>{j.title}</b>,
-    j.dept,
-    j.type,
-    j.apps || 0,
-    j.deadline,
-    <Badge key={'b-' + j.id} tone={tone[j.status] || 'ok'}>{j.status}</Badge>,
-    <div key={'a-' + j.id} className="row">
-      <Btn v="sm" onClick={() => toggleStatus(j)}>
-        {j.status === 'Paused' ? 'Activate' : 'Pause'}
-      </Btn>
-      <Btn v="sm" onClick={() => extendJob(j)}>Extend</Btn>
-    </div>
-  ])
+  const openEditModal = (j) => {
+    setEditJob({
+      ...j,
+      title: j.title || '',
+      company: j.company || '7CodeArena',
+      companyWebsite: j.companyWebsite || '',
+      category: j.category || j.dept || 'Software Development',
+      employmentType: j.employmentType || j.type || 'Full-Time',
+      workMode: j.workMode || j.mode || 'Remote',
+      experienceLevel: j.experienceLevel || j.expLevel || j.exp || 'Fresher',
+      location: j.location || j.loc || 'Remote',
+      openings: j.openings || 1,
+      salaryMin: j.salaryMin || 0,
+      salaryMax: j.salaryMax || 0,
+      salaryCurrency: j.salaryCurrency || 'INR',
+      pay: j.pay || '',
+      minimumCGPA: j.minimumCGPA ?? j.cgpa ?? 0,
+      minimumBattleArenaLevel: j.minimumBattleArenaLevel ?? 0,
+      deadline: (j.deadline || (typeof j.applicationDeadline === 'string' ? j.applicationDeadline.slice(0, 10) : '2026-12-31')),
+      description: j.description || j.desc || '',
+      skillsText: Array.isArray(j.skills) ? j.skills.join(', ') : '',
+      featured: Boolean(j.featured),
+      verified: Boolean(j.verified),
+      isActive: j.isActive !== false && j.status !== 'Closed'
+    })
+  }
+
+  const saveEditJob = async (e) => {
+    e.preventDefault()
+    if (!editJob) return
+    const key = getJobKey(editJob)
+    setSavingEdit(true)
+    const payload = {
+      title: editJob.title.trim(),
+      company: editJob.company.trim(),
+      companyWebsite: editJob.companyWebsite.trim(),
+      category: editJob.category,
+      dept: editJob.category,
+      employmentType: editJob.employmentType,
+      type: editJob.employmentType,
+      workMode: editJob.workMode,
+      mode: editJob.workMode === 'Onsite' ? 'On-site' : editJob.workMode,
+      experienceLevel: editJob.experienceLevel,
+      expLevel: editJob.experienceLevel,
+      exp: editJob.experienceLevel,
+      location: editJob.location.trim(),
+      loc: editJob.location.trim(),
+      openings: Math.max(1, Number(editJob.openings) || 1),
+      salaryMin: Number(editJob.salaryMin) || 0,
+      salaryMax: Number(editJob.salaryMax) || 0,
+      salaryCurrency: editJob.salaryCurrency || 'INR',
+      pay: editJob.pay,
+      minimumCGPA: Number(editJob.minimumCGPA) || 0,
+      cgpa: String(editJob.minimumCGPA ?? 0),
+      minimumBattleArenaLevel: Number(editJob.minimumBattleArenaLevel) || 0,
+      applicationDeadline: editJob.deadline,
+      deadline: editJob.deadline,
+      description: editJob.description,
+      desc: editJob.description,
+      skills: editJob.skillsText.split(',').map(s => s.trim()).filter(Boolean),
+      featured: Boolean(editJob.featured),
+      verified: Boolean(editJob.verified),
+      isActive: Boolean(editJob.isActive),
+      status: editJob.isActive ? 'Active' : 'Closed'
+    }
+
+    try {
+      if (getAuthToken() && api.updateJobMain) {
+        await api.updateJobMain(key, payload).catch(() => api.updateJob(key, payload))
+      } else {
+        await api.updateJob(key, payload)
+      }
+      setJobs(prev => prev.map(item => getJobKey(item) === key ? { ...item, ...payload } : item))
+      setEditJob(null)
+      notify(`Updated "${payload.title}" successfully.`)
+    } catch (err) {
+      notify(err.message || 'Could not update job')
+    } finally {
+      setSavingEdit(false)
+    }
+  }
+
+  const openCodesModal = async (j) => {
+    setCodeModalJob(j)
+    setCodeMsg('')
+    try {
+      const res = await api.getJobEligibilityCodes(getJobKey(j))
+      setCodes(res?.codes || [])
+    } catch {
+      setCodes([])
+    }
+  }
+
+  const handleGenerateCodes = async () => {
+    if (!codeModalJob) return
+    setCodeMsg('')
+    try {
+      const res = await api.generateEligibilityCodes({ jobId: getJobKey(codeModalJob), quantity: qty, notes })
+      setCodes(prev => [...(res?.codes || []), ...prev])
+      setCodeMsg(res?.message || 'Generated eligibility codes.')
+    } catch (err) {
+      setCodeMsg(err.message || 'Sign in as an approved Admin / Recruiter to generate codes.')
+    }
+  }
+
+  const handleToggleCode = async (c) => {
+    const codeId = c.id || c._id
+    try {
+      if (c.status === 'REVOKED') {
+        await api.activateEligibilityCode(codeId)
+        setCodes(prev => prev.map(x => (x.id || x._id) === codeId ? { ...x, status: 'ACTIVE', isActive: true } : x))
+      } else {
+        await api.revokeEligibilityCode(codeId)
+        setCodes(prev => prev.map(x => (x.id || x._id) === codeId ? { ...x, status: 'REVOKED', isActive: false } : x))
+      }
+    } catch (err) {
+      setCodeMsg(err.message || 'Could not update code')
+    }
+  }
+
+  const handleDeleteCode = async (c) => {
+    const codeId = c.id || c._id
+    try {
+      await api.deleteEligibilityCode(codeId)
+      setCodes(prev => prev.filter(x => (x.id || x._id) !== codeId))
+    } catch (err) {
+      setCodeMsg(err.message || 'Could not delete code')
+    }
+  }
+
+  const openAnalytics = async (j) => {
+    const key = getJobKey(j)
+    try {
+      const res = await api.getJobAnalytics(key)
+      setAnalyticsJob(res?.analytics || { title: j.title, views: j.views || j.totalViews || 0, totalApplications: j.apps || j.totalApplications || 0, byStatus: {} })
+    } catch {
+      setAnalyticsJob({ title: j.title, views: j.views || j.totalViews || 0, totalApplications: j.apps || j.totalApplications || 0, byStatus: {} })
+    }
+  }
+
+  const filteredJobs = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    return jobs.filter((j) => {
+      const st = j.status || (j.isActive === false ? 'Closed' : 'Active')
+      const matchesTab = tab === 'All' || st.toLowerCase() === tab.toLowerCase()
+      const matchesSearch = !q || `${j.title || ''} ${j.company || ''} ${j.category || j.dept || ''} ${j.location || j.loc || ''}`.toLowerCase().includes(q)
+      return matchesTab && matchesSearch
+    })
+  }, [jobs, tab, search])
+
+  const activeCount = jobs.filter(j => j.isActive !== false && j.status !== 'Closed' && j.status !== 'Draft').length
+  const totalAppsCount = overallAnalytics?.totalApplications ?? jobs.reduce((s, j) => s + (Number(j.apps ?? j.totalApplications) || 0), 0)
+  const totalViewsCount = overallAnalytics?.totalViews ?? jobs.reduce((s, j) => s + (Number(j.views ?? j.totalViews) || 0), 0)
+
+  const rows = filteredJobs.map((j) => {
+    const key = getJobKey(j)
+    const st = j.status || (j.isActive === false ? 'Closed' : 'Active')
+    return [
+      <div key={'t-' + key}>
+        <b>{j.title}</b>
+        <div className="muted" style={{ fontSize: 11.5 }}>
+          {j.company || '7CodeArena'} · {j.workMode || j.mode || 'Remote'} · {j.location || j.loc || 'Remote'}
+        </div>
+      </div>,
+      <div>
+        <span>{j.category || j.dept || 'Engineering'}</span>
+        <div className="muted" style={{ fontSize: 11 }}>{j.employmentType || j.type || 'Full-Time'} · {j.experienceLevel || j.exp || 'Fresher'}</div>
+      </div>,
+      j.openings || 1,
+      <div>
+        <b>{j.apps ?? j.totalApplications ?? 0}</b> apps
+        <div className="muted" style={{ fontSize: 11 }}>{j.views ?? j.totalViews ?? 0} views</div>
+      </div>,
+      (j.deadline || (typeof j.applicationDeadline === 'string' ? j.applicationDeadline.slice(0, 10) : '—')),
+      <div key={'b-' + key} className="row wrap" style={{ gap: 4 }}>
+        <Badge tone={tone[st] || (st === 'Active' ? 'ok' : 'warn')}>{st}</Badge>
+        {j.featured && <Badge tone="warn">Featured</Badge>}
+      </div>,
+      <div key={'a-' + key} className="row wrap" style={{ gap: 5 }}>
+        <Btn v="sm" onClick={() => openEditModal(j)}>Edit</Btn>
+        <Btn v="sm" onClick={() => toggleStatus(j)}>{st === 'Active' || st === 'Open' ? 'Close' : 'Open'}</Btn>
+        <Btn v="sm" onClick={() => openCodesModal(j)}>Codes</Btn>
+        <Btn v="sm" onClick={() => openAnalytics(j)}>Stats</Btn>
+        <Btn v="sm danger" onClick={() => handleDeleteJob(j)}>Delete</Btn>
+      </div>
+    ]
+  })
 
   return (
     <>
-      <PageHead title="Manage jobs" sub="Every requisition, from draft to closed" />
+      <PageHead title="Job Admin Panel" sub="Create, update, open/close, delete jobs & manage 7CodeArena Eligibility Codes">
+        <Btn onClick={() => navigate('/applicants')}>Review Applications</Btn>
+        <Btn v="primary" onClick={() => navigate('/post-job')}>+ Create New Job</Btn>
+      </PageHead>
+
+      {notice && <p className="toast" role="status" style={{ marginBottom: 12 }}>{notice}</p>}
+
+      <div className="grid4" style={{ marginBottom: 14 }}>
+        <Stat label="Total Jobs" value={jobs.length} note={`${activeCount} currently active`} tone="ok" />
+        <Stat label="Active Requisitions" value={activeCount} note={`${jobs.length - activeCount} closed / draft`} />
+        <Stat label="Total Applications" value={totalAppsCount} note="Across all jobs" tone="ok" />
+        <Stat label="Total Job Views" value={totalViewsCount} note={totalViewsCount > 0 ? `${Math.round((totalAppsCount / totalViewsCount) * 100)}% avg apply` : 'Live tracking'} />
+      </div>
+
       <Card>
-        <Tabs items={TABS} value={tab} onChange={setTab} />
+        <div className="row between wrap" style={{ gap: 10, marginBottom: 10 }}>
+          <Tabs items={TABS} value={tab} onChange={setTab} />
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Filter jobs by title, company, location..."
+            style={{ maxWidth: 280 }}
+          />
+        </div>
         {rows.length ? (
-          <Table cols={['Job', 'Department', 'Type', 'Applicants', 'Deadline', 'Status', 'Actions']} rows={rows} />
+          <Table cols={['Role & Company', 'Category & Type', 'Openings', 'Traction', 'Deadline', 'Status', 'Admin Actions']} rows={rows} />
         ) : (
-          <p className="empty">No {tab.toLowerCase()} jobs yet. Post a job to get started.</p>
+          <p className="empty">No {tab.toLowerCase()} jobs match your filter. Create a new job to get started.</p>
         )}
       </Card>
+
+      {editJob && (
+        <Modal title={`Update Job · ${editJob.title}`} onClose={() => setEditJob(null)}>
+          <form onSubmit={saveEditJob} className="form" style={{ maxHeight: '72vh', overflowY: 'auto', paddingRight: 4 }}>
+            <Field label="Job Title *">
+              <input value={editJob.title} onChange={(e) => setEditJob({ ...editJob, title: e.target.value })} required />
+            </Field>
+            <Field label="Company *">
+              <input value={editJob.company} onChange={(e) => setEditJob({ ...editJob, company: e.target.value })} required />
+            </Field>
+            <Field label="Category">
+              <select value={editJob.category} onChange={(e) => setEditJob({ ...editJob, category: e.target.value })}>
+                {JOB_CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
+              </select>
+            </Field>
+            <Field label="Employment Type">
+              <select value={editJob.employmentType} onChange={(e) => setEditJob({ ...editJob, employmentType: e.target.value })}>
+                {EMPLOYMENT_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
+              </select>
+            </Field>
+            <Field label="Work Mode">
+              <select value={editJob.workMode} onChange={(e) => setEditJob({ ...editJob, workMode: e.target.value })}>
+                {WORK_MODES.map(m => <option key={m} value={m}>{m}</option>)}
+              </select>
+            </Field>
+            <Field label="Experience Level">
+              <select value={editJob.experienceLevel} onChange={(e) => setEditJob({ ...editJob, experienceLevel: e.target.value })}>
+                {EXPERIENCE_LEVELS.map(l => <option key={l} value={l}>{l}</option>)}
+              </select>
+            </Field>
+            <Field label="Location">
+              <input value={editJob.location} onChange={(e) => setEditJob({ ...editJob, location: e.target.value })} />
+            </Field>
+            <Field label="Openings">
+              <input type="number" min="1" value={editJob.openings} onChange={(e) => setEditJob({ ...editJob, openings: e.target.value })} />
+            </Field>
+            <Field label="Salary Min">
+              <input type="number" min="0" value={editJob.salaryMin} onChange={(e) => setEditJob({ ...editJob, salaryMin: e.target.value })} />
+            </Field>
+            <Field label="Salary Max">
+              <input type="number" min="0" value={editJob.salaryMax} onChange={(e) => setEditJob({ ...editJob, salaryMax: e.target.value })} />
+            </Field>
+            <Field label="Currency">
+              <select value={editJob.salaryCurrency} onChange={(e) => setEditJob({ ...editJob, salaryCurrency: e.target.value })}>
+                {CURRENCIES.map(c => <option key={c} value={c}>{c}</option>)}
+              </select>
+            </Field>
+            <Field label="Pay Display Label">
+              <input value={editJob.pay} onChange={(e) => setEditJob({ ...editJob, pay: e.target.value })} placeholder="₹6–10 LPA" />
+            </Field>
+            <Field label="Minimum CGPA">
+              <input type="number" step="0.1" min="0" max="10" value={editJob.minimumCGPA} onChange={(e) => setEditJob({ ...editJob, minimumCGPA: e.target.value })} />
+            </Field>
+            <Field label="Min Battle Arena Level">
+              <input type="number" min="0" value={editJob.minimumBattleArenaLevel} onChange={(e) => setEditJob({ ...editJob, minimumBattleArenaLevel: e.target.value })} />
+            </Field>
+            <Field label="Application Deadline">
+              <input type="date" value={editJob.deadline} onChange={(e) => setEditJob({ ...editJob, deadline: e.target.value })} />
+            </Field>
+            <Field label="Company Website">
+              <input value={editJob.companyWebsite} onChange={(e) => setEditJob({ ...editJob, companyWebsite: e.target.value })} />
+            </Field>
+            <Field label="Skills (comma-separated)" wide>
+              <input value={editJob.skillsText} onChange={(e) => setEditJob({ ...editJob, skillsText: e.target.value })} />
+            </Field>
+            <Field label="Description" wide>
+              <textarea rows="3" value={editJob.description} onChange={(e) => setEditJob({ ...editJob, description: e.target.value })} />
+            </Field>
+            <div className="wide row wrap" style={{ gap: 16 }}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
+                <input type="checkbox" checked={editJob.featured} onChange={(e) => setEditJob({ ...editJob, featured: e.target.checked })} /> Featured
+              </label>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
+                <input type="checkbox" checked={editJob.verified} onChange={(e) => setEditJob({ ...editJob, verified: e.target.checked })} /> Verified
+              </label>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
+                <input type="checkbox" checked={editJob.isActive} onChange={(e) => setEditJob({ ...editJob, isActive: e.target.checked })} /> Active
+              </label>
+            </div>
+            <div className="wide row end" style={{ gap: 8 }}>
+              <Btn type="button" onClick={() => setEditJob(null)}>Cancel</Btn>
+              <Btn v="primary" type="submit" disabled={savingEdit}>{savingEdit ? 'Saving...' : 'Save Changes'}</Btn>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {codeModalJob && (
+        <Modal title={`Eligibility Codes · ${codeModalJob.title}`} onClose={() => setCodeModalJob(null)}>
+          <div className="stack" style={{ gap: 12 }}>
+            <div className="row wrap" style={{ gap: 8, alignItems: 'center' }}>
+              <input
+                type="number"
+                min="1"
+                max="50"
+                value={qty}
+                onChange={(e) => setQty(Number(e.target.value) || 1)}
+                style={{ width: 70 }}
+                aria-label="Quantity"
+              />
+              <input
+                type="text"
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder="Batch note (e.g. Campus Drive)"
+                style={{ flex: 1 }}
+              />
+              <Btn v="primary sm" onClick={handleGenerateCodes}>Generate Codes</Btn>
+            </div>
+            {codeMsg && <p className="toast" role="status">{codeMsg}</p>}
+            {codes.length === 0 ? (
+              <p className="muted">No eligibility codes generated for this job yet.</p>
+            ) : (
+              <div className="stack" style={{ maxHeight: 280, overflowY: 'auto', gap: 6 }}>
+                {codes.map((c) => {
+                  const cid = c.id || c._id
+                  return (
+                    <div key={cid} className="li" style={{ justifyContent: 'space-between' }}>
+                      <div>
+                        <code>{c.code}</code>
+                        {c.notes && <span className="muted"> · {c.notes}</span>}
+                      </div>
+                      <div className="row" style={{ gap: 6 }}>
+                        <Badge tone={c.status === 'ACTIVE' ? 'ok' : c.status === 'USED' ? 'info' : 'warn'}>{c.status}</Badge>
+                        {c.status !== 'USED' && (
+                          <Btn v="sm" onClick={() => handleToggleCode(c)}>
+                            {c.status === 'REVOKED' ? 'Activate' : 'Revoke'}
+                          </Btn>
+                        )}
+                        <Btn v="sm danger" onClick={() => handleDeleteCode(c)}>Del</Btn>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </div>
+        </Modal>
+      )}
+
+      {analyticsJob && (
+        <Modal title={`Job Analytics · ${analyticsJob.title}`} onClose={() => setAnalyticsJob(null)}>
+          <div className="stack" style={{ gap: 10 }}>
+            <p><strong>Total Views:</strong> {analyticsJob.views ?? 0}</p>
+            <p><strong>Total Applications:</strong> {analyticsJob.totalApplications ?? 0}</p>
+            {analyticsJob.conversionRate !== undefined && (
+              <p><strong>Conversion Rate:</strong> {analyticsJob.conversionRate}%</p>
+            )}
+            <div className="row wrap" style={{ gap: 8 }}>
+              {Object.entries(analyticsJob.byStatus || {}).map(([st, count]) => (
+                <Badge key={st}>{st}: {count}</Badge>
+              ))}
+            </div>
+          </div>
+        </Modal>
+      )}
     </>
   )
 }

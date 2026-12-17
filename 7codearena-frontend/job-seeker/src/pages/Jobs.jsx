@@ -90,13 +90,21 @@ export function JobModal({ job, onClose }) {
   const [codeCheckStatus, setCodeCheckStatus] = useState(null)
   const [extraProfile, setExtraProfile] = useState({
     phone: '',
+    dateOfBirth: '',
+    currentLocation: '',
+    aadhaarNumber: '',
+    isAppearingStudent: 'no',
     college: '',
     course: '',
     branch: '',
-    graduationYear: '',
+    graduationYear: '2026',
     cgpa: '',
     github: '',
-    linkedin: ''
+    linkedin: '',
+    portfolio: '',
+    instagramUsername: '',
+    socialLinkedin: '',
+    joinedWhatsappChannel: false
   })
   const [serverCheckedApplied, setServerCheckedApplied] = useState(false)
   const [toastMsg, setToastMsg] = useState('')
@@ -422,17 +430,43 @@ export function JobModal({ job, onClose }) {
             )}
           </Field>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 10 }}>
-            <Field label="Phone (optional)">
+            <Field label="Phone">
               <input value={extraProfile.phone} onChange={(e) => setExtraProfile({ ...extraProfile, phone: e.target.value })} placeholder="+91 ..." />
+            </Field>
+            <Field label="Current Location">
+              <input value={extraProfile.currentLocation} onChange={(e) => setExtraProfile({ ...extraProfile, currentLocation: e.target.value })} placeholder="Patna / Bengaluru" />
+            </Field>
+            <Field label="Date of Birth">
+              <input type="date" value={extraProfile.dateOfBirth} onChange={(e) => setExtraProfile({ ...extraProfile, dateOfBirth: e.target.value })} />
+            </Field>
+            <Field label="Aadhaar Number (12 digits)">
+              <input
+                maxLength={12}
+                value={extraProfile.aadhaarNumber}
+                onChange={(e) => setExtraProfile({ ...extraProfile, aadhaarNumber: e.target.value.replace(/\D/g, '').slice(0, 12) })}
+                placeholder="123456789012"
+              />
+            </Field>
+            <Field label="Appearing Student?">
+              <select value={extraProfile.isAppearingStudent} onChange={(e) => setExtraProfile({ ...extraProfile, isAppearingStudent: e.target.value })}>
+                <option value="no">No (Graduated / Working)</option>
+                <option value="yes">Yes (Currently Studying)</option>
+              </select>
             </Field>
             <Field label="College / University">
               <input value={extraProfile.college} onChange={(e) => setExtraProfile({ ...extraProfile, college: e.target.value })} placeholder="IIT / NIT / University" />
             </Field>
-            <Field label="Course & Branch">
-              <input value={extraProfile.course} onChange={(e) => setExtraProfile({ ...extraProfile, course: e.target.value })} placeholder="B.Tech CSE" />
+            <Field label="Course">
+              <input value={extraProfile.course} onChange={(e) => setExtraProfile({ ...extraProfile, course: e.target.value })} placeholder="B.Tech / BCA / MCA" />
             </Field>
-            <Field label="CGPA">
-              <input value={extraProfile.cgpa} onChange={(e) => setExtraProfile({ ...extraProfile, cgpa: e.target.value })} placeholder="8.4" />
+            <Field label="Branch">
+              <input value={extraProfile.branch} onChange={(e) => setExtraProfile({ ...extraProfile, branch: e.target.value })} placeholder="Computer Science" />
+            </Field>
+            <Field label="Graduation Year">
+              <input type="number" min="2000" max="2100" value={extraProfile.graduationYear} onChange={(e) => setExtraProfile({ ...extraProfile, graduationYear: e.target.value })} placeholder="2026" />
+            </Field>
+            <Field label="CGPA (0 - 10)">
+              <input type="number" step="0.1" min="0" max="10" value={extraProfile.cgpa} onChange={(e) => setExtraProfile({ ...extraProfile, cgpa: e.target.value })} placeholder="8.4" />
             </Field>
             <Field label="GitHub URL">
               <input value={extraProfile.github} onChange={(e) => setExtraProfile({ ...extraProfile, github: e.target.value })} placeholder="https://github.com/..." />
@@ -440,7 +474,24 @@ export function JobModal({ job, onClose }) {
             <Field label="LinkedIn URL">
               <input value={extraProfile.linkedin} onChange={(e) => setExtraProfile({ ...extraProfile, linkedin: e.target.value })} placeholder="https://linkedin.com/in/..." />
             </Field>
+            <Field label="Portfolio URL">
+              <input value={extraProfile.portfolio} onChange={(e) => setExtraProfile({ ...extraProfile, portfolio: e.target.value })} placeholder="https://yourportfolio.dev" />
+            </Field>
+            <Field label="Instagram Username (7CodeArena)">
+              <input value={extraProfile.instagramUsername} onChange={(e) => setExtraProfile({ ...extraProfile, instagramUsername: e.target.value })} placeholder="@username" />
+            </Field>
+            <Field label="Social LinkedIn Verification">
+              <input value={extraProfile.socialLinkedin} onChange={(e) => setExtraProfile({ ...extraProfile, socialLinkedin: e.target.value })} placeholder="LinkedIn handle or URL" />
+            </Field>
           </div>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, color: '#334155' }}>
+            <input
+              type="checkbox"
+              checked={extraProfile.joinedWhatsappChannel}
+              onChange={(e) => setExtraProfile({ ...extraProfile, joinedWhatsappChannel: e.target.checked })}
+            />
+            I have joined the official 7CodeArena WhatsApp Channel for placement updates
+          </label>
           <Field label="Why are you a good fit for this role?" wide>
             <textarea
               rows="4"

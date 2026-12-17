@@ -6,7 +6,9 @@ const { Schema } = mongoose
 const userSchema = new Schema({
   uid: { type: String, required: true, unique: true, index: true },
   email: { type: String, required: true, lowercase: true, trim: true, index: true },
+  emailId: { type: String, lowercase: true, trim: true, index: true },
   name: { type: String, required: true, trim: true },
+  username: { type: String, trim: true, lowercase: true, default: null, index: true },
   role: {
     type: String,
     enum: ['user', 'admin', 'superadmin', 'super_admin'],
@@ -14,8 +16,7 @@ const userSchema = new Schema({
     required: true,
     index: true
   },
-  battleArenaLevel: { type: Number, default: 1 },
-  username: { type: String, trim: true, default: null },
+  permissions: { type: [String], default: [] },
   status: {
     type: String,
     enum: ['pending', 'approved', 'rejected', 'suspended'],
@@ -26,6 +27,31 @@ const userSchema = new Schema({
   companyName: { type: String, trim: true, default: null },
   emailVerified: { type: Boolean, default: false },
   photoURL: { type: String, default: null },
+  avatar: {
+    public_id: { type: String, default: 'default_01' },
+    url: { type: String, default: '/avatars/boy-01.png' }
+  },
+  // Main 7CodeArena Battle Arena & Profile fields
+  uniqueId: { type: String, default: '' },
+  level: { type: Number, default: 1 },
+  experience: { type: Number, default: 0 },
+  battleArenaLevel: { type: Number, default: 1 },
+  league: {
+    type: String,
+    enum: ['wrecker', 'challenger', 'executor', 'dominator', 'conqueror', 'supreme', 'overlord'],
+    default: 'wrecker'
+  },
+  isPremium: { type: Boolean, default: false },
+  skills: { type: [String], default: [] },
+  education: { type: String, default: '' },
+  work: { type: String, default: '' },
+  location: { type: String, default: '' },
+  summary: { type: String, default: '' },
+  website: { type: String, default: '' },
+  github: { type: String, default: '' },
+  linkedin: { type: String, default: '' },
+  twitter: { type: String, default: '' },
+  savedJobs: [{ type: Schema.Types.Mixed, ref: 'Job' }],
   createdAt: { type: Date, default: Date.now },
   updatedAt: { type: Date, default: Date.now }
 }, {
@@ -37,7 +63,12 @@ const userSchema = new Schema({
 
 userSchema.pre('save', function (next) {
   this.updatedAt = new Date()
-  next()
+  if (!this.emailId && this.email) this.emailId = this.email
+  if (!this.uniqueId) {
+    const gen = () => Math.floor(100 + Math.random() * 900)
+    this.uniqueId = `${gen()}-${gen()}-${gen()}-${Math.floor(Math.random() * 10)}`
+  }
+  if (typeof next === 'function') next()
 })
 
 const User = mongoose.models.User || mongoose.model('User', userSchema)

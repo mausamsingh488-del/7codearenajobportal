@@ -13,6 +13,7 @@ import CampusHiring from './pages/CampusHiring.jsx'
 import { Shortlisted, Interviews } from './pages/Pipeline.jsx'
 import { Assessments, Messages } from './pages/Tools.jsx'
 import { Company, Analytics, TeamMembers, Subscription, Settings, Help } from './pages/Admin.jsx'
+import SuperAdmin from './pages/SuperAdmin.jsx'
 
 export default function App() {
   const [candidates, setCandidates] = useState(CANDIDATES)
@@ -92,6 +93,7 @@ export default function App() {
         <Route path="analytics" element={<Analytics />} />
         <Route path="settings" element={<Settings />} />
         <Route path="help" element={<Help />} />
+        <Route path="superadmin" element={<SuperAdmin />} />
       </Route>
     </Routes>
   )

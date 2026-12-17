@@ -124,8 +124,19 @@ export const Table = ({ cols, rows }) => (
   </div>
 )
 
-export const Chips = ({ items, initial = [] }) => {
-  const [sel, setSel] = useState(initial)
+export const Chips = ({ items, initial = [], value, onChange, single = false }) => {
+  const [internal, setInternal] = useState(initial)
+  const sel = value !== undefined ? value : internal
+  const toggle = (item) => {
+    let next
+    if (single) {
+      next = sel.includes(item) ? [item] : [item]
+    } else {
+      next = sel.includes(item) ? sel.filter((x) => x !== item) : [...sel, item]
+    }
+    if (value === undefined) setInternal(next)
+    if (onChange) onChange(next)
+  }
   return (
     <div className="row wrap">
       {items.map((i) => (
@@ -134,7 +145,7 @@ export const Chips = ({ items, initial = [] }) => {
           key={i}
           aria-pressed={sel.includes(i)}
           className={'chip' + (sel.includes(i) ? ' on' : '')}
-          onClick={() => setSel(sel.includes(i) ? sel.filter((x) => x !== i) : [...sel, i])}
+          onClick={() => toggle(i)}
         >
           {i}
         </button>
