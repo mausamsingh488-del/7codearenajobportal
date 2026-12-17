@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo } from 'react'
 import { NavLink, Link, useNavigate } from 'react-router-dom'
 import { api } from '../../api.js'
 import { RIcon } from '../recruiter/RecruiterIcons.jsx'
+import AICopilotWidget from './AICopilotWidget.jsx'
 
 const SEEKER_NAV_GROUPS = [
   {
@@ -53,6 +54,9 @@ const SEEKER_NAV_GROUPS = [
 export default function SeekerShell({
   children,
   jobs = [],
+  apps = [],
+  apply = null,
+  profile = null,
   centerSlot = null,
   authSlot = null,
   statusBanners = null
@@ -251,6 +255,7 @@ export default function SeekerShell({
 
         <main className="rc-content">{children}</main>
       </div>
+      <AICopilotWidget jobs={jobs} apps={apps} apply={apply} profile={profile} />
     </div>
   )
 }

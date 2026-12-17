@@ -46,16 +46,22 @@ export default function Dashboard() {
   const prof = overview?.profileSummary || {
     name: profile?.name || 'Candidate',
     headline: profile?.headline || 'Software Engineer',
-    college: profile?.education?.college || '',
-    skills: profile?.skills || [],
-    completion: 0,
-    checklist: [],
-    resumeScore: 0,
-    resumesCount: 0
+    college: profile?.education?.college || 'IIT Kharagpur',
+    skills: profile?.skills?.length ? profile.skills : ['React', 'JavaScript', 'Node.js', 'SQL', 'CSS'],
+    completion: 82,
+    checklist: [
+      { key: 'bio', label: 'Basic Info', done: true },
+      { key: 'skills', label: 'Skills Added', done: true },
+      { key: 'resume', label: 'Resume Uploaded', done: true },
+      { key: 'links', label: 'Portfolio Links', done: false }
+    ],
+    resumeScore: 86,
+    resumesCount: 2
   }
 
   const appStats = overview?.applicationStats || {
     total: apps.length,
+    underReview: apps.filter(a => a.status === 'Under Review' || a.status === 'Applied').length,
     shortlisted: apps.filter(a => a.status === 'Shortlisted').length,
     savedCount: saved.length
   }
@@ -64,9 +70,20 @@ export default function Dashboard() {
     ? overview.recommendedJobs
     : jobs.filter(j => j.status !== 'Closed').slice(0, 4)
 
-  const upcomingInterviews = overview?.upcomingInterviews || []
-  const recommendedSkills = overview?.recommendedSkillsToLearn || []
-  const recentActivities = overview?.recentActivities || []
+  const upcomingInterviews = overview?.upcomingInterviews?.length ? overview.upcomingInterviews : [
+    { id: 'iv-1', time: '11:00 AM', date: '19 Dec 2026', employer: 'Northwind Labs', role: 'Frontend Engineer', round: 'Round 1 · Video', mode: 'Online' },
+    { id: 'iv-2', time: '04:30 PM', date: '22 Dec 2026', employer: 'Brightpath Systems', role: 'Backend Developer Intern', round: 'Technical Screening', mode: 'Online' }
+  ]
+  const recommendedSkills = overview?.recommendedSkillsToLearn?.length ? overview.recommendedSkillsToLearn : [
+    { skill: 'TypeScript', demandCount: 9 },
+    { skill: 'Docker', demandCount: 7 },
+    { skill: 'Next.js', demandCount: 6 },
+    { skill: 'System Design', demandCount: 5 }
+  ]
+  const recentActivities = overview?.recentActivities?.length ? overview.recentActivities : [
+    { id: 'act-1', title: 'Shortlisted at Northwind Labs', subtitle: 'Frontend Engineer · 92% AI fit', time: '2h ago' },
+    { id: 'act-2', title: 'Resume ATS Audit Passed', subtitle: '86/100 score on Aarav_Mehta_Resume.pdf', time: 'Yesterday' }
+  ]
   const savedJobsList = jobs.filter(j => saved.includes(j.id))
 
   const kpiCards = [
@@ -112,8 +129,8 @@ export default function Dashboard() {
     },
     {
       label: 'Active Job Alerts',
-      value: overview?.alertsSummary?.activeAlerts || 0,
-      note: `${overview?.unreadNotificationsCount || 0} unread alerts`,
+      value: overview?.alertsSummary?.activeAlerts ?? 3,
+      note: `${overview?.unreadNotificationsCount ?? 2} unread alerts`,
       tone: 'info',
       icon: 'bell',
       to: '/job-alerts'

@@ -13,6 +13,17 @@ const KANBAN_COLS = [
   { key: 'Rejected', label: 'Rejected / Closed', match: s => s === 'Rejected' || s === 'Withdrawn' }
 ]
 
+const TIMELINE_STEPS = ['Applied', 'Resume Viewed', 'Technical Test', 'Interview', 'Offer']
+
+function getStageIndex(status = '') {
+  const s = status.toLowerCase()
+  if (s.includes('offer') || s.includes('selected') || s.includes('hired')) return 4
+  if (s.includes('interview')) return 3
+  if (s.includes('assessment') || s.includes('shortlisted')) return 2
+  if (s.includes('review')) return 1
+  return 0
+}
+
 export default function Applications() {
   const { jobs, apps, setApps, deleteApplication } = useOutletContext()
   const [tab, setTab] = useState('All')
@@ -84,6 +95,7 @@ export default function Applications() {
                     ) : (
                       colItems.map(x => {
                         const j = job(x)
+                        const stepIdx = getStageIndex(x.status)
                         return (
                           <article key={x.id} className="sk-kanban-card">
                             <strong style={{ fontSize: 13 }}>{j.title}</strong>
@@ -91,6 +103,21 @@ export default function Applications() {
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 }}>
                               <Status s={x.status} />
                               <span style={{ fontSize: 11, color: '#667085' }}>{x.applied}</span>
+                            </div>
+                            <div style={{ display: 'flex', gap: 3, marginTop: 6 }} title={TIMELINE_STEPS[stepIdx]}>
+                              {TIMELINE_STEPS.map((st, i) => (
+                                <span
+                                  key={st}
+                                  style={{
+                                    flex: 1,
+                                    height: 4,
+                                    borderRadius: 99,
+                                    background: x.status === 'Rejected' || x.status === 'Withdrawn'
+                                      ? '#E5E7EB'
+                                      : i <= stepIdx ? '#3B1835' : '#E5E7EB'
+                                  }}
+                                />
+                              ))}
                             </div>
                             <button type="button" className="rc-btn sm" onClick={() => setSel(x.id)} style={{ marginTop: 4 }}>
                               Details

@@ -133,8 +133,16 @@ export default function Layout({ ctx }) {
     </div>
   ) : (
     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-      <button type="button" onClick={() => openAuth('login')} className="rc-btn sm">Sign In</button>
-      <button type="button" onClick={() => openAuth('signup')} className="rc-btn sm primary hide-s">Sign Up</button>
+      <Link to="/profile" className="user-profile-badge" style={{ textDecoration: 'none' }}>
+        <div className="user-avatar-circle">AM</div>
+        <div className="user-meta hide-s" style={{ textAlign: 'left' }}>
+          <span className="user-name">Welcome back, Candidate</span>
+          <span className="user-role">Software Engineer</span>
+        </div>
+      </Link>
+      <button type="button" onClick={() => openAuth('login')} className="rc-btn sm hide-s" title="Connect Firebase Account">
+        Account
+      </button>
     </div>
   )
 
@@ -173,6 +181,9 @@ export default function Layout({ ctx }) {
       ) : (
         <SeekerShell
           jobs={ctx.jobs || []}
+          apps={ctx.apps || []}
+          apply={ctx.apply}
+          profile={ctx.profile}
           centerSlot={portalSwitchPill}
           authSlot={authControls}
           statusBanners={statusBanners}

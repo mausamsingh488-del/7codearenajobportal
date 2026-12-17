@@ -1,15 +1,30 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
 import { api } from '../api.js'
 import { RIcon } from '../components/recruiter/RecruiterIcons.jsx'
 import { JobModal } from './Jobs.jsx'
+import {
+  CopilotThread,
+  loadCopilotState,
+  saveCopilotState,
+  buildCopilotReply
+} from '../components/seeker/AICopilotWidget.jsx'
 
 export default function SmartMatches() {
-  const { saved = [], toggleSave } = useOutletContext() || {}
+  const { jobs = [], apps = [], saved = [], toggleSave, apply, profile } = useOutletContext() || {}
   const [overview, setOverview] = useState(null)
   const [loading, setLoading] = useState(true)
   const [selectedJob, setSelectedJob] = useState(null)
   const [modeFilter, setModeFilter] = useState('All')
+  const [copilotState, setCopilotState] = useState(loadCopilotState)
+
+  useEffect(() => {
+    const onSync = (e) => {
+      if (e.detail) setCopilotState(e.detail)
+    }
+    window.addEventListener('7ca-copilot-sync', onSync)
+    return () => window.removeEventListener('7ca-copilot-sync', onSync)
+  }, [])
 
   useEffect(() => {
     api.getSeekerOverview()
@@ -20,21 +35,88 @@ export default function SmartMatches() {
       .finally(() => setLoading(false))
   }, [])
 
-  const matches = (overview?.recommendedJobs || []).filter(j =>
-    modeFilter === 'All' || (j.mode || '').toLowerCase() === modeFilter.toLowerCase()
-  )
+  const updateAndSync = (updater) => {
+    setCopilotState(prev => {
+      const next = typeof updater === 'function' ? updater(prev) : updater
+      saveCopilotState(next)
+      return next
+    })
+  }
+
+  const handleSendPrompt = (text) => {
+    const userMsg = { id: 'u-' + Date.now(), sender: 'user', type: 'text', text }
+    const withUser = { ...copilotState, messages: [...copilotState.messages, userMsg] }
+    const sourceJobs = overview?.recommendedJobs?.length ? overview.recommendedJobs : jobs
+    const { reply, nextMock, filterKeywords, filterLabel } = buildCopilotReply(text, withUser, sourceJobs, profile)
+    updateAndSync({
+      ...withUser,
+      mockInterview: nextMock,
+      filterKeywords,
+      filterLabel,
+      messages: [...withUser.messages, reply]
+    })
+  }
+
+  const handleAddSkill = (skill) => {
+    updateAndSync(prev => ({
+      ...prev,
+      skills: prev.skills.includes(skill) ? prev.skills : [...prev.skills, skill],
+      missingSkills: prev.missingSkills.filter(s => s !== skill),
+      atsScore: Math.min(98, (prev.atsScore || 86) + 3)
+    }))
+  }
+
+  const baseMatches = useMemo(() => {
+    const source = overview?.recommendedJobs?.length
+      ? overview.recommendedJobs
+      : jobs.filter(j => j.status !== 'Closed').map(j => ({
+          ...j,
+          matchScore: j.match || 85,
+          matchReason: j.why || `Matches your ${(j.skills || []).slice(0, 2).join(' & ')} skills`,
+          matchedSkills: (j.skills || []).filter(s => (copilotState.skills || []).some(us => us.toLowerCase() === s.toLowerCase())),
+          missingSkills: (j.skills || []).filter(s => !(copilotState.skills || []).some(us => us.toLowerCase() === s.toLowerCase()))
+        }))
+
+    let list = source.filter(j =>
+      modeFilter === 'All' || (j.mode || '').toLowerCase() === modeFilter.toLowerCase()
+    )
+
+    if (copilotState.filterKeywords?.length > 0) {
+      const kws = copilotState.filterKeywords.map(k => k.toLowerCase())
+      const filtered = list.filter(j =>
+        kws.some(kw =>
+          (j.title || '').toLowerCase().includes(kw) ||
+          (j.company || '').toLowerCase().includes(kw) ||
+          (j.mode || '').toLowerCase().includes(kw) ||
+          (j.type || '').toLowerCase().includes(kw) ||
+          (j.skills || []).some(sk => sk.toLowerCase().includes(kw))
+        )
+      )
+      if (filtered.length > 0) list = filtered
+    }
+    return list
+  }, [overview, jobs, modeFilter, copilotState.filterKeywords, copilotState.skills])
 
   return (
     <div className="rc-animate-in" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
       <div className="rc-welcome">
         <div>
-          <span className="rc-welcome-eyebrow"><RIcon name="sparkles" size={12} /> Personalized Job Engine</span>
-          <h1>Smart Job &amp; Internship Recommendations</h1>
+          <span className="rc-welcome-eyebrow"><RIcon name="sparkles" size={12} /> Smart AI Copilot Split-View</span>
+          <h1>Smart Job &amp; Internship Matches</h1>
           <p>
-            Matched against your profile skills ({(overview?.profileSummary?.skills || []).join(', ') || 'Update profile'}) and preferred locations.
+            Converse with 7CodeArena AI Copilot on the left — matching job cards filter and update live on the right.
           </p>
         </div>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          {copilotState.filterLabel && (
+            <button
+              type="button"
+              className="rc-btn sm accent"
+              onClick={() => updateAndSync(prev => ({ ...prev, filterKeywords: [], filterLabel: '' }))}
+            >
+              AI Filter: {copilotState.filterLabel} ✕
+            </button>
+          )}
           {['All', 'Remote', 'Hybrid', 'On-site'].map(m => (
             <button
               key={m}
@@ -45,67 +127,105 @@ export default function SmartMatches() {
               {m}
             </button>
           ))}
-          <Link to="/profile" className="rc-btn sm accent">Update Skills</Link>
+          <Link to="/profile" className="rc-btn sm">Update Skills</Link>
         </div>
       </div>
 
-      {loading ? (
-        <section className="rc-card"><p className="muted">Computing personalized job recommendations...</p></section>
-      ) : matches.length === 0 ? (
-        <section className="rc-card" style={{ textAlign: 'center', padding: 36 }}>
-          <p className="muted">No matching openings for this work mode right now. Try switching to All or updating your skills.</p>
+      {/* Split View: Left Interactive AI Copilot | Right Dynamic Job Matches */}
+      <div className="rc-grid-main">
+        {/* Left: AI Copilot Split Panel */}
+        <section
+          className="rc-card"
+          style={{ padding: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column', height: 610 }}
+          aria-label="Smart Matches AI Copilot"
+        >
+          <div style={{ background: 'linear-gradient(135deg, #3B1835 0%, #58254F 100%)', color: '#FFFFFF', padding: '12px 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <span style={{ width: 30, height: 30, borderRadius: 9, background: 'rgba(255,255,255,0.16)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800, fontSize: 12 }}>7C</span>
+              <div>
+                <div style={{ fontWeight: 750, fontSize: 13.5 }}>7CodeArena AI Copilot</div>
+                <div style={{ fontSize: 11, opacity: 0.8 }}>Synced with 7C AI Assistant</div>
+              </div>
+            </div>
+            <span className="rc-badge ok" style={{ fontSize: 10.5 }}>Live Sync</span>
+          </div>
+
+          <div style={{ flex: 1, minHeight: 0 }}>
+            <CopilotThread
+              copilotState={copilotState}
+              onSendPrompt={handleSendPrompt}
+              apps={apps}
+              onApplyJob={(job) => apply && apply(job, {})}
+              onAddSkill={handleAddSkill}
+            />
+          </div>
         </section>
-      ) : (
-        <div className="rc-grid-2">
-          {matches.map(j => {
-            const isSaved = saved.includes(j.id)
-            return (
-              <article key={j.id} className="rc-card">
-                <div className="rc-cand-top">
-                  <div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                      <strong style={{ fontSize: 16 }}>{j.title}</strong>
-                      {j.verified && <span className="rc-badge info">Verified</span>}
+
+        {/* Right: Dynamic Filtered Job Cards */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          {loading && !jobs.length ? (
+            <section className="rc-card"><p className="muted">Computing personalized job recommendations...</p></section>
+          ) : baseMatches.length === 0 ? (
+            <section className="rc-card" style={{ textAlign: 'center', padding: 36 }}>
+              <p className="muted">No matching openings for this filter right now. Try switching to All or clearing the AI filter.</p>
+            </section>
+          ) : (
+            <div className="rc-grid-2">
+              {baseMatches.map(j => {
+                const isSaved = saved.includes(j.id)
+                const isApplied = apps.some(a => a.jobId === j.id)
+                return (
+                  <article key={j.id} className="rc-card" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                      <div className="rc-cand-top">
+                        <div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                            <strong style={{ fontSize: 15.5 }}>{j.title}</strong>
+                            {j.verified && <span className="rc-badge info">Verified</span>}
+                          </div>
+                          <div style={{ fontSize: 12.5, color: '#667085', marginTop: 2 }}>
+                            {j.company} · {j.loc} · {j.mode} · {j.type}
+                          </div>
+                        </div>
+                        <span className="rc-badge ok">{j.matchScore || j.match || 88}% fit</span>
+                      </div>
+
+                      <div style={{ fontSize: 13.5, fontWeight: 750, color: '#3A0F34' }}>{j.pay}</div>
+                      <div style={{ fontSize: 12, color: '#344054' }}>{j.matchReason || j.why}</div>
+
+                      <div className="rc-skill-row">
+                        {(j.matchedSkills || j.skills || []).slice(0, 3).map(sk => (
+                          <span key={sk} className="rc-badge ok">✓ {sk}</span>
+                        ))}
+                        {(j.missingSkills || []).slice(0, 2).map(sk => (
+                          <span key={sk} className="rc-skill-chip">+ Learn {sk}</span>
+                        ))}
+                      </div>
                     </div>
-                    <div style={{ fontSize: 12.5, color: '#667085', marginTop: 2 }}>
-                      {j.company} · {j.loc} · {j.mode} · {j.type}
+
+                    <div className="rc-cand-actions" style={{ marginTop: 12 }}>
+                      <button
+                        type="button"
+                        className={`rc-btn sm ${isApplied ? '' : 'primary'}`}
+                        onClick={() => setSelectedJob(j)}
+                      >
+                        {isApplied ? '✓ Applied · View' : 'View & Apply'}
+                      </button>
+                      <button
+                        type="button"
+                        className={`rc-btn sm ${isSaved ? 'accent' : ''}`}
+                        onClick={() => toggleSave && toggleSave(j.id)}
+                      >
+                        {isSaved ? 'Saved' : 'Save Job'}
+                      </button>
                     </div>
-                  </div>
-                  <span className="rc-badge ok">{j.matchScore}% Match</span>
-                </div>
-
-                <div style={{ fontSize: 14, fontWeight: 750, color: '#3A0F34' }}>{j.pay}</div>
-                <div style={{ fontSize: 12.5, color: '#344054' }}>{j.matchReason}</div>
-
-                <div>
-                  <div style={{ fontSize: 11.5, fontWeight: 700, color: '#667085', marginBottom: 6 }}>Matched &amp; Required Skills</div>
-                  <div className="rc-skill-row">
-                    {(j.matchedSkills || []).map(sk => (
-                      <span key={sk} className="rc-badge ok">✓ {sk}</span>
-                    ))}
-                    {(j.missingSkills || []).map(sk => (
-                      <span key={sk} className="rc-skill-chip">+ Learn {sk}</span>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="rc-cand-actions">
-                  <button type="button" className="rc-btn sm primary" onClick={() => setSelectedJob(j)}>
-                    View &amp; Apply
-                  </button>
-                  <button
-                    type="button"
-                    className={`rc-btn sm ${isSaved ? 'accent' : ''}`}
-                    onClick={() => toggleSave && toggleSave(j.id)}
-                  >
-                    {isSaved ? 'Saved' : 'Save Job'}
-                  </button>
-                </div>
-              </article>
-            )
-          })}
+                  </article>
+                )
+              })}
+            </div>
+          )}
         </div>
-      )}
+      </div>
 
       {selectedJob && <JobModal job={selectedJob} onClose={() => setSelectedJob(null)} />}
     </div>
