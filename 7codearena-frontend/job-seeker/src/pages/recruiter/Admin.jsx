@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
-import { Card, Field, Btn, PageHead, Badge, Stat, Tabs, Toggle, Table } from '../../components/ui.jsx'
-import { api } from '../../api.js'
+import { Card, Field, Btn, PageHead, Badge, Stat, Tabs, Toggle, Table } from '../../components/UI.jsx'
+import { api } from '../../utils/api.js'
 
 export function Company() {
   const [company, setCompany] = useState({

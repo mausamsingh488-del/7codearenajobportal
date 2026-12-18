@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Card, Tabs, Field, Btn, PageHead } from '../components/ui.jsx'
-import { api } from '../api.js'
+import { Card, Tabs, Field, Btn, PageHead } from '../components/UI.jsx'
+import { api } from '../utils/api.js'
 
 const F = ({ label, ch, ...p }) => <Field label={label}><input {...p} onChange={ch} /></Field>
 const SECTIONS = ['Personal', 'Education', 'Skills', 'Experience', 'Projects', 'Links']

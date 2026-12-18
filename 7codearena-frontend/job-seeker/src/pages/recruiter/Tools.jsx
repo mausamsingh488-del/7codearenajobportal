@@ -1,8 +1,8 @@
 import { useState, useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Card, Table, Badge, Btn, Field, PageHead, Avatar, Modal } from '../../components/ui.jsx'
-import { CANDIDATES } from '../../recruiterData.js'
-import { api } from '../../api.js'
+import { Card, Table, Badge, Btn, Field, PageHead, Avatar, Modal } from '../../components/UI.jsx'
+import { CANDIDATES } from '../../utils/recruiterData.js'
+import { api } from '../../utils/api.js'
 
 export function Assessments() {
   const [searchParams] = useSearchParams()

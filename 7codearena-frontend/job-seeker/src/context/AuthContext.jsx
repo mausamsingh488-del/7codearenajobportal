@@ -13,8 +13,8 @@ import {
   reauthenticateWithCredential,
   EmailAuthProvider,
   onAuthStateChanged
-} from '../firebase.js'
-import { api } from '../api.js'
+} from '../utils/firebase.js'
+import { api } from '../utils/api.js'
 
 const AuthContext = createContext(null)
 

@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useRef } from 'react'
 import { useOutletContext } from 'react-router-dom'
-import { Card, PageHead, Btn, Status, Modal, Field, Empty } from '../components/ui.jsx'
-import { api, getAuthToken } from '../api.js'
+import { Card, PageHead, Btn, Status, Modal, Field, Empty } from '../components/UI.jsx'
+import { api, getAuthToken } from '../utils/api.js'
 
 // Helper to calculate normalized annual salary number in INR for consistent comparisons
 function getSalaryNumber(j) {

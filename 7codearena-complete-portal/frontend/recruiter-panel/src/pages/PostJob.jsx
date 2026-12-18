@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useOutletContext, useNavigate } from 'react-router-dom'
-import { Card, Field, Chips, Btn, PageHead, Badge } from '../components/ui.jsx'
-import { api, getAuthToken } from '../api.js'
+import { Card, Field, Chips, Btn, PageHead, Badge } from '../components/UI.jsx'
+import { api, getAuthToken } from '../utils/api.js'
 import {
   EMPLOYMENT_TYPES,
   WORK_MODES,

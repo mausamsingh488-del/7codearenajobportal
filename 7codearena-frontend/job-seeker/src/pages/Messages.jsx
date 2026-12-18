@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useOutletContext } from 'react-router-dom'
-import { Card, PageHead, Tabs, Field, Btn } from '../components/ui.jsx'
-import { api } from '../api.js'
+import { Card, PageHead, Tabs, Field, Btn } from '../components/UI.jsx'
+import { api } from '../utils/api.js'
 
 export default function Messages() {
   const { unread, setUnread } = useOutletContext()

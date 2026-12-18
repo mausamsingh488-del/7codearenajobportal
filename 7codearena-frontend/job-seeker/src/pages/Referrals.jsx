@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Card, PageHead, Btn, Field, Status } from '../components/ui.jsx'
+import { Card, PageHead, Btn, Field, Status } from '../components/UI.jsx'
 
 export default function Referrals() {
   const [copied, setCopied] = useState(false)

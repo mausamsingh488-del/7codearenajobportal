@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Card, PageHead, Progress, Tabs, Toggle, Field, Btn, Status, Table } from '../components/ui.jsx'
+import { Card, PageHead, Progress, Tabs, Toggle, Field, Btn, Status, Table } from '../components/UI.jsx'
 export function Guidance() {
   const [done, setDone] = useState([0])
   const M = ['Complete your profile', 'Add 2 projects', 'Practice 10 interview questions', 'Apply to 5 roles']

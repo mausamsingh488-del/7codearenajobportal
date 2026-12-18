@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect } from 'react'
 import { useOutletContext, useNavigate } from 'react-router-dom'
-import { api } from '../../api.js'
+import { api } from '../../utils/api.js'
 import { RIcon } from '../../components/recruiter/RecruiterIcons.jsx'
 import CandidateProfileModal from '../../components/recruiter/CandidateProfileModal.jsx'
 

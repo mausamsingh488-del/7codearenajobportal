@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
-import { api } from '../api.js'
+import { api } from '../utils/api.js'
 import { RIcon } from '../components/recruiter/RecruiterIcons.jsx'
 
 export default function ResumeStudio() {

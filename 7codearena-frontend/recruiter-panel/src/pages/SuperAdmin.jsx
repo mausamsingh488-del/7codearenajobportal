@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from 'react'
-import { Card, Stat, Tabs, Table, Badge, Btn, PageHead } from '../components/ui.jsx'
-import { api } from '../api.js'
+import { Card, Stat, Tabs, Table, Badge, Btn, PageHead } from '../components/UI.jsx'
+import { api } from '../utils/api.js'
 import { PERMISSION_GROUPS } from '../utils/jobConstants.js'
 
 const TABS = ['Pending Companies', 'All Users & Roles', 'Admin Permissions', 'Audit Logs']

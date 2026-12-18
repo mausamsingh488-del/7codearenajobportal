@@ -1,8 +1,8 @@
 import { useState, useEffect, useMemo } from 'react'
 import { useOutletContext, useSearchParams } from 'react-router-dom'
-import { Card, Tabs, Badge, Avatar, Btn, Meter, PageHead } from '../components/ui.jsx'
-import { api, API_ORIGIN, getAuthToken } from '../api.js'
-import { tone } from '../data.js'
+import { Card, Tabs, Badge, Avatar, Btn, Meter, PageHead } from '../components/UI.jsx'
+import { api, API_ORIGIN, getAuthToken } from '../utils/api.js'
+import { tone } from '../utils/data.js'
 
 const TABS = [
   'All',

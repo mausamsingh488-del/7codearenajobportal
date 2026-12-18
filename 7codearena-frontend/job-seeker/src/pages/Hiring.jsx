@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Card, PageHead, Tabs, Status, Btn, Empty, Table } from '../components/ui.jsx'
-import { api } from '../api.js'
+import { Card, PageHead, Tabs, Status, Btn, Empty, Table } from '../components/UI.jsx'
+import { api } from '../utils/api.js'
 
 export function Interviews() {
   const [tab, setTab] = useState('Upcoming')

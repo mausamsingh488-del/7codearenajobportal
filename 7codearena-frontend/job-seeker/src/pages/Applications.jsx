@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
-import { Card, PageHead, Tabs, Status, Btn, Empty, Modal } from '../components/ui.jsx'
-import { API_ORIGIN } from '../api.js'
-import { PIPELINE } from '../data.js'
+import { Card, PageHead, Tabs, Status, Btn, Empty, Modal } from '../components/UI.jsx'
+import { API_ORIGIN } from '../utils/api.js'
+import { PIPELINE } from '../utils/data.js'
 
 const TABS = ['All', 'Applied', 'Under Review', 'Shortlisted', 'Interview', 'Selected', 'Rejected', 'Withdrawn']
 const KANBAN_COLS = [

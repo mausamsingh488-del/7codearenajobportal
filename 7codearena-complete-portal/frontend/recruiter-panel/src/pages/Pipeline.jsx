@@ -1,8 +1,8 @@
 import { useState, useEffect } from 'react'
 import { useOutletContext, useSearchParams } from 'react-router-dom'
-import { Card, Tabs, Table, Badge, Btn, Field, PageHead, Modal } from '../components/ui.jsx'
-import { INTERVIEWS } from '../data.js'
-import { api } from '../api.js'
+import { Card, Tabs, Table, Badge, Btn, Field, PageHead, Modal } from '../components/UI.jsx'
+import { INTERVIEWS } from '../utils/data.js'
+import { api } from '../utils/api.js'
 
 const STAGES = ['Assessment pending', 'Interview scheduled', 'Final selected', 'Offer released']
 

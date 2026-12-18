@@ -1,9 +1,9 @@
 import { useState, useEffect } from 'react'
 import { Routes, Route } from 'react-router-dom'
 import Layout from './components/Layout.jsx'
-import { APPS, JOBS } from './data.js'
-import { CANDIDATES } from './recruiterData.js'
-import { api, getAuthToken } from './api.js'
+import { APPS, JOBS } from './utils/data.js'
+import { CANDIDATES } from './utils/recruiterData.js'
+import { api, getAuthToken } from './utils/api.js'
 
 // Seeker Pages
 import Dashboard from './pages/Dashboard.jsx'

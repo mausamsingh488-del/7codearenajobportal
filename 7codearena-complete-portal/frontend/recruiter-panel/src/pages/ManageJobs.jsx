@@ -1,8 +1,8 @@
 import { useState, useEffect, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Card, Tabs, Table, Badge, Btn, Modal, PageHead, Field, Stat } from '../components/ui.jsx'
-import { JOBS, tone } from '../data.js'
-import { api, getAuthToken } from '../api.js'
+import { Card, Tabs, Table, Badge, Btn, Modal, PageHead, Field, Stat } from '../components/UI.jsx'
+import { JOBS, tone } from '../utils/data.js'
+import { api, getAuthToken } from '../utils/api.js'
 import {
   EMPLOYMENT_TYPES,
   WORK_MODES,

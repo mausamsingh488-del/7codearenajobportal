@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from 'react'
 import { NavLink, Link, useNavigate } from 'react-router-dom'
-import { api } from '../../api.js'
+import { api } from '../../utils/api.js'
 import { RIcon } from '../recruiter/RecruiterIcons.jsx'
 import AICopilotWidget from './AICopilotWidget.jsx'
 

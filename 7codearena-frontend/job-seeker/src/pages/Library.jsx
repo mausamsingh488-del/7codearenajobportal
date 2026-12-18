@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
-import { Card, PageHead, Btn, Status, Tabs } from '../components/ui.jsx'
-import { api } from '../api.js'
+import { Card, PageHead, Btn, Status, Tabs } from '../components/UI.jsx'
+import { api } from '../utils/api.js'
 
 export function Documents() {
   const [res, setRes] = useState([['Aarav_Mehta_Resume.pdf', '240 KB', '12 Oct 2026'], ['Frontend_Focused.pdf', '198 KB', '20 Oct 2026']])

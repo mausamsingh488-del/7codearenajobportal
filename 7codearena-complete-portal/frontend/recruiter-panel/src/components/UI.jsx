@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { ICONS } from '../data.js'
+import { ICONS } from '../utils/data.js'
 export const Icon = ({ name, size = 18 }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={ICONS[name]} /></svg>
 )
