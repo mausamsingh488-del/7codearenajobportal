@@ -504,9 +504,10 @@ export default function AICopilotWidget({ jobs = [], apps = [], apply, profile }
         aria-label="Open 7C AI Assistant"
         style={{
           position: 'fixed',
-          bottom: 18,
-          right: 18,
-          zIndex: 55,
+          bottom: 84,
+          right: 16,
+          zIndex: 2147483647,
+          maxWidth: 'calc(100vw - 32px)',
           display: 'flex',
           alignItems: 'center',
           gap: 10,
@@ -532,11 +533,11 @@ export default function AICopilotWidget({ jobs = [], apps = [], apply, profile }
       aria-label="7C AI Assistant"
       style={{
         position: 'fixed',
-        bottom: 16,
+        bottom: 84,
         right: 16,
-        zIndex: 55,
-        width: 'min(380px, calc(100vw - 24px))',
-        height: 'min(510px, calc(100vh - 90px))',
+        zIndex: 2147483647,
+        width: 'min(380px, calc(100vw - 32px))',
+        height: 'min(500px, calc(100vh - 112px))',
         background: '#FFFFFF',
         border: '1px solid #E5E7EB',
         borderRadius: 18,
