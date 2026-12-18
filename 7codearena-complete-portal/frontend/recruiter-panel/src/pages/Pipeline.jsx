@@ -5,19 +5,29 @@ import { INTERVIEWS } from '../utils/data.js'
 import { api } from '../utils/api.js'
 
 const STAGES = ['Assessment pending', 'Interview scheduled', 'Final selected', 'Offer released']
+const EVALUATION_CRITERIA = ['Problem solving', 'Code quality', 'Communication', 'System design']
+
+/* ==========================================================================
+   Shortlisted Candidates View
+   ========================================================================== */
 
 export function Shortlisted() {
   const { candidates } = useOutletContext()
-  const [tab, setTab] = useState('All')
-  const rows = candidates.filter((c) => c.ai > 70).map((c, i) => ({ c, stage: STAGES[i % 4] }))
-    .filter((r) => tab === 'All' || r.stage === tab)
-    .map(({ c, stage }) => [
-      <input key={'cb-' + c.id} type="checkbox" aria-label={'Compare ' + c.name} />,
-      <b key={'n-' + c.id}>{c.name}</b>,
-      c.role,
-      c.ai + '%',
-      <Badge key={'b-' + c.id} tone="info">{stage}</Badge>,
-      <div key={'a-' + c.id} className="row">
+  const [stageTab, setStageTab] = useState('All')
+
+  const candidateRows = candidates
+    .filter((candidate) => candidate.ai > 70)
+    .map((candidate, index) => ({ candidate, stage: STAGES[index % 4] }))
+    .filter((entry) => stageTab === 'All' || entry.stage === stageTab)
+    .map(({ candidate, stage }) => [
+      <input key={'cb-' + candidate.id} type="checkbox" aria-label={'Compare ' + candidate.name} />,
+      <b key={'n-' + candidate.id}>{candidate.name}</b>,
+      candidate.role,
+      candidate.ai + '%',
+      <Badge key={'b-' + candidate.id} tone="info">
+        {stage}
+      </Badge>,
+      <div key={'a-' + candidate.id} className="row">
         <Btn v="sm">Advance</Btn>
         <Btn v="sm">Demote</Btn>
       </div>
@@ -29,12 +39,16 @@ export function Shortlisted() {
         <Btn>Compare selected</Btn>
       </PageHead>
       <Card>
-        <Tabs items={['All', ...STAGES]} value={tab} onChange={setTab} />
-        <Table cols={['', 'Candidate', 'Role', 'AI match', 'Stage', 'Actions']} rows={rows} />
+        <Tabs items={['All', ...STAGES]} value={stageTab} onChange={setStageTab} />
+        <Table cols={['', 'Candidate', 'Role', 'AI match', 'Stage', 'Actions']} rows={candidateRows} />
       </Card>
     </>
   )
 }
+
+/* ==========================================================================
+   Interviews & Evaluation Scorecard View
+   ========================================================================== */
 
 export function Interviews() {
   const [searchParams] = useSearchParams()
@@ -50,8 +64,6 @@ export function Interviews() {
     round: 'Technical Round 2',
     mode: 'Online'
   })
-
-  const crit = ['Problem solving', 'Code quality', 'Communication', 'System design']
 
   const loadInterviews = async () => {
     try {
@@ -99,30 +111,32 @@ export function Interviews() {
       </PageHead>
       <div className="split">
         <Card title="Today" action={<span className="muted">Upcoming · Completed · Cancelled</span>}>
-          {interviews.map((i) => (
-            <div className="li" key={i.id || i.time}>
-              <b className="time">{i.time}</b>
+          {interviews.map((interview) => (
+            <div className="li" key={interview.id || interview.time}>
+              <b className="time">{interview.time}</b>
               <div className="grow">
-                <b>{i.name}</b>
-                <div className="muted">{i.round} · {i.role}</div>
+                <b>{interview.name}</b>
+                <div className="muted">
+                  {interview.round} · {interview.role}
+                </div>
               </div>
-              <Btn v="sm">{i.mode === 'Online' ? 'Join link' : 'Venue'}</Btn>
+              <Btn v="sm">{interview.mode === 'Online' ? 'Join link' : 'Venue'}</Btn>
             </div>
           ))}
         </Card>
         <Card title="Evaluation · Aarav Mehta">
-          {crit.map((k) => (
-            <div className="rate" key={k}>
-              <span>{k}</span>
+          {EVALUATION_CRITERIA.map((criterion) => (
+            <div className="rate" key={criterion}>
+              <span>{criterion}</span>
               <div className="row">
-                {[1, 2, 3, 4, 5].map((n) => (
+                {[1, 2, 3, 4, 5].map((rating) => (
                   <button
-                    key={n}
-                    aria-pressed={score[k] === n}
-                    className={'dot' + (score[k] === n ? ' on' : '')}
-                    onClick={() => setScore({ ...score, [k]: n })}
+                    key={rating}
+                    aria-pressed={score[criterion] === rating}
+                    className={'dot' + (score[criterion] === rating ? ' on' : '')}
+                    onClick={() => setScore({ ...score, [criterion]: rating })}
                   >
-                    {n}
+                    {rating}
                   </button>
                 ))}
               </div>

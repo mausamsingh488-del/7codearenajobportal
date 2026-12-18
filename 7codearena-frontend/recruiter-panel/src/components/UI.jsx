@@ -1,77 +1,210 @@
 import { useState, useEffect } from 'react'
 import { ICONS } from '../utils/data.js'
+
+/* --- Typography & Primitive Controls --- */
+
 export const Icon = ({ name, size = 18 }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={ICONS[name]} /></svg>
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.8"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <path d={ICONS[name]} />
+  </svg>
 )
-export const Card = ({ title, action, children, className = '' }) => (
-  <section className={'card ' + className}>
-    {(title || action) && <div className="card-h"><h2>{title}</h2>{action}</div>}
+
+export const Badge = ({ tone = 'n', children }) => (
+  <span className={'badge ' + tone}>{children}</span>
+)
+
+export const Avatar = ({ name = '' }) => (
+  <span className="avatar" aria-hidden="true">
+    {name
+      .split(' ')
+      .map((word) => word[0])
+      .join('')
+      .slice(0, 2)}
+  </span>
+)
+
+export const Btn = ({ v = '', ...props }) => (
+  <button className={'btn ' + v} {...props} />
+)
+
+/* --- Layout & Card Containers --- */
+
+export const Card = ({ title, action, children, className = '', style = {} }) => (
+  <section className={'card ' + className} style={style}>
+    {(title || action) && (
+      <div className="card-h">
+        <h2>{title}</h2>
+        {action}
+      </div>
+    )}
     {children}
   </section>
 )
-export const Stat = ({ label, value, note, tone = 'info' }) => (
-  <div className="card stat"><span className="muted">{label}</span><strong>{value}</strong><span className={'note ' + tone}>{note}</span></div>
-)
-export const Badge = ({ tone = 'n', children }) => <span className={'badge ' + tone}>{children}</span>
-export const Avatar = ({ name }) => <span className="avatar" aria-hidden="true">{name.split(' ').map((w) => w[0]).join('').slice(0, 2)}</span>
-export const Btn = ({ v = '', ...p }) => <button className={'btn ' + v} {...p} />
-export const Field = ({ label, children, wide }) => <label className={'field' + (wide ? ' wide' : '')}><span>{label}</span>{children}</label>
+
 export const PageHead = ({ title, sub, children }) => (
-  <div className="page-head"><div><h1>{title}</h1><p className="muted">{sub}</p></div><div className="row">{children}</div></div>
-)
-export const Tabs = ({ items, value, onChange }) => (
-  <div className="tabs" role="tablist">
-    {items.map((t) => <button key={t} role="tab" aria-selected={t === value} className={t === value ? 'on' : ''} onClick={() => onChange(t)}>{t}</button>)}
+  <div className="page-head">
+    <div>
+      <h1>{title}</h1>
+      <p className="muted">{sub}</p>
+    </div>
+    <div className="row">{children}</div>
   </div>
 )
+
+export const Stat = ({ label, value, note, tone = 'info' }) => (
+  <div className="card stat">
+    <span className="muted">{label}</span>
+    <strong>{value}</strong>
+    <span className={'note ' + tone}>{note}</span>
+  </div>
+)
+
+/* --- Interactive Form, Tab & Data Display Controls --- */
+
+export const Field = ({ label, children, wide }) => (
+  <label className={'field' + (wide ? ' wide' : '')}>
+    <span>{label}</span>
+    {children}
+  </label>
+)
+
+export const Tabs = ({ items, value, onChange }) => (
+  <div className="tabs" role="tablist">
+    {items.map((tabLabel) => (
+      <button
+        key={tabLabel}
+        role="tab"
+        aria-selected={tabLabel === value}
+        className={tabLabel === value ? 'on' : ''}
+        onClick={() => onChange(tabLabel)}
+      >
+        {tabLabel}
+      </button>
+    ))}
+  </div>
+)
+
 export const Chips = ({ items, initial = [], value, onChange, single = false }) => {
-  const [internal, setInternal] = useState(initial)
-  const sel = value !== undefined ? value : internal
-  const toggle = (item) => {
-    let next
-    if (single) {
-      next = [item]
-    } else {
-      next = sel.includes(item) ? sel.filter((x) => x !== item) : [...sel, item]
-    }
-    if (value === undefined) setInternal(next)
-    if (onChange) onChange(next)
+  const [internalSelected, setInternalSelected] = useState(initial)
+  const selectedItems = value !== undefined ? value : internalSelected
+
+  const toggleItem = (item) => {
+    const nextItems = single
+      ? [item]
+      : selectedItems.includes(item)
+        ? selectedItems.filter((existing) => existing !== item)
+        : [...selectedItems, item]
+
+    if (value === undefined) setInternalSelected(nextItems)
+    if (onChange) onChange(nextItems)
   }
+
   return (
     <div className="row wrap">
-      {items.map((i) => (
-        <button
-          type="button"
-          key={i}
-          aria-pressed={sel.includes(i)}
-          className={'chip' + (sel.includes(i) ? ' on' : '')}
-          onClick={() => toggle(i)}
-        >
-          {i}
-        </button>
-      ))}
+      {items.map((item) => {
+        const isSelected = selectedItems.includes(item)
+        return (
+          <button
+            type="button"
+            key={item}
+            aria-pressed={isSelected}
+            className={'chip' + (isSelected ? ' on' : '')}
+            onClick={() => toggleItem(item)}
+          >
+            {item}
+          </button>
+        )
+      })}
     </div>
   )
 }
+
 export const Table = ({ cols, rows }) => (
-  <div className="tw"><table>
-    <thead><tr>{cols.map((c) => <th key={c}>{c}</th>)}</tr></thead>
-    <tbody>{rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j}>{c}</td>)}</tr>)}</tbody>
-  </table></div>
+  <div className="tw">
+    <table>
+      <thead>
+        <tr>
+          {cols.map((col) => (
+            <th key={col}>{col}</th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row, rowIndex) => (
+          <tr key={rowIndex}>
+            {row.map((cell, cellIndex) => (
+              <td key={cellIndex}>{cell}</td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
 )
+
 export const Toggle = ({ label, on = false }) => {
-  const [v, set] = useState(on)
-  return <label className="toggle"><span>{label}</span><input type="checkbox" role="switch" checked={v} onChange={() => set(!v)} /></label>
+  const [checked, setChecked] = useState(on)
+
+  return (
+    <label className="toggle">
+      <span>{label}</span>
+      <input
+        type="checkbox"
+        role="switch"
+        checked={checked}
+        onChange={() => setChecked(!checked)}
+      />
+    </label>
+  )
 }
+
 export const Meter = ({ label, value }) => (
-  <div className="meter"><span>{label}</span><div><i style={{ width: value + '%' }} /></div><b>{value}%</b></div>
+  <div className="meter">
+    <span>{label}</span>
+    <div>
+      <i style={{ width: value + '%' }} />
+    </div>
+    <b>{value}%</b>
+  </div>
 )
+
+/* --- Overlay Modal --- */
+
 export const Modal = ({ title, onClose, children }) => {
-  useEffect(() => { const k = (e) => e.key === 'Escape' && onClose(); document.addEventListener('keydown', k); return () => document.removeEventListener('keydown', k) }, [onClose])
+  useEffect(() => {
+    const handleEscapeKey = (event) => {
+      if (event.key === 'Escape') onClose()
+    }
+    document.addEventListener('keydown', handleEscapeKey)
+    return () => document.removeEventListener('keydown', handleEscapeKey)
+  }, [onClose])
+
   return (
     <div className="scrim" onClick={onClose}>
-      <div className="modal" role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}>
-        <div className="card-h"><h2>{title}</h2><Btn v="sm" onClick={onClose}>Close</Btn></div>{children}
+      <div
+        className="modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="card-h">
+          <h2>{title}</h2>
+          <Btn v="sm" onClick={onClose}>
+            Close
+          </Btn>
+        </div>
+        {children}
       </div>
     </div>
   )

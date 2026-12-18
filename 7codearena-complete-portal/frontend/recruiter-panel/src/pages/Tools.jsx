@@ -64,33 +64,47 @@ export function Assessments() {
     setShowCreate(true)
   }
 
-  const rows = submissions.map((s) => [
-    <b key={'n-' + s.id}>{s.candidateName}</b>,
-    s.testTitle,
-    `${s.score}/${s.maxScore || 100}`,
-    s.flags === 'Clean' ? <Badge tone="ok">Clean</Badge> : <Badge tone="bad">{s.flags}</Badge>,
-    <Btn key={'b-' + s.id} v="sm">PDF</Btn>
+  const submissionRows = submissions.map((submission) => [
+    <b key={'n-' + submission.id}>{submission.candidateName}</b>,
+    submission.testTitle,
+    `${submission.score}/${submission.maxScore || 100}`,
+    submission.flags === 'Clean' ? (
+      <Badge tone="ok">Clean</Badge>
+    ) : (
+      <Badge tone="bad">{submission.flags}</Badge>
+    ),
+    <Btn key={'b-' + submission.id} v="sm">
+      PDF
+    </Btn>
   ])
 
   return (
     <>
       <PageHead title="Assessments" sub="Create tests, track submissions, download reports">
-        <Btn v="primary" onClick={() => setShowCreate(true)}>Create assessment</Btn>
+        <Btn v="primary" onClick={() => setShowCreate(true)}>
+          Create assessment
+        </Btn>
       </PageHead>
-      {toast && <p className="toast" role="status">{toast}</p>}
+      {toast && (
+        <p className="toast" role="status">
+          {toast}
+        </p>
+      )}
       <div className="grid3">
-        {types.map(([t, d]) => (
-          <Card key={t}>
-            <h2>{t}</h2>
-            <p className="muted">{d}</p>
-            <Btn v="sm" onClick={() => openWithType(t)}>Create</Btn>
+        {types.map(([typeName, description]) => (
+          <Card key={typeName}>
+            <h2>{typeName}</h2>
+            <p className="muted">{description}</p>
+            <Btn v="sm" onClick={() => openWithType(typeName)}>
+              Create
+            </Btn>
           </Card>
         ))}
       </div>
       <div className="split">
         <Card title="Submissions">
-          {rows.length ? (
-            <Table cols={['Candidate', 'Test', 'Score', 'Flags', 'Report']} rows={rows} />
+          {submissionRows.length ? (
+            <Table cols={['Candidate', 'Test', 'Score', 'Flags', 'Report']} rows={submissionRows} />
           ) : (
             <p className="empty">No assessment submissions recorded yet.</p>
           )}
@@ -99,13 +113,15 @@ export function Assessments() {
           {assessments.length === 0 ? (
             <p className="muted">No assessments scheduled yet.</p>
           ) : (
-            assessments.map(a => (
-              <div className="li" key={a.id}>
+            assessments.map((assessment) => (
+              <div className="li" key={assessment.id}>
                 <div className="grow">
-                  <b>{a.title}</b>
-                  <div className="muted">{a.job} · {a.mins} mins · Due {a.deadline}</div>
+                  <b>{assessment.title}</b>
+                  <div className="muted">
+                    {assessment.job} · {assessment.mins} mins · Due {assessment.deadline}
+                  </div>
                 </div>
-                <Badge tone="info">{a.status}</Badge>
+                <Badge tone="info">{assessment.status}</Badge>
               </div>
             ))
           )}
@@ -158,18 +174,21 @@ export function Messages() {
   const [text, setText] = useState('')
   const [sending, setSending] = useState(false)
 
-  const c = candidates[sel] || candidates[0]
+  const selectedCandidate = candidates[sel] || candidates[0]
 
   useEffect(() => {
-    api.getCandidates().then(data => {
-      if (Array.isArray(data) && data.length) setCandidates(data)
-    }).catch(() => {})
+    api
+      .getCandidates()
+      .then((data) => {
+        if (Array.isArray(data) && data.length) setCandidates(data)
+      })
+      .catch(() => {})
   }, [])
 
   const loadMessages = async () => {
-    if (!c?.id) return
+    if (!selectedCandidate?.id) return
     try {
-      const data = await api.getMessages(c.id)
+      const data = await api.getMessages(selectedCandidate.id)
       if (Array.isArray(data)) setMessages(data)
     } catch (err) {
       console.warn('Messages load error:', err)
@@ -180,7 +199,7 @@ export function Messages() {
     loadMessages()
     const interval = setInterval(loadMessages, 4000)
     return () => clearInterval(interval)
-  }, [c?.id])
+  }, [selectedCandidate?.id])
 
   const handleSend = async () => {
     if (!text.trim() || sending) return
@@ -188,8 +207,8 @@ export function Messages() {
     const toSend = text.trim()
     setText('')
     try {
-      const newMsg = await api.sendMessage(toSend, c.id)
-      setMessages(prev => [...prev, newMsg])
+      const newMsg = await api.sendMessage(toSend, selectedCandidate.id)
+      setMessages((prev) => [...prev, newMsg])
     } catch (err) {
       console.error('Send recruiter message error:', err)
     } finally {
@@ -204,28 +223,28 @@ export function Messages() {
       </PageHead>
       <div className="split">
         <Card title="Inbox">
-          {candidates.map((x, i) => (
+          {candidates.map((candidate, index) => (
             <button
-              key={x.id}
-              className={'li pick' + (i === sel ? ' on' : '')}
-              onClick={() => setSel(i)}
+              key={candidate.id}
+              className={'li pick' + (index === sel ? ' on' : '')}
+              onClick={() => setSel(index)}
             >
-              <Avatar name={x.name} />
+              <Avatar name={candidate.name} />
               <span className="grow">
-                <b>{x.name}</b>
-                <span className="muted block">Re: {x.role}</span>
+                <b>{candidate.name}</b>
+                <span className="muted block">Re: {candidate.role}</span>
               </span>
             </button>
           ))}
         </Card>
-        <Card title={c?.name || 'Candidate'}>
+        <Card title={selectedCandidate?.name || 'Candidate'}>
           <div className="thread">
             {messages.length === 0 ? (
-              <p className="muted">No messages yet with {c?.name}.</p>
+              <p className="muted">No messages yet with {selectedCandidate?.name}.</p>
             ) : (
-              messages.map((m) => (
-                <p key={m.id} className={'bubble' + (m.sender === 'recruiter' ? ' me' : '')}>
-                  {m.text}
+              messages.map((message) => (
+                <p key={message.id} className={'bubble' + (message.sender === 'recruiter' ? ' me' : '')}>
+                  {message.text}
                 </p>
               ))
             )}

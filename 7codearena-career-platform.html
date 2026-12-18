@@ -215,7 +215,7 @@
   </div>
 
   <!-- FLOATING BOTTOM-RIGHT AI ASSISTANT ("7C AI Assistant") -->
-  <div id="floating-chat-wrapper" class="fixed flex flex-col items-end" style="bottom: 84px; right: 16px; z-index: 2147483647;">
+  <div id="floating-chat-wrapper" class="fixed flex flex-col items-end" style="bottom: calc(96px + env(safe-area-inset-bottom, 0px)); right: 16px; z-index: 2147483647;">
     <!-- Collapsed Launcher Pill -->
     <button id="floating-chat-launcher" type="button" onclick="toggleFloatingChat(true)"
       class="hidden items-center gap-2.5 px-4 py-3 rounded-full bg-[#3B1835] text-white shadow-drawer hover:bg-[#502148] transition transform hover:-translate-y-0.5">
@@ -229,7 +229,7 @@
 
     <!-- Open Slide-Over / Floating Drawer -->
     <section id="floating-chat-drawer" aria-label="7C AI Assistant"
-      class="w-[calc(100vw-2rem)] sm:w-[390px] h-[500px] max-h-[calc(100vh-112px)] bg-white border border-[#E5E7EB] rounded-2xl shadow-drawer flex flex-col overflow-hidden transition-all duration-200">
+      class="w-[calc(100vw-2rem)] sm:w-[390px] h-[500px] max-h-[calc(100vh-128px)] bg-white border border-[#E5E7EB] rounded-2xl shadow-drawer flex flex-col overflow-hidden transition-all duration-200">
       <!-- Drawer Header -->
       <div class="plum-gradient text-white px-4 py-3 flex items-center justify-between shrink-0">
         <div class="flex items-center gap-2.5">
