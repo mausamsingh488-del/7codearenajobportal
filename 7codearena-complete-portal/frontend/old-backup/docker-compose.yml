@@ -1,0 +1,17 @@
+version: '3.8'
+
+services:
+  codearena:
+    build: .
+    container_name: 7codearena-platform
+    ports:
+      - "5000:5000"
+      - "5173:5173"
+      - "5174:5174"
+    environment:
+      - NODE_ENV=production
+      - API_PORT=5000
+      - SEEKER_PORT=5173
+      - RECRUITER_PORT=5174
+    restart: unless-stopped
+

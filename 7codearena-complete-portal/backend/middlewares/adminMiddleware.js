@@ -1,7 +1,10 @@
-import { verifyFirebaseToken, requireApprovedAdmin } from '../middleware/auth.js'
+import { verifyAuthToken, requireApprovedAdmin, requireRole } from './authMiddleware.js'
 
-// Chain Firebase token verification + approved recruiter/admin/superadmin check
-const adminMiddleware = [verifyFirebaseToken, requireApprovedAdmin]
+// Preserves compatibility for job/eligibility/applicant endpoints shared by approved recruiters and admins
+const adminMiddleware = [verifyAuthToken, requireApprovedAdmin]
+
+// Strict admin-only guard (excludes standalone recruiters)
+const adminOnlyMiddleware = [verifyAuthToken, requireRole('admin', 'super_admin', 'superadmin')]
 
 export default adminMiddleware
-export { adminMiddleware }
+export { adminMiddleware, adminOnlyMiddleware }

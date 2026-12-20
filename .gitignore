@@ -1,8 +1,18 @@
 node_modules/
+**/node_modules/
 dist/
+**/dist/
 .env
+**/.env
+!.env.example
+**/.env.example
 *.log
 *.zip
+uploads/
+**/uploads/
+.tmp-*
+**/.tmp-*
 
 # Local Netlify folder
 .netlify
+**/.netlify

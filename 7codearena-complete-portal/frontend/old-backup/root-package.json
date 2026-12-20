@@ -1,0 +1,13 @@
+{
+  "name": "7codearena-fullstack",
+  "version": "1.0.0",
+  "type": "module",
+  "private": true,
+  "description": "7CodeArena recruitment platform with unified server and MongoDB backend",
+  "scripts": {
+    "start": "node 7codearena-frontend/unified-server.js",
+    "dev": "node 7codearena-frontend/unified-server.js",
+    "test": "node 7codearena-frontend/test-unified.js"
+  }
+}
+

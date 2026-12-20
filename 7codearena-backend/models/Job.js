@@ -82,6 +82,15 @@ const jobSchema = new Schema({
   verified: { type: Boolean, default: false },
   isActive: { type: Boolean, default: true, index: true },
   status: { type: String, default: 'Active', index: true },
+  approvalStatus: {
+    type: String,
+    enum: ['Pending', 'Approved', 'Rejected'],
+    default: 'Approved',
+    index: true
+  },
+  rejectionReason: { type: String, default: '' },
+  moderatedBy: { type: String, default: '' },
+  moderatedAt: { type: Schema.Types.Mixed, default: null },
   match: { type: Number, default: 0 },
   why: { type: String, default: '' },
   companyType: { type: String, default: '' },

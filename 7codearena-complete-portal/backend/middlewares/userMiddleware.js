@@ -1,7 +1,7 @@
-import { verifyFirebaseToken } from '../middleware/auth.js'
+import { verifyAuthToken } from './authMiddleware.js'
 
-// Ensures an authenticated user (user, admin, or superadmin) is attached to req.user
-const userMiddleware = verifyFirebaseToken
+// Ensures an authenticated user (Job Seeker, Recruiter, Admin, or Super Admin) is attached
+const userMiddleware = [verifyAuthToken]
 
 export default userMiddleware
 export { userMiddleware }

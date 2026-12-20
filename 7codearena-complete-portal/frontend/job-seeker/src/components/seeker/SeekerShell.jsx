@@ -3,6 +3,7 @@ import { NavLink, Link, useNavigate } from 'react-router-dom'
 import { api } from '../../utils/api.js'
 import { RIcon } from '../recruiter/RecruiterIcons.jsx'
 import AICopilotWidget from './AICopilotWidget.jsx'
+import PortalFooter from '../PortalFooter.jsx'
 
 const SEEKER_NAV_GROUPS = [
   {
@@ -46,7 +47,7 @@ const SEEKER_NAV_GROUPS = [
       { to: '/referrals', label: 'Referrals', icon: 'team' },
       { to: '/settings', label: 'Settings', icon: 'settings' },
       { to: '/help', label: 'Help & Support', icon: 'shield' },
-      { to: '/recruiter', label: 'Recruiter Suite', icon: 'building', badge: 'Switch' }
+      { to: '/recruiter', label: 'Recruiter Suite', icon: 'building', badge: 'Switch', recruiterOnly: true }
     ]
   }
 ]
@@ -57,6 +58,7 @@ export default function SeekerShell({
   apps = [],
   apply = null,
   profile = null,
+  canAccessRecruiter = false,
   centerSlot = null,
   authSlot = null,
   statusBanners = null
@@ -86,6 +88,11 @@ export default function SeekerShell({
     try { await api.toggleNotification(id) } catch {}
   }
 
+  const markAllRead = async () => {
+    setNotifications(prev => prev.map(n => ({ ...n, read: true })))
+    try { await api.markAllNotificationsRead() } catch {}
+  }
+
   const matchedJobs = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
     if (!q) return []
@@ -99,6 +106,13 @@ export default function SeekerShell({
 
   return (
     <div className="rc-shell sk-shell">
+      {mobileOpen && (
+        <div
+          className="rc-sidebar-backdrop"
+          onClick={() => setMobileOpen(false)}
+          aria-hidden="true"
+        />
+      )}
       <aside className={`rc-sidebar ${collapsed ? 'collapsed' : ''} ${mobileOpen ? 'mobile-open' : ''}`}>
         <div className="rc-sidebar-head">
           <Link to="/" className="rc-brand" title="7CodeArena Job Seeker">
@@ -120,10 +134,12 @@ export default function SeekerShell({
         </div>
 
         <nav className="rc-sidebar-scroll" aria-label="Job Seeker Navigation">
-          {SEEKER_NAV_GROUPS.map((group) => (
+          {SEEKER_NAV_GROUPS.map((group) => {
+            const visibleItems = group.items.filter(item => !item.recruiterOnly || canAccessRecruiter)
+            return (
             <div key={group.label} className="rc-nav-group">
               <div className="rc-nav-group-label">{collapsed ? group.label.slice(0, 4) : group.label}</div>
-              {group.items.map((item) => (
+              {visibleItems.map((item) => (
                 <NavLink
                   key={item.to}
                   to={item.to}
@@ -138,7 +154,8 @@ export default function SeekerShell({
                 </NavLink>
               ))}
             </div>
-          ))}
+            )
+          })}
         </nav>
       </aside>
 
@@ -213,7 +230,14 @@ export default function SeekerShell({
                 <div className="rc-popover">
                   <div className="rc-popover-head">
                     <span>Alerts &amp; Updates ({unreadCount} unread)</span>
-                    <Link to="/job-alerts" className="link" onClick={() => setNotifOpen(false)}>Manage Alerts</Link>
+                    <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                      {unreadCount > 0 && (
+                        <button type="button" className="link" style={{ background: 'none', border: 0, cursor: 'pointer', fontSize: 11.5 }} onClick={markAllRead}>
+                          Mark all read
+                        </button>
+                      )}
+                      <Link to="/job-alerts" className="link" onClick={() => setNotifOpen(false)}>Alerts</Link>
+                    </div>
                   </div>
                   <div className="rc-popover-body">
                     {notifications.length === 0 ? (
@@ -254,6 +278,7 @@ export default function SeekerShell({
         {statusBanners}
 
         <main className="rc-content">{children}</main>
+        <PortalFooter mode="seeker" />
       </div>
       <AICopilotWidget jobs={jobs} apps={apps} apply={apply} profile={profile} />
     </div>

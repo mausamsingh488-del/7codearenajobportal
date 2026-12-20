@@ -8,7 +8,18 @@ import SeekerShell from './seeker/SeekerShell.jsx'
 export default function Layout({ ctx }) {
   const navigate = useNavigate()
   const location = useLocation()
-  const { currentUser, userProfile, role, status, isSuperAdmin, logout, resendVerificationEmail } = useAuth()
+  const {
+    currentUser,
+    userProfile,
+    role,
+    status,
+    recruiterStatus,
+    isSuperAdmin,
+    isAdmin,
+    isRecruiter: hasRecruiterRole,
+    logout,
+    resendVerificationEmail
+  } = useAuth()
 
   const [profileDropdownOpen, setProfileDropdownOpen] = useState(false)
   const [authModalOpen, setAuthModalOpen] = useState(false)
@@ -16,7 +27,9 @@ export default function Layout({ ctx }) {
   const [authModalDefaultRole, setAuthModalDefaultRole] = useState('user')
   const [resendStatus, setResendStatus] = useState('')
 
-  const isRecruiter = location.pathname.startsWith('/recruiter')
+  const inRecruiterArea = location.pathname.startsWith('/recruiter')
+  const canAccessRecruiter = Boolean(currentUser && hasRecruiterRole)
+  const isJobSeekerBlocked = Boolean(currentUser && !hasRecruiterRole)
 
   const openAuth = (mode = 'login', defaultRole = 'user') => {
     setAuthModalMode(mode)
@@ -42,13 +55,13 @@ export default function Layout({ ctx }) {
     ? displayName.split(' ').map(p => p[0]).slice(0, 2).join('').toUpperCase()
     : 'AM'
 
-  const portalSwitchPill = (
+  const portalSwitchPill = !isJobSeekerBlocked ? (
     <div className="role-switch-pill" role="tablist" aria-label="Portal Mode Switcher">
       <button
         type="button"
         role="tab"
-        aria-selected={!isRecruiter}
-        className={`role-tab-btn ${!isRecruiter ? 'active-tab' : ''}`}
+        aria-selected={!inRecruiterArea}
+        className={`role-tab-btn ${!inRecruiterArea ? 'active-tab' : ''}`}
         onClick={() => navigate('/')}
       >
         <svg className="role-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -61,18 +74,24 @@ export default function Layout({ ctx }) {
       <button
         type="button"
         role="tab"
-        aria-selected={isRecruiter}
-        className={`role-tab-btn ${isRecruiter ? 'active-tab' : ''}`}
-        onClick={() => navigate('/recruiter')}
+        aria-selected={inRecruiterArea}
+        className={`role-tab-btn ${inRecruiterArea ? 'active-tab' : ''}`}
+        onClick={() => {
+          if (canAccessRecruiter) {
+            navigate('/recruiter')
+          } else {
+            openAuth('signup', 'recruiter')
+          }
+        }}
       >
         <svg className="role-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <rect width="20" height="14" x="2" y="7" rx="2" ry="2" />
           <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" />
         </svg>
-        <span>For Recruiters</span>
+        <span>{canAccessRecruiter ? 'For Recruiters' : 'Recruiter Portal'}</span>
       </button>
     </div>
-  )
+  ) : null
 
   const authControls = currentUser ? (
     <div style={{ position: 'relative' }}>
@@ -94,10 +113,14 @@ export default function Layout({ ctx }) {
           <span className="user-name">
             {displayName}{' '}
             {isSuperAdmin && <span className="rc-badge primary" style={{ fontSize: 9.5, padding: '0 5px' }}>SUPER</span>}
-            {role === 'admin' && status === 'pending' && <span className="rc-badge warn" style={{ fontSize: 9.5, padding: '0 5px' }}>Pending</span>}
+            {hasRecruiterRole && !isSuperAdmin && (status === 'pending' || recruiterStatus === 'pending') && (
+              <span className="rc-badge warn" style={{ fontSize: 9.5, padding: '0 5px' }}>Pending</span>
+            )}
           </span>
           <span className="user-role">
-            {isSuperAdmin ? 'Super Administrator' : (userProfile?.companyName || (role === 'admin' ? 'Recruiter' : 'Job Seeker'))}
+            {isSuperAdmin
+              ? 'Super Administrator'
+              : (userProfile?.companyName || (hasRecruiterRole ? 'Recruiter' : 'Job Seeker'))}
           </span>
         </div>
       </button>
@@ -116,7 +139,7 @@ export default function Layout({ ctx }) {
               Superadmin Panel
             </Link>
           )}
-          <Link to={isRecruiter ? '/recruiter/settings' : '/settings'} onClick={() => setProfileDropdownOpen(false)} className="rc-notif-item" style={{ textDecoration: 'none', color: '#344054', fontSize: 12.5 }}>
+          <Link to={inRecruiterArea ? '/recruiter/settings' : '/settings'} onClick={() => setProfileDropdownOpen(false)} className="rc-notif-item" style={{ textDecoration: 'none', color: '#344054', fontSize: 12.5 }}>
             Account Settings
           </Link>
           <div style={{ borderTop: '1px solid #EAEEF2', margin: '4px 0' }} />
@@ -140,8 +163,8 @@ export default function Layout({ ctx }) {
           <span className="user-role">Software Engineer</span>
         </div>
       </Link>
-      <button type="button" onClick={() => openAuth('login')} className="rc-btn sm hide-s" title="Connect Firebase Account">
-        Account
+      <button type="button" onClick={() => openAuth('login')} className="rc-btn primary sm" title="Sign In or Create Account">
+        Sign In
       </button>
     </div>
   )
@@ -156,34 +179,82 @@ export default function Layout({ ctx }) {
           </button>
         </div>
       )}
-      {currentUser && role === 'admin' && status === 'pending' && isRecruiter && (
+      {currentUser && hasRecruiterRole && !isSuperAdmin && (status === 'pending' || recruiterStatus === 'pending') && inRecruiterArea && (
         <div style={{ background: '#FFFAEB', borderBottom: '1px solid #FEDF89', padding: '8px 20px', fontSize: 12, color: '#B54708' }}>
-          Your company account (<strong>{userProfile?.companyName}</strong>) is pending Superadmin approval. Job posting unlocks once approved.
+          Your recruiter account (<strong>{userProfile?.companyName || displayName}</strong>) is pending verification. Complete verification in Company Profile or wait for admin approval to publish jobs.
         </div>
       )}
     </>
   )
 
+  const recruiterAccessGuard = inRecruiterArea && !canAccessRecruiter ? (
+    <div style={{ maxWidth: 560, margin: '48px auto', background: '#fff', border: '1px solid #E4E7EC', borderRadius: 16, padding: 28, textAlign: 'center' }}>
+      <div className="rc-badge err" style={{ marginBottom: 12 }}>
+        {isJobSeekerBlocked ? '403 · Access Restricted' : 'Authentication Required'}
+      </div>
+      <h2 style={{ margin: '0 0 8px', fontSize: 20, color: '#101828' }}>
+        {isJobSeekerBlocked ? 'Recruiter Suite Requires an Employer Account' : 'Sign In to Access Recruiter Command'}
+      </h2>
+      <p style={{ margin: '0 0 18px', fontSize: 13.5, color: '#475467', lineHeight: 1.55 }}>
+        {isJobSeekerBlocked
+          ? 'You are currently signed in as a Job Seeker. Job Seeker accounts cannot access recruiter or admin tools.'
+          : 'Sign in with a verified Recruiter or Admin account, or register a new company workspace.'}
+      </p>
+      <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
+        <button type="button" className="rc-btn primary" onClick={() => navigate('/')}>
+          Go to Job Seeker Dashboard
+        </button>
+        {!currentUser && (
+          <>
+            <button type="button" className="rc-btn" onClick={() => openAuth('login', 'recruiter')}>
+              Recruiter Sign In
+            </button>
+            <button type="button" className="rc-btn" onClick={() => openAuth('signup', 'recruiter')}>
+              Register Company
+            </button>
+          </>
+        )}
+      </div>
+    </div>
+  ) : null
+
   return (
     <>
-      {isRecruiter ? (
-        <RecruiterShell
-          basePath="/recruiter"
-          candidates={ctx.candidates || []}
-          jobs={ctx.jobs || []}
-          centerSlot={portalSwitchPill}
-          authSlot={authControls}
-          isSuperAdmin={isSuperAdmin}
-          companyStatusBanner={statusBanners}
-        >
-          <Outlet context={ctx} />
-        </RecruiterShell>
+      {inRecruiterArea ? (
+        canAccessRecruiter ? (
+          <RecruiterShell
+            basePath="/recruiter"
+            candidates={ctx.candidates || []}
+            jobs={ctx.jobs || []}
+            centerSlot={portalSwitchPill}
+            authSlot={authControls}
+            isSuperAdmin={isSuperAdmin}
+            isAdmin={isAdmin}
+            companyStatusBanner={statusBanners}
+          >
+            <Outlet context={ctx} />
+          </RecruiterShell>
+        ) : (
+          <SeekerShell
+            jobs={ctx.jobs || []}
+            apps={ctx.apps || []}
+            apply={ctx.apply}
+            profile={ctx.profile}
+            canAccessRecruiter={false}
+            centerSlot={portalSwitchPill}
+            authSlot={authControls}
+            statusBanners={statusBanners}
+          >
+            {recruiterAccessGuard}
+          </SeekerShell>
+        )
       ) : (
         <SeekerShell
           jobs={ctx.jobs || []}
           apps={ctx.apps || []}
           apply={ctx.apply}
           profile={ctx.profile}
+          canAccessRecruiter={canAccessRecruiter}
           centerSlot={portalSwitchPill}
           authSlot={authControls}
           statusBanners={statusBanners}

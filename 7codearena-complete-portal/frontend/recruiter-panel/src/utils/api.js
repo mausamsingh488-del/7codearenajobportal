@@ -70,6 +70,46 @@ export const api = {
   deleteAdminUser: (uid) => request(`/admin/users/${uid}`, {
     method: 'DELETE'
   }),
+  getAdminJobs: (params = {}) => {
+    const query = new URLSearchParams(params).toString()
+    return request(`/admin/jobs${query ? `?${query}` : ''}`)
+  },
+  moderateAdminJob: (jobId, payload) => request(`/admin/jobs/${jobId}/moderate`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload)
+  }),
+  getAdminRecruiters: (params = {}) => {
+    const query = new URLSearchParams(params).toString()
+    return request(`/admin/recruiters${query ? `?${query}` : ''}`)
+  },
+  getAdminJobSeekers: (params = {}) => {
+    const query = new URLSearchParams(params).toString()
+    return request(`/admin/job-seekers${query ? `?${query}` : ''}`)
+  },
+  moderateAdminApplication: (applicationId, payload) => request(`/admin/applications/${applicationId}/moderate`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload)
+  }),
+  updateJobReportStatus: (reportId, payload) => request(`/admin/reports/${reportId}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload)
+  }),
+  getAdminAnalytics: () => request('/admin/analytics'),
+  getAdminApplications: (params = {}) => {
+    const query = new URLSearchParams(params).toString()
+    return request(`/job/application/admin/all${query ? `?${query}` : ''}`)
+  },
+  updateJobApplicationStatus: (applicationId, status, extra = {}) => {
+    const payload = typeof extra === 'string' ? { status, next: extra } : { status, ...extra }
+    return request(`/job/application/${applicationId}/status`, {
+      method: 'PUT',
+      body: JSON.stringify(payload)
+    })
+  },
+  deleteAdminApplication: (applicationId) => request(`/job/application/admin/${applicationId}`, {
+    method: 'DELETE'
+  }),
+  getJobReports: () => request('/job-reports'),
   getSuperAdminDashboard: () => request('/superadmin/dashboard'),
   getSuperAdminAdmins: () => request('/superadmin/admins'),
   getSuperAdminAuditLogs: (params = {}) => {
@@ -181,6 +221,9 @@ export const api = {
   toggleNotification: (id) => request(`/notifications/${id}/toggle`, {
     method: 'POST'
   }),
+  markAllNotificationsRead: () => request('/notifications/read-all', {
+    method: 'POST'
+  }),
 
   // Stats, AI Assistant & Campus Hiring
   getStats: () => request('/stats/recruiter'),
@@ -204,6 +247,10 @@ export const api = {
   getCompany: () => request('/company'),
   updateCompany: (data) => request('/company', {
     method: 'PUT',
+    body: JSON.stringify(data)
+  }),
+  submitCompanyVerification: (data) => request('/company/verify', {
+    method: 'POST',
     body: JSON.stringify(data)
   })
 }

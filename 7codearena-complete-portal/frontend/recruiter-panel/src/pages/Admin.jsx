@@ -42,16 +42,33 @@ const HELP_GUIDES = [
    ========================================================================== */
 
 export function Company() {
-  const [company, setCompany] = useState(DEFAULT_COMPANY)
+  const [company, setCompany] = useState({
+    name: '',
+    website: '',
+    industry: '',
+    size: '',
+    about: '',
+    hrEmail: '',
+    office: '',
+    registrationNumber: '',
+    gstin: '',
+    linkedin: '',
+    verificationDocName: '',
+    verificationNotes: '',
+    status: 'Verification pending'
+  })
+  const [loading, setLoading] = useState(true)
   const [savedMsg, setSavedMsg] = useState('')
+  const [verifying, setVerifying] = useState(false)
 
   useEffect(() => {
     api
       .getCompany()
       .then((data) => {
-        if (data && data.name) setCompany((prev) => ({ ...prev, ...data }))
+        if (data && typeof data === 'object') setCompany((prev) => ({ ...prev, ...data }))
       })
       .catch(() => {})
+      .finally(() => setLoading(false))
   }, [])
 
   const updateCompanyField = (field, value) => {
@@ -70,10 +87,34 @@ export function Company() {
     }
   }
 
+  const handleVerificationSubmit = async () => {
+    setVerifying(true)
+    try {
+      const updated = await api.submitCompanyVerification({
+        name: company.name,
+        website: company.website,
+        hrEmail: company.hrEmail,
+        registrationNumber: company.registrationNumber,
+        gstin: company.gstin,
+        linkedin: company.linkedin,
+        documentName: company.verificationDocName,
+        notes: company.verificationNotes
+      })
+      setCompany((prev) => ({ ...prev, ...updated }))
+      setSavedMsg('Company verification submitted for admin review.')
+      setTimeout(() => setSavedMsg(''), 4000)
+    } catch (err) {
+      setSavedMsg(err.message || 'Could not submit verification request.')
+      setTimeout(() => setSavedMsg(''), 4000)
+    } finally {
+      setVerifying(false)
+    }
+  }
+
   return (
     <>
-      <PageHead title="Company profile" sub="What candidates see before they apply">
-        <Badge tone={company.status === 'Verified' ? 'ok' : 'warn'}>
+      <PageHead title="Company profile" sub="Manage employer branding and company verification status">
+        <Badge tone={company.status === 'Verified' ? 'ok' : company.status === 'Rejected' ? 'bad' : 'warn'}>
           {company.status || 'Verification pending'}
         </Badge>
       </PageHead>
@@ -83,6 +124,8 @@ export function Company() {
           {savedMsg}
         </p>
       )}
+
+      {loading && <Card><p className="muted">Loading company workspace...</p></Card>}
 
       <Card title="Brand and culture">
         <div className="form">
@@ -135,11 +178,52 @@ export function Company() {
               onChange={(event) => updateCompanyField('office', event.target.value)}
             />
           </Field>
-          <Field label="Verification documents" wide>
-            <input type="file" />
+          <Field label="CIN / Registration ID">
+            <input
+              value={company.registrationNumber || ''}
+              onChange={(event) => updateCompanyField('registrationNumber', event.target.value)}
+              placeholder="e.g. U72900KA2023PTC..."
+            />
+          </Field>
+          <Field label="GSTIN / Tax ID">
+            <input
+              value={company.gstin || ''}
+              onChange={(event) => updateCompanyField('gstin', event.target.value)}
+              placeholder="Optional business tax identifier"
+            />
+          </Field>
+          <Field label="Official LinkedIn URL">
+            <input
+              value={company.linkedin || ''}
+              onChange={(event) => updateCompanyField('linkedin', event.target.value)}
+              placeholder="https://linkedin.com/company/..."
+            />
+          </Field>
+          <Field label="Verification certificate / document">
+            <input
+              type="file"
+              accept=".pdf,.png,.jpg,.jpeg"
+              onChange={(event) => {
+                const file = event.target.files?.[0]
+                if (file) updateCompanyField('verificationDocName', file.name)
+              }}
+            />
+            {company.verificationDocName && (
+              <span className="muted" style={{ fontSize: 12 }}>Selected: {company.verificationDocName}</span>
+            )}
+          </Field>
+          <Field label="Verification notes" wide>
+            <input
+              value={company.verificationNotes || ''}
+              onChange={(event) => updateCompanyField('verificationNotes', event.target.value)}
+              placeholder="Add recruiter contact or business verification notes..."
+            />
           </Field>
         </div>
-        <div className="row end">
+        <div className="row end" style={{ gap: 8 }}>
+          <Btn onClick={handleVerificationSubmit} disabled={verifying}>
+            {verifying ? 'Submitting...' : 'Submit for Verification'}
+          </Btn>
           <Btn v="primary" onClick={handleSave}>
             Save profile
           </Btn>

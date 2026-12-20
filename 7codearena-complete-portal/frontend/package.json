@@ -1,0 +1,16 @@
+{
+  "name": "7codearena-fullstack",
+  "version": "1.0.0",
+  "type": "module",
+  "private": true,
+  "description": "7CodeArena Job Seeker and Recruiter Panel connected with Unified Backend in Vite + React",
+  "scripts": {
+    "dev": "node run-all.js",
+    "start": "node run-all.js",
+    "build": "npm --prefix job-seeker run build",
+    "backend": "node backend/server.js",
+    "jobseeker": "npm --prefix job-seeker run dev",
+    "recruiter": "npm --prefix recruiter-panel run dev",
+    "test": "node test-unified.js"
+  }
+}

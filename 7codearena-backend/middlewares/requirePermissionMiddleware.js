@@ -1,25 +1,28 @@
+import { isRecruiterOrAdminRole, isSuperAdminRole } from '../config/roles.js'
+
 /**
  * Permission middleware aligned with 7CodeArena-Backend-main/Src/middlewares/requirePermissionMiddleware.js
- * Superadmin/super_admin has full access; approved admins with the requested permission (or legacy job-portal admins
- * without explicit permission scoping) are allowed.
+ * Super Admin has full access; approved Admin and Recruiter accounts must possess the permission
+ * when explicit permissions are configured on their profile.
  */
 export const requirePermission = (permission) => {
   return (req, res, next) => {
     const user = req.result || req.user
     if (!user) {
-      return res.status(401).json({ error: 'Authentication required' })
+      return res.status(401).json({ success: false, error: 'Authentication required' })
     }
 
-    if (user.role === 'superadmin' || user.role === 'super_admin') {
+    if (isSuperAdminRole(user.role)) {
       return next()
     }
 
-    if (user.role !== 'admin') {
-      return res.status(403).json({ error: 'Admin privileges required' })
+    if (!isRecruiterOrAdminRole(user.role)) {
+      return res.status(403).json({ success: false, error: 'Recruiter or Admin privileges required' })
     }
 
     if (Array.isArray(user.permissions) && user.permissions.length > 0 && !user.permissions.includes(permission)) {
       return res.status(403).json({
+        success: false,
         error: 'Permission denied',
         requiredPermission: permission
       })

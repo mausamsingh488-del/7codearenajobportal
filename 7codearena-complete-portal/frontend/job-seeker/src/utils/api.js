@@ -81,6 +81,31 @@ export const api = {
   deleteAdminUser: (uid) => request(`/admin/users/${uid}`, {
     method: 'DELETE'
   }),
+  getAdminJobs: (params = {}) => {
+    const query = new URLSearchParams(params).toString()
+    return request(`/admin/jobs${query ? `?${query}` : ''}`)
+  },
+  moderateAdminJob: (jobId, payload) => request(`/admin/jobs/${jobId}/moderate`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload)
+  }),
+  getAdminRecruiters: (params = {}) => {
+    const query = new URLSearchParams(params).toString()
+    return request(`/admin/recruiters${query ? `?${query}` : ''}`)
+  },
+  getAdminJobSeekers: (params = {}) => {
+    const query = new URLSearchParams(params).toString()
+    return request(`/admin/job-seekers${query ? `?${query}` : ''}`)
+  },
+  moderateAdminApplication: (applicationId, payload) => request(`/admin/applications/${applicationId}/moderate`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload)
+  }),
+  updateJobReportStatus: (reportId, payload) => request(`/admin/reports/${reportId}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload)
+  }),
+  getAdminAnalytics: () => request('/admin/analytics'),
   // Main 7CodeArena Platform /superadmin endpoints
   getSuperAdminDashboard: () => request('/superadmin/dashboard'),
   getSuperAdminAdmins: () => request('/superadmin/admins'),
@@ -213,6 +238,10 @@ export const api = {
     method: 'PUT',
     body: JSON.stringify(updates)
   }),
+  respondToInterview: (id, data) => request(`/interviews/${id}/respond`, {
+    method: 'PATCH',
+    body: JSON.stringify(data)
+  }),
 
   // Candidates
   getCandidates: (params = {}) => {
@@ -235,6 +264,9 @@ export const api = {
   toggleNotification: (id) => request(`/notifications/${id}/toggle`, {
     method: 'POST'
   }),
+  markAllNotificationsRead: () => request('/notifications/read-all', {
+    method: 'POST'
+  }),
 
   // Profile & Company
   getProfile: () => request('/profile'),
@@ -246,6 +278,10 @@ export const api = {
   getCompany: () => request('/company'),
   updateCompany: (data) => request('/company', {
     method: 'PUT',
+    body: JSON.stringify(data)
+  }),
+  submitCompanyVerification: (data) => request('/company/verify', {
+    method: 'POST',
     body: JSON.stringify(data)
   }),
 
@@ -276,6 +312,16 @@ export const api = {
   uploadResume: (name, size) => request('/resumes', {
     method: 'POST',
     body: JSON.stringify({ name, size })
+  }),
+  uploadResumeFile: (formData) => request('/resumes', {
+    method: 'POST',
+    body: formData
+  }),
+  setDefaultResume: (id) => request(`/resumes/${id}/default`, {
+    method: 'PATCH'
+  }),
+  deleteResume: (id) => request(`/resumes/${id}`, {
+    method: 'DELETE'
   }),
 
   // Tickets

@@ -11,7 +11,7 @@ const userSchema = new Schema({
   username: { type: String, trim: true, lowercase: true, default: null, index: true },
   role: {
     type: String,
-    enum: ['user', 'admin', 'superadmin', 'super_admin'],
+    enum: ['user', 'recruiter', 'admin', 'superadmin', 'super_admin'],
     default: 'user',
     required: true,
     index: true
@@ -24,6 +24,13 @@ const userSchema = new Schema({
     required: true,
     index: true
   },
+  recruiterStatus: {
+    type: String,
+    enum: ['none', 'pending', 'approved', 'rejected', 'suspended'],
+    default: 'none',
+    index: true
+  },
+  companyId: { type: Schema.Types.ObjectId, ref: 'Company', default: null },
   companyName: { type: String, trim: true, default: null },
   emailVerified: { type: Boolean, default: false },
   photoURL: { type: String, default: null },
@@ -64,6 +71,9 @@ const userSchema = new Schema({
 userSchema.pre('save', function (next) {
   this.updatedAt = new Date()
   if (!this.emailId && this.email) this.emailId = this.email
+  if (this.role === 'recruiter' && (!this.recruiterStatus || this.recruiterStatus === 'none')) {
+    this.recruiterStatus = this.status || 'pending'
+  }
   if (!this.uniqueId) {
     const gen = () => Math.floor(100 + Math.random() * 900)
     this.uniqueId = `${gen()}-${gen()}-${gen()}-${Math.floor(Math.random() * 10)}`

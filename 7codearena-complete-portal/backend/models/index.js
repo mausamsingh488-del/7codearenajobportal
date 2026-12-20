@@ -1,4 +1,5 @@
 import User from './User.js'
+import Company from './Company.js'
 import AuditLog from './AuditLog.js'
 import Job from './Job.js'
 import Candidate from './Candidate.js'
@@ -21,6 +22,7 @@ import Setting from './Setting.js'
 
 export {
   User,
+  Company,
   AuditLog,
   Job,
   Candidate,

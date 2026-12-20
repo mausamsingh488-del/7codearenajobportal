@@ -1,13 +1,21 @@
-import { Setting } from '../models/index.js'
-import { wrap, getSetting, setSetting, stripId } from '../utils/helpers.js'
+import { wrap } from '../utils/response.js'
+import {
+  getCompanyProfile,
+  updateCompanyProfile,
+  submitCompanyVerification
+} from '../services/recruiterService.js'
 
 // GET /api/company
 export const getCompany = wrap(async (req, res) => {
-  res.json(await getSetting(Setting, 'company', {}))
+  return res.json(await getCompanyProfile(req.user))
 })
 
 // PUT /api/company
 export const updateCompany = wrap(async (req, res) => {
-  const current = await getSetting(Setting, 'company', {})
-  res.json(await setSetting(Setting, 'company', { ...current, ...stripId(req.body) }))
+  return res.json(await updateCompanyProfile(req.body || {}, req.user))
+})
+
+// POST /api/company/verify
+export const verifyCompany = wrap(async (req, res) => {
+  return res.json(await submitCompanyVerification(req.body || {}, req.user))
 })

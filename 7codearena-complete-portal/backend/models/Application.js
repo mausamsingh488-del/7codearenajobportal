@@ -79,6 +79,9 @@ const applicationSchema = new Schema({
   next: { type: String, default: 'Wait for the employer to review' },
   adminNotes: { type: String, default: '', trim: true },
   rejectionReason: { type: String, default: '', trim: true },
+  reported: { type: Boolean, default: false, index: true },
+  flaggedReason: { type: String, default: '', trim: true },
+  reviewedBy: { type: String, default: '', trim: true },
   interviewDate: { type: Schema.Types.Mixed, default: null },
   appliedAt: { type: Date, default: Date.now, index: true }
 }, buildSchemaOptions('applications'))

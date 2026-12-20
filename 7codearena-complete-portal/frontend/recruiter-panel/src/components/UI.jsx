@@ -37,6 +37,8 @@ export const Btn = ({ v = '', ...props }) => (
   <button className={'btn ' + v} {...props} />
 )
 
+export const Empty = ({ children }) => <p className="empty">{children}</p>
+
 /* --- Layout & Card Containers --- */
 
 export const Card = ({ title, action, children, className = '', style = {} }) => (

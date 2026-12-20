@@ -1,8 +1,6 @@
 import { useState, useEffect } from 'react'
 import { Routes, Route } from 'react-router-dom'
 import Layout from './components/Layout.jsx'
-import { APPS, JOBS } from './utils/data.js'
-import { CANDIDATES } from './utils/recruiterData.js'
 import { api, getAuthToken } from './utils/api.js'
 
 // Seeker Pages
@@ -35,26 +33,29 @@ import { Assessments as RecruiterAssessments, Messages as RecruiterMessages } fr
 import { Company, Analytics, TeamMembers, Subscription, Settings as RecruiterSettings, Help as RecruiterHelp } from './pages/recruiter/Admin.jsx'
 
 export default function App() {
-  const [jobs, setJobs] = useState(JOBS)
-  const [saved, setSaved] = useState([1, 5])
-  const [apps, setApps] = useState(APPS)
-  const [unread, setUnread] = useState(3)
+  const [jobs, setJobs] = useState([])
+  const [saved, setSaved] = useState([])
+  const [apps, setApps] = useState([])
+  const [interviews, setInterviews] = useState([])
+  const [unread, setUnread] = useState(0)
   const [profile, setProfile] = useState(null)
+  const [initialLoading, setInitialLoading] = useState(true)
 
   // Recruiter state
-  const [candidates, setCandidates] = useState(CANDIDATES)
+  const [candidates, setCandidates] = useState([])
   const [stats, setStats] = useState(null)
 
   const loadData = async () => {
     try {
-      const [jobsData, appsData, savedData, notifs, prof, cands, st] = await Promise.allSettled([
+      const [jobsData, appsData, savedData, notifs, prof, cands, st, ints] = await Promise.allSettled([
         api.getJobs(),
         api.getApplications(),
         api.getSavedJobs(),
         api.getNotifications(),
         api.getProfile(),
         api.getCandidates(),
-        api.getStats()
+        api.getStats(),
+        api.getInterviews()
       ])
 
       if (jobsData.status === 'fulfilled' && Array.isArray(jobsData.value)) setJobs(jobsData.value)
@@ -64,12 +65,15 @@ export default function App() {
         setUnread(notifs.value.filter(n => !n.read).length)
       }
       if (prof.status === 'fulfilled') setProfile(prof.value)
-      if (cands.status === 'fulfilled' && Array.isArray(cands.value) && cands.value.length) {
+      if (cands.status === 'fulfilled' && Array.isArray(cands.value)) {
         setCandidates(cands.value)
       }
       if (st.status === 'fulfilled') setStats(st.value)
+      if (ints.status === 'fulfilled' && Array.isArray(ints.value)) setInterviews(ints.value)
     } catch (err) {
       console.warn('Sync load warning:', err)
+    } finally {
+      setInitialLoading(false)
     }
   }
 
@@ -192,6 +196,8 @@ export default function App() {
     unread,
     setUnread,
     profile,
+    interviews,
+    initialLoading,
     // Recruiter props
     candidates,
     setCandidates: handleSetCandidates,
@@ -250,6 +256,7 @@ export default function App() {
         <Route path="recruiter/settings" element={<RecruiterSettings />} />
         <Route path="recruiter/help" element={<RecruiterHelp />} />
         <Route path="recruiter/superadmin" element={<SuperAdmin />} />
+        <Route path="recruiter/admin" element={<SuperAdmin />} />
       </Route>
     </Routes>
   )

@@ -1,6 +1,6 @@
 import { Router } from 'express'
 import { getSavedJobs, toggleSavedJob } from '../controllers/savedJobController.js'
-import { optionalAuth } from '../middleware/auth.js'
+import { optionalAuth } from '../middlewares/authMiddleware.js'
 
 const router = Router()
 

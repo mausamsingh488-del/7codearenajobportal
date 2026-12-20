@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Card, Tabs, Table, Badge, Btn, Modal, PageHead, Field, Stat } from '../../components/UI.jsx'
-import { JOBS, tone } from '../../utils/recruiterData.js'
+import { tone } from '../../utils/recruiterData.js'
 import { api, getAuthToken } from '../../utils/api.js'
 import {
   EMPLOYMENT_TYPES,
@@ -17,7 +17,8 @@ export default function ManageJobs({ basePath = '/recruiter' }) {
   const navigate = useNavigate()
   const [tab, setTab] = useState('All')
   const [search, setSearch] = useState('')
-  const [jobs, setJobs] = useState(JOBS)
+  const [jobs, setJobs] = useState([])
+  const [loadingJobs, setLoadingJobs] = useState(true)
   const [overallAnalytics, setOverallAnalytics] = useState(null)
   const [notice, setNotice] = useState('')
 
@@ -53,6 +54,8 @@ export default function ManageJobs({ basePath = '/recruiter' }) {
       }
     } catch (err) {
       console.warn('ManageJobs load error:', err)
+    } finally {
+      setLoadingJobs(false)
     }
   }
 

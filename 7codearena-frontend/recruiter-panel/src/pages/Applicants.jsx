@@ -30,6 +30,9 @@ export default function Applicants() {
   const [appStats, setAppStats] = useState(null)
   const [adminNotes, setAdminNotes] = useState('')
   const [interviewDate, setInterviewDate] = useState('')
+  const [interviewTime, setInterviewTime] = useState('3:00 PM IST')
+  const [interviewRound, setInterviewRound] = useState('Technical Round 1')
+  const [interviewMode, setInterviewMode] = useState('Video')
   const [rejectionReason, setRejectionReason] = useState('')
 
   const loadAdminApplications = async () => {
@@ -158,6 +161,7 @@ export default function Applicants() {
 
   const act = async (status) => {
     if (!activeItem) return
+    if (status === 'Rejected' && !window.confirm(`Reject application from ${activeItem.name}?`)) return
     if (activeItem.applicationId) {
       setAdminApps(prev => prev.map(a =>
         (a.id || a._id) === activeItem.applicationId
@@ -170,11 +174,30 @@ export default function Applicants() {
         ...(status === 'Rejected' && rejectionReason ? { rejectionReason } : {})
       }).catch(() => {})
     }
+    if (status === 'Interview Scheduled') {
+      await api.scheduleInterview({
+        candidateId: activeItem.candidateId || 1,
+        applicationId: activeItem.applicationId || null,
+        name: activeItem.name,
+        role: activeItem.role || 'Candidate',
+        jobTitle: activeItem.role || 'Candidate',
+        company: activeItem.company || '7CodeArena',
+        date: interviewDate || new Date(Date.now() + 86400000).toISOString().slice(0, 10),
+        time: interviewTime || '3:00 PM IST',
+        round: interviewRound || 'Technical Round 1',
+        mode: interviewMode || 'Video',
+        notes: adminNotes || ''
+      }).catch(() => {})
+    }
     if (activeItem.candidateId && setCandidates) {
       setCandidates(prev => prev.map(x => (x.id === activeItem.candidateId ? { ...x, status } : x)))
     }
     if (refreshData) refreshData()
-    setFeedback(`${activeItem.name} status updated to "${status}".`)
+    setFeedback(
+      status === 'Interview Scheduled'
+        ? `Interview scheduled for ${activeItem.name} (${interviewRound}).`
+        : `${activeItem.name} status updated to "${status}".`
+    )
     setTimeout(() => setFeedback(''), 3500)
   }
 
@@ -367,12 +390,32 @@ export default function Applicants() {
                 />
                 <input
                   type="text"
-                  value={rejectionReason}
-                  onChange={(e) => setRejectionReason(e.target.value)}
-                  placeholder="Rejection reason (optional if rejecting)"
+                  value={interviewTime}
+                  onChange={(e) => setInterviewTime(e.target.value)}
+                  placeholder="Time (e.g. 3:00 PM IST)"
+                  aria-label="Interview time"
+                  style={{ width: 140 }}
+                />
+                <input
+                  type="text"
+                  value={interviewRound}
+                  onChange={(e) => setInterviewRound(e.target.value)}
+                  placeholder="Round (e.g. Technical Round 1)"
+                  aria-label="Interview round"
                   style={{ flex: 1 }}
                 />
+                <select value={interviewMode} onChange={(e) => setInterviewMode(e.target.value)} aria-label="Interview mode">
+                  <option value="Video">Video</option>
+                  <option value="In-person">In-person</option>
+                  <option value="Phone">Phone</option>
+                </select>
               </div>
+              <input
+                type="text"
+                value={rejectionReason}
+                onChange={(e) => setRejectionReason(e.target.value)}
+                placeholder="Rejection reason (optional if rejecting)"
+              />
             </div>
 
             <div className="row between wrap" style={{ gap: 8, marginTop: 12 }}>

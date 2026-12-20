@@ -125,7 +125,7 @@ export function AuthProvider({ children }) {
           email: fbUser.email,
           name,
           role,
-          companyName: role === 'admin' ? companyName : undefined,
+          companyName: (role === 'recruiter' || role === 'admin') ? companyName : undefined,
           photoURL: fbUser.photoURL
         })
 
@@ -141,7 +141,7 @@ export function AuthProvider({ children }) {
       const cleanEmail = email.trim().toLowerCase()
       const isSuperadmin = cleanEmail === 'mausamsingh488@gmail.com'
       const assignedRole = isSuperadmin ? 'superadmin' : role
-      const assignedStatus = isSuperadmin ? 'approved' : (role === 'admin' ? 'pending' : 'approved')
+      const assignedStatus = isSuperadmin ? 'approved' : ((role === 'recruiter' || role === 'admin') ? 'pending' : 'approved')
       const uid = 'usr_' + Date.now()
       const mockToken = `mock-token:${uid}:${cleanEmail}:${assignedRole}`
       api.setAuthToken(mockToken)
@@ -151,7 +151,7 @@ export function AuthProvider({ children }) {
         email: cleanEmail,
         name,
         role: assignedRole === 'superadmin' ? 'user' : assignedRole, // Superadmin auto-elevated by backend
-        companyName: role === 'admin' ? companyName : undefined
+        companyName: (role === 'recruiter' || role === 'admin') ? companyName : undefined
       })
 
       const finalUser = regRes.user || {
@@ -160,7 +160,8 @@ export function AuthProvider({ children }) {
         name,
         role: assignedRole,
         status: assignedStatus,
-        companyName: role === 'admin' ? companyName : null,
+        recruiterStatus: (role === 'recruiter' || role === 'admin') ? 'pending' : 'none',
+        companyName: (role === 'recruiter' || role === 'admin') ? companyName : null,
         emailVerified: true
       }
 
@@ -198,8 +199,14 @@ export function AuthProvider({ children }) {
       // Mock mode login
       const cleanEmail = email.trim().toLowerCase()
       const isSuperadmin = cleanEmail === 'mausamsingh488@gmail.com'
-      const role = isSuperadmin ? 'superadmin' : (cleanEmail.includes('admin') || cleanEmail.includes('recruiter') ? 'admin' : 'user')
-      const uid = 'usr_' + (isSuperadmin ? 'superadmin' : 'mock')
+      const role = isSuperadmin
+        ? 'superadmin'
+        : cleanEmail.includes('recruiter')
+          ? 'recruiter'
+          : cleanEmail.includes('admin')
+            ? 'admin'
+            : 'user'
+      const uid = 'usr_' + (isSuperadmin ? 'superadmin' : (role === 'user' ? 'mock' : `mock_${role}`))
       const mockToken = `mock-token:${uid}:${cleanEmail}:${role}`
       api.setAuthToken(mockToken)
 
@@ -250,7 +257,7 @@ export function AuthProvider({ children }) {
             email: fbUser.email,
             name: fbUser.displayName || fbUser.email.split('@')[0],
             role: intendedRole,
-            companyName: intendedRole === 'admin' ? companyName : undefined,
+            companyName: (intendedRole === 'recruiter' || intendedRole === 'admin') ? companyName : undefined,
             photoURL: fbUser.photoURL
           })
           profile = reg.user
@@ -309,14 +316,24 @@ export function AuthProvider({ children }) {
     return Promise.resolve()
   }
 
+  const currentRole = userProfile?.role || 'user'
+  const currentStatus = userProfile?.status || 'approved'
+  const currentRecruiterStatus = userProfile?.recruiterStatus || 'none'
+  const isSuperAdmin = currentRole === 'superadmin' || currentRole === 'super_admin'
+  const isAdmin = currentRole === 'admin' || isSuperAdmin
+  const isRecruiterRole = currentRole === 'recruiter' || isAdmin
+
   const value = {
     currentUser,
     userProfile,
-    role: userProfile?.role || 'user',
-    status: userProfile?.status || 'approved',
-    isSuperAdmin: userProfile?.role === 'superadmin',
-    isAdmin: userProfile?.role === 'admin' || userProfile?.role === 'superadmin',
-    isApprovedAdmin: userProfile?.role === 'superadmin' || (userProfile?.role === 'admin' && userProfile?.status === 'approved'),
+    role: currentRole,
+    status: currentStatus,
+    recruiterStatus: currentRecruiterStatus,
+    isSuperAdmin,
+    isAdmin,
+    isRecruiter: isRecruiterRole,
+    isApprovedAdmin: isSuperAdmin || (currentRole === 'admin' && currentStatus === 'approved'),
+    isApprovedRecruiter: isSuperAdmin || (isRecruiterRole && (currentStatus === 'approved' || currentRecruiterStatus === 'approved')),
     loading,
     authError,
     signup,

@@ -15,7 +15,7 @@ const STATUS_BADGE = {
 }
 
 export default function Dashboard() {
-  const { jobs = [], apps = [], saved = [], toggleSave, profile } = useOutletContext() || {}
+  const { jobs = [], apps = [], saved = [], toggleSave, profile, interviews: ctxInterviews = [] } = useOutletContext() || {}
   const [overview, setOverview] = useState(null)
   const [loading, setLoading] = useState(true)
 
@@ -43,20 +43,27 @@ export default function Dashboard() {
     year: 'numeric'
   })
 
+  const hasContact = Boolean(profile?.name && profile?.email && profile?.headline)
+  const hasEdu = Boolean(profile?.education?.college && profile?.education?.degree)
+  const hasSkills = Array.isArray(profile?.skills) && profile.skills.length >= 3
+  const hasLinks = Boolean(profile?.links?.github || profile?.links?.linkedin)
+  const localChecklist = [
+    { key: 'contact', label: 'Contact & headline', done: hasContact },
+    { key: 'education', label: 'Education added', done: hasEdu },
+    { key: 'skills', label: 'Technical skills', done: hasSkills },
+    { key: 'links', label: 'Portfolio links', done: hasLinks }
+  ]
+  const localCompletion = Math.round((localChecklist.filter(i => i.done).length / localChecklist.length) * 100)
+
   const prof = overview?.profileSummary || {
     name: profile?.name || 'Candidate',
     headline: profile?.headline || 'Software Engineer',
-    college: profile?.education?.college || 'IIT Kharagpur',
-    skills: profile?.skills?.length ? profile.skills : ['React', 'JavaScript', 'Node.js', 'SQL', 'CSS'],
-    completion: 82,
-    checklist: [
-      { key: 'bio', label: 'Basic Info', done: true },
-      { key: 'skills', label: 'Skills Added', done: true },
-      { key: 'resume', label: 'Resume Uploaded', done: true },
-      { key: 'links', label: 'Portfolio Links', done: false }
-    ],
-    resumeScore: 86,
-    resumesCount: 2
+    college: profile?.education?.college || '',
+    skills: Array.isArray(profile?.skills) ? profile.skills : [],
+    completion: localCompletion,
+    checklist: localChecklist,
+    resumeScore: 0,
+    resumesCount: 0
   }
 
   const appStats = overview?.applicationStats || {
@@ -68,22 +75,22 @@ export default function Dashboard() {
 
   const recommendedJobs = overview?.recommendedJobs?.length
     ? overview.recommendedJobs
-    : jobs.filter(j => j.status !== 'Closed').slice(0, 4)
+    : jobs.filter(j => !j.status || ['active', 'open'].includes(j.status.toLowerCase())).slice(0, 4)
 
-  const upcomingInterviews = overview?.upcomingInterviews?.length ? overview.upcomingInterviews : [
-    { id: 'iv-1', time: '11:00 AM', date: '19 Dec 2026', employer: 'Northwind Labs', role: 'Frontend Engineer', round: 'Round 1 · Video', mode: 'Online' },
-    { id: 'iv-2', time: '04:30 PM', date: '22 Dec 2026', employer: 'Brightpath Systems', role: 'Backend Developer Intern', round: 'Technical Screening', mode: 'Online' }
-  ]
-  const recommendedSkills = overview?.recommendedSkillsToLearn?.length ? overview.recommendedSkillsToLearn : [
-    { skill: 'TypeScript', demandCount: 9 },
-    { skill: 'Docker', demandCount: 7 },
-    { skill: 'Next.js', demandCount: 6 },
-    { skill: 'System Design', demandCount: 5 }
-  ]
-  const recentActivities = overview?.recentActivities?.length ? overview.recentActivities : [
-    { id: 'act-1', title: 'Shortlisted at Northwind Labs', subtitle: 'Frontend Engineer · 92% AI fit', time: '2h ago' },
-    { id: 'act-2', title: 'Resume ATS Audit Passed', subtitle: '86/100 score on Aarav_Mehta_Resume.pdf', time: 'Yesterday' }
-  ]
+  const upcomingInterviews = Array.isArray(overview?.upcomingInterviews)
+    ? overview.upcomingInterviews
+    : ctxInterviews
+  const recommendedSkills = Array.isArray(overview?.recommendedSkillsToLearn)
+    ? overview.recommendedSkillsToLearn
+    : []
+  const recentActivities = Array.isArray(overview?.recentActivities)
+    ? overview.recentActivities
+    : apps.slice(0, 4).map(a => ({
+        id: `app-${a.id}`,
+        title: `Application ${a.status || 'Applied'}: ${a.role || 'Role'}`,
+        subtitle: `${a.company || 'Employer'} · ${a.applied || 'Recent'}`,
+        time: a.applied || 'Recent'
+      }))
   const savedJobsList = jobs.filter(j => saved.includes(j.id))
 
   const kpiCards = [
@@ -129,8 +136,8 @@ export default function Dashboard() {
     },
     {
       label: 'Active Job Alerts',
-      value: overview?.alertsSummary?.activeAlerts ?? 3,
-      note: `${overview?.unreadNotificationsCount ?? 2} unread alerts`,
+      value: overview?.alertsCount ?? overview?.alertsSummary?.activeAlerts ?? 0,
+      note: `${overview?.unreadNotificationsCount ?? 0} unread alerts`,
       tone: 'info',
       icon: 'bell',
       to: '/job-alerts'
@@ -379,7 +386,7 @@ export default function Dashboard() {
             </div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               <Link to="/job-alerts" className="rc-btn sm accent">
-                <RIcon name="bell" size={13} /> {overview?.alertsSummary?.activeAlerts || 0} Job Alerts
+                <RIcon name="bell" size={13} /> {overview?.alertsCount ?? overview?.alertsSummary?.activeAlerts ?? 0} Job Alerts
               </Link>
               <Link to="/salary-insights" className="rc-btn sm">
                 <RIcon name="chart" size={13} /> Salary Insights

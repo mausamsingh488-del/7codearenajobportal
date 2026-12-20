@@ -1,36 +1,31 @@
-import { Resume } from '../models/index.js'
-import { isConnected } from '../config/db.js'
-import { wrap, clean, cleanAll, OLDEST_FIRST, getLocalCollection, saveLocalCollection } from '../utils/helpers.js'
+import { wrap } from '../utils/response.js'
+import {
+  listResumes,
+  createResumeRecord,
+  setDefaultResumeRecord,
+  deleteResumeRecord
+} from '../services/recruiterService.js'
 
 // GET /api/resumes
-export const getResumes = wrap(async (req, res) => {
-  if (isConnected) {
-    try {
-      return res.json(cleanAll(await Resume.find().sort(OLDEST_FIRST).lean()))
-    } catch {}
-  }
-  res.json(getLocalCollection('resumes'))
+export const getResumes = wrap(async (_req, res) => {
+  return res.json(await listResumes())
 })
 
 // POST /api/resumes
 export const createResume = wrap(async (req, res) => {
-  const body = req.body || {}
-  const list = getLocalCollection('resumes')
-  const newResume = {
-    id: list.length + 1,
-    name: body.name || 'Resume_v1.pdf',
-    size: body.size || '1.2 MB',
-    uploaded: 'Today',
-    status: 'Verified'
-  }
+  const file = req.files?.resume?.[0] || null
+  const created = await createResumeRecord(req.body || {}, file, req.user)
+  return res.status(201).json(created)
+})
 
-  if (isConnected) {
-    try {
-      const created = await Resume.create(newResume)
-      return res.status(201).json(clean(created))
-    } catch {}
-  }
+// PATCH /api/resumes/:id/default
+export const setDefaultResume = wrap(async (req, res) => {
+  const updated = await setDefaultResumeRecord(req.params.id)
+  return res.json(updated)
+})
 
-  saveLocalCollection('resumes', [...list, newResume])
-  res.status(201).json(newResume)
+// DELETE /api/resumes/:id
+export const deleteResume = wrap(async (req, res) => {
+  const deleted = await deleteResumeRecord(req.params.id)
+  return res.json({ success: true, deleted })
 })

@@ -5,7 +5,8 @@ import mongoose from 'mongoose'
 import { isConnected } from '../config/db.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const DATA_FILE = path.join(__dirname, '..', 'data', 'db.json')
+const DEFAULT_DATA_FILE = path.join(__dirname, '..', 'data', 'db.json')
+const getDataFile = () => process.env.DB_JSON_PATH || DEFAULT_DATA_FILE
 
 export const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next)
 
@@ -14,8 +15,9 @@ export const OLDEST_FIRST = { _id: 1 }
 
 export function readDbJson() {
   try {
-    if (fs.existsSync(DATA_FILE)) {
-      return JSON.parse(fs.readFileSync(DATA_FILE, 'utf-8'))
+    const file = getDataFile()
+    if (fs.existsSync(file)) {
+      return JSON.parse(fs.readFileSync(file, 'utf-8'))
     }
   } catch (err) {
     console.error('Error reading db.json:', err.message)
@@ -25,8 +27,9 @@ export function readDbJson() {
 
 export function writeDbJson(data) {
   try {
-    if (fs.existsSync(DATA_FILE)) {
-      fs.writeFileSync(DATA_FILE, JSON.stringify(data, null, 2), 'utf-8')
+    const file = getDataFile()
+    if (fs.existsSync(file)) {
+      fs.writeFileSync(file, JSON.stringify(data, null, 2), 'utf-8')
     }
   } catch (err) {
     console.error('Error writing db.json:', err.message)

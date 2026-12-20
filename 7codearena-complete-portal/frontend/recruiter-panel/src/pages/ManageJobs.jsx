@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Card, Tabs, Table, Badge, Btn, Modal, PageHead, Field, Stat } from '../components/UI.jsx'
-import { JOBS, tone } from '../utils/data.js'
+import { tone } from '../utils/data.js'
 import { api, getAuthToken } from '../utils/api.js'
 import {
   EMPLOYMENT_TYPES,
@@ -17,7 +17,7 @@ export default function ManageJobs() {
   const navigate = useNavigate()
   const [tab, setTab] = useState('All')
   const [search, setSearch] = useState('')
-  const [jobs, setJobs] = useState(JOBS)
+  const [jobs, setJobs] = useState([])
   const [overallAnalytics, setOverallAnalytics] = useState(null)
   const [notice, setNotice] = useState('')
 

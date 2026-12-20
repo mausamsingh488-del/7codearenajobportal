@@ -95,6 +95,17 @@ export const CURRENCIES = ['INR', 'USD', 'EUR']
 
 export const PERMISSION_GROUPS = {
   Job: ['job:create', 'job:read', 'job:update', 'job:delete'],
+  Recruiter: [
+    'application:read',
+    'application:update',
+    'application:delete',
+    'company:read',
+    'company:update',
+    'interview:manage',
+    'assessment:manage',
+    'campus:manage',
+    'eligibility_code:manage'
+  ],
   'Admin Management': [
     'admin:create',
     'admin:read',

@@ -2,8 +2,9 @@ import { useState, useEffect, useMemo } from 'react'
 import { NavLink, Link, useNavigate } from 'react-router-dom'
 import { api } from '../../utils/api.js'
 import { RIcon } from './RecruiterIcons.jsx'
+import PortalFooter from '../PortalFooter.jsx'
 
-export function getNavGroups(basePath = '/recruiter', isSuperAdmin = false) {
+export function getNavGroups(basePath = '/recruiter', isSuperAdmin = false, isAdmin = false) {
   const p = basePath
   const groups = [
     {
@@ -49,11 +50,11 @@ export function getNavGroups(basePath = '/recruiter', isSuperAdmin = false) {
     }
   ]
 
-  if (isSuperAdmin || p === '') {
+  if ((isSuperAdmin || isAdmin) && p === '/recruiter') {
     groups.push({
       label: 'GOVERNANCE',
       items: [
-        { to: `${p}/superadmin`, label: 'Super Admin', icon: 'shield', badge: 'Master' }
+        { to: `${p}/superadmin`, label: 'Admin Panel', icon: 'shield', badge: isSuperAdmin ? 'Master' : 'Admin' }
       ]
     })
   }
@@ -68,6 +69,7 @@ export default function RecruiterShell({
   centerSlot = null,
   authSlot = null,
   isSuperAdmin = false,
+  isAdmin = false,
   companyStatusBanner = null
 }) {
   const navigate = useNavigate()
@@ -81,7 +83,7 @@ export default function RecruiterShell({
   const [company, setCompany] = useState({ name: '7CodeArena Technologies', status: 'Verified' })
   const [activeWorkspace, setActiveWorkspace] = useState(0)
 
-  const navGroups = useMemo(() => getNavGroups(basePath, isSuperAdmin), [basePath, isSuperAdmin])
+  const navGroups = useMemo(() => getNavGroups(basePath, isSuperAdmin, isAdmin), [basePath, isSuperAdmin, isAdmin])
 
   useEffect(() => {
     localStorage.setItem('7ca_sidebar_collapsed', String(collapsed))
@@ -101,6 +103,11 @@ export default function RecruiterShell({
   const toggleNotif = async (id) => {
     setNotifications(prev => prev.map(n => (n.id === id ? { ...n, read: !n.read } : n)))
     try { await api.toggleNotification(id) } catch {}
+  }
+
+  const markAllRead = async () => {
+    setNotifications(prev => prev.map(n => ({ ...n, read: true })))
+    try { await api.markAllNotificationsRead() } catch {}
   }
 
   const searchResults = useMemo(() => {
@@ -128,6 +135,13 @@ export default function RecruiterShell({
 
   return (
     <div className="rc-shell">
+      {mobileOpen && (
+        <div
+          className="rc-sidebar-backdrop"
+          onClick={() => setMobileOpen(false)}
+          aria-hidden="true"
+        />
+      )}
       {/* Collapsible Grouped Left Sidebar */}
       <aside className={`rc-sidebar ${collapsed ? 'collapsed' : ''} ${mobileOpen ? 'mobile-open' : ''}`}>
         <div className="rc-sidebar-head">
@@ -318,7 +332,14 @@ export default function RecruiterShell({
                 <div className="rc-popover">
                   <div className="rc-popover-head">
                     <span>Notifications ({unreadCount} unread)</span>
-                    <Link to={`${basePath}/messages`} className="link" onClick={() => setNotifOpen(false)}>Inbox</Link>
+                    <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                      {unreadCount > 0 && (
+                        <button type="button" className="link" style={{ background: 'none', border: 0, cursor: 'pointer', fontSize: 11.5 }} onClick={markAllRead}>
+                          Mark all read
+                        </button>
+                      )}
+                      <Link to={`${basePath}/messages`} className="link" onClick={() => setNotifOpen(false)}>Inbox</Link>
+                    </div>
                   </div>
                   <div className="rc-popover-body">
                     {notifications.length === 0 ? (
@@ -359,6 +380,7 @@ export default function RecruiterShell({
         {companyStatusBanner}
 
         <main className="rc-content">{children}</main>
+        <PortalFooter mode="recruiter" basePath={basePath} />
       </div>
     </div>
   )

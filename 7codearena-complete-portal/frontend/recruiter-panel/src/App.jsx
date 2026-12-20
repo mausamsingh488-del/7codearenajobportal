@@ -1,7 +1,6 @@
 import { useState, useEffect } from 'react'
 import { Routes, Route } from 'react-router-dom'
 import Layout from './components/Layout.jsx'
-import { CANDIDATES, JOBS } from './utils/data.js'
 import { api } from './utils/api.js'
 import Dashboard from './pages/Dashboard.jsx'
 import PostJob from './pages/PostJob.jsx'
@@ -16,8 +15,8 @@ import { Company, Analytics, TeamMembers, Subscription, Settings, Help } from '.
 import SuperAdmin from './pages/SuperAdmin.jsx'
 
 export default function App() {
-  const [candidates, setCandidates] = useState(CANDIDATES)
-  const [jobs, setJobs] = useState(JOBS)
+  const [candidates, setCandidates] = useState([])
+  const [jobs, setJobs] = useState([])
   const [stats, setStats] = useState(null)
   const [profile, setProfile] = useState(null)
 
@@ -29,7 +28,7 @@ export default function App() {
         api.getJobs(),
         api.getProfile()
       ])
-      if (cands.status === 'fulfilled' && Array.isArray(cands.value) && cands.value.length) {
+      if (cands.status === 'fulfilled' && Array.isArray(cands.value)) {
         setCandidates(cands.value)
       }
       if (st.status === 'fulfilled') setStats(st.value)
@@ -94,6 +93,7 @@ export default function App() {
         <Route path="settings" element={<Settings />} />
         <Route path="help" element={<Help />} />
         <Route path="superadmin" element={<SuperAdmin />} />
+        <Route path="admin" element={<SuperAdmin />} />
       </Route>
     </Routes>
   )

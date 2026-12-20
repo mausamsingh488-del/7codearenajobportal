@@ -313,7 +313,7 @@ export function JobModal({ job, onClose }) {
                 Share
               </Btn>
               <Btn v="sm" onClick={() => toggleSave(job.id)} aria-pressed={isSaved}>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill={isSaved ? '#4f46e5' : 'none'} stroke="currentColor" strokeWidth="2" style={{ marginRight: 4 }}>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill={isSaved ? '#3A0F34' : 'none'} stroke="currentColor" strokeWidth="2" style={{ marginRight: 4 }}>
                   <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
                 </svg>
                 {isSaved ? 'Saved' : 'Save'}
@@ -588,8 +588,8 @@ export function JobCard({ j, openDetails, onApply, showToast }) {
     showToast(isSaved ? 'Job removed from bookmarks' : 'Job saved to bookmarks!')
   }
 
-  // Company logo monogram background colors based on company name
-  const colors = ['#4f46e5', '#2563eb', '#0891b2', '#059669', '#d97706', '#dc2626', '#7c3aed']
+  // Company logo monogram background colors aligned with 7CodeArena palette
+  const colors = ['#3A0F34', '#0B557A', '#4F1647', '#067647', '#B54708', '#344054']
   const colorIndex = (j.company || '').split('').reduce((acc, c) => acc + c.charCodeAt(0), 0) % colors.length
   const logoBg = colors[colorIndex]
 
@@ -632,7 +632,7 @@ export function JobCard({ j, openDetails, onApply, showToast }) {
           title={isSaved ? 'Remove from Saved' : 'Save Job'}
           aria-label="Bookmark Job"
         >
-          <svg width="18" height="18" viewBox="0 0 24 24" fill={isSaved ? '#4f46e5' : 'none'} stroke="currentColor" strokeWidth="2">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill={isSaved ? '#3A0F34' : 'none'} stroke="currentColor" strokeWidth="2">
             <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
           </svg>
         </button>
@@ -1288,6 +1288,19 @@ export function FindJobs() {
 
     return sorted
   }, [jobs, filters, sort])
+
+  const PAGE_SIZE = 12
+  const [page, setPage] = useState(1)
+  const totalPages = Math.max(1, Math.ceil(filteredJobs.length / PAGE_SIZE))
+  const safePage = Math.min(page, totalPages)
+  const paginatedJobs = useMemo(() => {
+    const start = (safePage - 1) * PAGE_SIZE
+    return filteredJobs.slice(start, start + PAGE_SIZE)
+  }, [filteredJobs, safePage])
+
+  useEffect(() => {
+    setPage(1)
+  }, [filteredJobs.length, sort])
 
   // Count active filters for badge
   const activeFilterCount = useMemo(() => {
@@ -2277,17 +2290,35 @@ export function FindJobs() {
 
           {/* JOBS LIST / GRID */}
           {filteredJobs.length > 0 ? (
-            <div className={viewMode === 'grid' ? 'jobs-grid-container' : 'jobs-compact-container'}>
-              {filteredJobs.map(j => (
-                <JobCard
-                  key={j.id}
-                  j={j}
-                  openDetails={setSelectedJob}
-                  onApply={(job) => setSelectedJob(job)}
-                  showToast={showToast}
-                />
-              ))}
-            </div>
+            <>
+              <div className={viewMode === 'grid' ? 'jobs-grid-container' : 'jobs-compact-container'}>
+                {paginatedJobs.map(j => (
+                  <JobCard
+                    key={j.id}
+                    j={j}
+                    openDetails={setSelectedJob}
+                    onApply={(job) => setSelectedJob(job)}
+                    showToast={showToast}
+                  />
+                ))}
+              </div>
+              {totalPages > 1 && (
+                <div className="pagination-bar" role="navigation" aria-label="Job results pagination">
+                  <span className="muted" style={{ fontSize: 13 }}>
+                    Showing {(safePage - 1) * PAGE_SIZE + 1}–{Math.min(safePage * PAGE_SIZE, filteredJobs.length)} of {filteredJobs.length} opportunities
+                  </span>
+                  <div className="row" style={{ gap: 8 }}>
+                    <Btn v="sm" disabled={safePage <= 1} onClick={() => setPage(p => Math.max(1, p - 1))}>
+                      Previous
+                    </Btn>
+                    <span className="rc-badge primary">Page {safePage} / {totalPages}</span>
+                    <Btn v="sm" disabled={safePage >= totalPages} onClick={() => setPage(p => Math.min(totalPages, p + 1))}>
+                      Next
+                    </Btn>
+                  </div>
+                </div>
+              )}
+            </>
           ) : (
             <div className="empty-jobs-state">
               <div className="empty-icon-circle">

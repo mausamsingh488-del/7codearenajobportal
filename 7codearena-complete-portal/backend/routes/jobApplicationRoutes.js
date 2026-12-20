@@ -1,21 +1,16 @@
 import express from 'express'
 import * as jobApplicationController from '../controllers/jobApplicationController.js'
+import { PERMISSIONS } from '../config/permissions.js'
 import upload from '../middlewares/uploadMiddleware.js'
 import userMiddleware from '../middlewares/userMiddleware.js'
-import adminMiddleware from '../middlewares/adminMiddleware.js'
+import recruiterMiddleware from '../middlewares/recruiterMiddleware.js'
+import requirePermission from '../middlewares/requirePermissionMiddleware.js'
+import { validateBody } from '../validators/validate.js'
+import { createApplicationSchema, updateApplicationStatusSchema } from '../validators/applicationValidator.js'
 
 const router = express.Router()
 
-/*
-|--------------------------------------------------------------------------
-| USER ROUTES
-|--------------------------------------------------------------------------
-*/
-
-/**
- * Apply for a job
- * POST /job/application/apply
- */
+// Authenticated Job Seeker Routes
 router.post(
   '/apply',
   userMiddleware,
@@ -23,91 +18,25 @@ router.post(
     { name: 'resume', maxCount: 1 },
     { name: 'currentPhoto', maxCount: 1 }
   ]),
+  validateBody(createApplicationSchema),
   jobApplicationController.applyForJob
 )
 
-/**
- * Get all jobs applied by logged-in user
- * GET /job/application/applied
- */
 router.get('/applied', userMiddleware, jobApplicationController.getAppliedJobs)
-
-/**
- * Check whether logged-in user has already applied for a job
- * GET /job/application/check/:jobId
- */
 router.get('/check/:jobId', userMiddleware, jobApplicationController.checkApplication)
 
-/*
-|--------------------------------------------------------------------------
-| APPLICATION / JOB ROUTES (ADMIN)
-|--------------------------------------------------------------------------
-*/
+// Recruiter / Admin / Super Admin Static Sub-routes (placed before /:applicationId)
+router.get('/admin/all', recruiterMiddleware, requirePermission(PERMISSIONS.APPLICATION_READ), jobApplicationController.getAllApplications)
+router.get('/admin/stats', recruiterMiddleware, requirePermission(PERMISSIONS.APPLICATION_READ), jobApplicationController.getApplicationStats)
+router.get('/admin/job/:jobId', recruiterMiddleware, requirePermission(PERMISSIONS.APPLICATION_READ), jobApplicationController.getApplicationsByJob)
+router.put('/admin/:applicationId/status', recruiterMiddleware, requirePermission(PERMISSIONS.APPLICATION_UPDATE), validateBody(updateApplicationStatusSchema), jobApplicationController.updateApplicationStatus)
+router.delete('/admin/:applicationId', recruiterMiddleware, requirePermission(PERMISSIONS.APPLICATION_DELETE), jobApplicationController.deleteAdminApplication)
 
-/**
- * Get all applications for a specific job
- * GET /job/application/job/:jobId
- */
-router.get('/job/:jobId', adminMiddleware, jobApplicationController.getApplicationsByJob)
+router.get('/job/:jobId', recruiterMiddleware, requirePermission(PERMISSIONS.APPLICATION_READ), jobApplicationController.getApplicationsByJob)
+router.put('/:applicationId/status', recruiterMiddleware, requirePermission(PERMISSIONS.APPLICATION_UPDATE), validateBody(updateApplicationStatusSchema), jobApplicationController.updateApplicationStatus)
 
-/**
- * Update application status
- * PUT /job/application/:applicationId/status
- */
-router.put('/:applicationId/status', adminMiddleware, jobApplicationController.updateApplicationStatus)
-
-/*
-|--------------------------------------------------------------------------
-| ADMIN ROUTES
-|--------------------------------------------------------------------------
-*/
-
-/**
- * Get all applications (paginated / filtered)
- * GET /job/application/admin/all
- */
-router.get('/admin/all', adminMiddleware, jobApplicationController.getAllApplications)
-
-/**
- * Get application statistics
- * GET /job/application/admin/stats
- */
-router.get('/admin/stats', adminMiddleware, jobApplicationController.getApplicationStats)
-
-/**
- * Get applications for a specific job (admin alias)
- * GET /job/application/admin/job/:jobId
- */
-router.get('/admin/job/:jobId', adminMiddleware, jobApplicationController.getApplicationsByJob)
-
-/**
- * Update application status (admin alias)
- * PUT /job/application/admin/:applicationId/status
- */
-router.put('/admin/:applicationId/status', adminMiddleware, jobApplicationController.updateApplicationStatus)
-
-/**
- * Delete any application
- * DELETE /job/application/admin/:applicationId
- */
-router.delete('/admin/:applicationId', adminMiddleware, jobApplicationController.deleteAdminApplication)
-
-/*
-|--------------------------------------------------------------------------
-| SINGLE APPLICATION USER ROUTES (placed after static prefixes)
-|--------------------------------------------------------------------------
-*/
-
-/**
- * Get a single application
- * GET /job/application/:applicationId
- */
+// Single Application Operations (Owner or Recruiter/Admin)
 router.get('/:applicationId', userMiddleware, jobApplicationController.getApplicationById)
-
-/**
- * Delete own application
- * DELETE /job/application/:applicationId
- */
 router.delete('/:applicationId', userMiddleware, jobApplicationController.deleteApplication)
 
 export default router

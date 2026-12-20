@@ -1,17 +1,17 @@
 import express from 'express'
 import * as jobController from '../controllers/jobController.js'
 import * as jobApplicationController from '../controllers/jobApplicationController.js'
-import adminMiddleware from '../middlewares/adminMiddleware.js'
+import { PERMISSIONS } from '../config/permissions.js'
+import recruiterMiddleware from '../middlewares/recruiterMiddleware.js'
 import userMiddleware from '../middlewares/userMiddleware.js'
 import requirePermission from '../middlewares/requirePermissionMiddleware.js'
 import upload from '../middlewares/uploadMiddleware.js'
+import { validateBody } from '../validators/validate.js'
+import { createJobSchema, updateJobSchema } from '../validators/jobValidator.js'
 
 const jobRouter = express.Router()
 
-// =====================================================
-// Public / User Routes
-// =====================================================
-
+// Public & Authenticated Seeker Routes
 jobRouter.get('/getalljobs', jobController.getAllJobsMain)
 jobRouter.get('/featured', userMiddleware, jobController.getFeaturedJobs)
 jobRouter.get('/recommended', userMiddleware, jobController.getRecommendedJobs)
@@ -21,6 +21,7 @@ jobRouter.get('/similar/:id', userMiddleware, jobController.getSimilarJobs)
 jobRouter.get('/applied', userMiddleware, jobApplicationController.getAppliedJobs)
 jobRouter.get('/saved', userMiddleware, jobController.getSavedJobsMain)
 jobRouter.get('/referrals', userMiddleware, jobController.getReferralJobs)
+jobRouter.get('/validate-battle-level/:jobId', userMiddleware, jobController.validateBattleArenaLevel)
 
 jobRouter.post(
   '/apply/:id',
@@ -37,23 +38,19 @@ jobRouter.post(
 
 jobRouter.post('/save/:id', userMiddleware, jobController.saveJobMain)
 jobRouter.delete('/unsave/:id', userMiddleware, jobController.unsaveJobMain)
-jobRouter.get('/validate-battle-level/:jobId', userMiddleware, jobController.validateBattleArenaLevel)
 
-// =====================================================
-// Admin Routes
-// =====================================================
+// Approved Recruiter, Admin & Super Admin Routes
+jobRouter.get('/admin/getalljobs', recruiterMiddleware, requirePermission(PERMISSIONS.JOB_READ), jobController.getAllJobsForAdmin)
+jobRouter.get('/admin/analytics', recruiterMiddleware, requirePermission(PERMISSIONS.JOB_READ), jobController.getAllJobsAnalytics)
+jobRouter.get('/admin/analytics/:jobId', recruiterMiddleware, requirePermission(PERMISSIONS.JOB_READ), jobController.getJobAnalytics)
 
-jobRouter.get('/admin/getalljobs', adminMiddleware, jobController.getAllJobsForAdmin)
-jobRouter.get('/admin/analytics', adminMiddleware, jobController.getAllJobsAnalytics)
-jobRouter.get('/admin/analytics/:jobId', adminMiddleware, jobController.getJobAnalytics)
+jobRouter.post('/create', recruiterMiddleware, requirePermission(PERMISSIONS.JOB_CREATE), validateBody(createJobSchema), jobController.createJob)
+jobRouter.put('/update/:jobId', recruiterMiddleware, requirePermission(PERMISSIONS.JOB_UPDATE), validateBody(updateJobSchema), jobController.updateJob)
+jobRouter.delete('/delete/:jobId', recruiterMiddleware, requirePermission(PERMISSIONS.JOB_DELETE), jobController.deleteJob)
+jobRouter.patch('/open/:id', recruiterMiddleware, requirePermission(PERMISSIONS.JOB_UPDATE), jobController.openJob)
+jobRouter.patch('/close/:id', recruiterMiddleware, requirePermission(PERMISSIONS.JOB_UPDATE), jobController.closeJob)
 
-jobRouter.post('/create', adminMiddleware, requirePermission('job:create'), jobController.createJob)
-jobRouter.put('/update/:jobId', adminMiddleware, requirePermission('job:update'), jobController.updateJob)
-jobRouter.delete('/delete/:jobId', adminMiddleware, requirePermission('job:delete'), jobController.deleteJob)
-jobRouter.patch('/open/:id', adminMiddleware, requirePermission('job:update'), jobController.openJob)
-jobRouter.patch('/close/:id', adminMiddleware, requirePermission('job:update'), jobController.closeJob)
-
-// Single Job ID (placed after static prefixes)
+// Parameterized job lookup must stay after all static prefixes
 jobRouter.get('/:jobId', userMiddleware, jobController.getJobDetailsMain)
 
 export default jobRouter

@@ -1,7 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Card, Table, Badge, Btn, Field, PageHead, Avatar, Modal } from '../../components/UI.jsx'
-import { CANDIDATES } from '../../utils/recruiterData.js'
+import { Card, Table, Badge, Btn, Field, PageHead, Avatar, Modal, Empty } from '../../components/UI.jsx'
 import { api } from '../../utils/api.js'
 
 export function Assessments() {
@@ -168,21 +167,23 @@ export function Assessments() {
 }
 
 export function Messages() {
-  const [candidates, setCandidates] = useState(CANDIDATES)
+  const [candidates, setCandidates] = useState([])
+  const [loading, setLoading] = useState(true)
   const [sel, setSel] = useState(0)
   const [messages, setMessages] = useState([])
   const [text, setText] = useState('')
   const [sending, setSending] = useState(false)
 
-  const selectedCandidate = candidates[sel] || candidates[0]
+  const selectedCandidate = candidates[sel] || candidates[0] || null
 
   useEffect(() => {
     api
       .getCandidates()
       .then((data) => {
-        if (Array.isArray(data) && data.length) setCandidates(data)
+        if (Array.isArray(data)) setCandidates(data)
       })
       .catch(() => {})
+      .finally(() => setLoading(false))
   }, [])
 
   const loadMessages = async () => {
@@ -223,7 +224,11 @@ export function Messages() {
       </PageHead>
       <div className="split">
         <Card title="Inbox">
-          {candidates.map((candidate, index) => (
+          {loading ? (
+            <p className="muted">Loading candidate conversations...</p>
+          ) : candidates.length === 0 ? (
+            <Empty>No candidates in workspace yet.</Empty>
+          ) : candidates.map((candidate, index) => (
             <button
               key={candidate.id}
               className={'li pick' + (index === sel ? ' on' : '')}
