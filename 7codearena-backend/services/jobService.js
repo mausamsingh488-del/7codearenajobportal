@@ -41,6 +41,36 @@ const DEFAULT_JOB_FILTERS = {
   popularCities: ['Bengaluru', 'Hyderabad', 'Pune', 'Mumbai', 'Delhi NCR', 'Kolkata', 'Chennai', 'Remote']
 }
 
+const VIEW_DEDUP_CACHE = new Map()
+const MAX_VIEW_CACHE_SIZE = 5000
+
+export function clearJobViewDedupCache() {
+  VIEW_DEDUP_CACHE.clear()
+}
+
+function shouldCountJobView(jobId, visitorKey) {
+  if (!visitorKey) return true
+  const windowMs = Math.max(1000, Number(process.env.JOB_VIEW_DEDUP_MS || 6 * 60 * 60 * 1000))
+  const now = Date.now()
+  const key = `${visitorKey}::${String(jobId)}`
+  const prevExpiry = VIEW_DEDUP_CACHE.get(key)
+  if (prevExpiry && prevExpiry > now) {
+    return false
+  }
+  if (VIEW_DEDUP_CACHE.size >= MAX_VIEW_CACHE_SIZE) {
+    // Evict expired entries first, else oldest entry
+    for (const [k, exp] of VIEW_DEDUP_CACHE.entries()) {
+      if (exp <= now) VIEW_DEDUP_CACHE.delete(k)
+    }
+    if (VIEW_DEDUP_CACHE.size >= MAX_VIEW_CACHE_SIZE) {
+      const firstKey = VIEW_DEDUP_CACHE.keys().next().value
+      if (firstKey) VIEW_DEDUP_CACHE.delete(firstKey)
+    }
+  }
+  VIEW_DEDUP_CACHE.set(key, now + windowMs)
+  return true
+}
+
 export function toCompanySlug(name = '') {
   return String(name || '')
     .toLowerCase()
@@ -302,7 +332,7 @@ export function filterAndSortJobs(rawJobs, query = {}, { includeInactive = false
   return jobs
 }
 
-export async function getJobByIdAndIncrementViews(rawId, { user = null } = {}) {
+export async function getJobByIdAndIncrementViews(rawId, { user = null, visitorKey = '' } = {}) {
   const filter = buildAnyIdFilter(rawId)
   let foundJob = null
   if (isConnected) {
@@ -369,27 +399,32 @@ export async function getJobByIdAndIncrementViews(rawId, { user = null } = {}) {
     })
   }
 
-  if (isConnected) {
-    try {
-      const updated = await Job.findOneAndUpdate(
-        filter,
-        { $inc: { views: 1, totalViews: 1 } },
-        { new: true, strict: false }
-      ).lean()
-      if (updated) {
-        const result = withExpiryMetadata({ ...clean(updated), companySlug: updated.companySlug || toCompanySlug(updated.company) })
-        return isOwnerOrAdmin ? result : sanitizePublicJob(result)
-      }
-    } catch {}
-  }
+  const canonicalId = enriched.id ?? enriched._id ?? rawId
+  const countThisView = shouldCountJobView(canonicalId, visitorKey)
 
-  const idx = localJobs.findIndex((job) => sameId(job.id, rawId) || sameId(job._id, rawId))
-  if (idx !== -1) {
-    const nextViews = (Number(localJobs[idx].views ?? localJobs[idx].totalViews) || 0) + 1
-    localJobs[idx] = { ...localJobs[idx], views: nextViews, totalViews: nextViews }
-    saveLocalCollection('jobs', localJobs)
-    const result = withExpiryMetadata({ ...localJobs[idx], companySlug: localJobs[idx].companySlug || toCompanySlug(localJobs[idx].company) })
-    return isOwnerOrAdmin ? result : sanitizePublicJob(result)
+  if (countThisView) {
+    if (isConnected) {
+      try {
+        const updated = await Job.findOneAndUpdate(
+          filter,
+          { $inc: { views: 1, totalViews: 1 } },
+          { new: true, strict: false }
+        ).lean()
+        if (updated) {
+          const result = withExpiryMetadata({ ...clean(updated), companySlug: updated.companySlug || toCompanySlug(updated.company) })
+          return isOwnerOrAdmin ? result : sanitizePublicJob(result)
+        }
+      } catch {}
+    }
+
+    const idx = localJobs.findIndex((job) => sameId(job.id, rawId) || sameId(job._id, rawId))
+    if (idx !== -1) {
+      const nextViews = (Number(localJobs[idx].views ?? localJobs[idx].totalViews) || 0) + 1
+      localJobs[idx] = { ...localJobs[idx], views: nextViews, totalViews: nextViews }
+      saveLocalCollection('jobs', localJobs)
+      const result = withExpiryMetadata({ ...localJobs[idx], companySlug: localJobs[idx].companySlug || toCompanySlug(localJobs[idx].company) })
+      return isOwnerOrAdmin ? result : sanitizePublicJob(result)
+    }
   }
   return isOwnerOrAdmin ? enriched : sanitizePublicJob(enriched)
 }

@@ -1,4 +1,4 @@
-import { Company, CompanyReview, Setting } from '../models/index.js'
+import { Company, Setting } from '../models/index.js'
 import { isConnected } from '../config/db.js'
 import { AppError } from '../utils/errors.js'
 import { cleanAll, getLocalCollection, readDbJson } from '../utils/helpers.js'
@@ -27,23 +27,29 @@ function sanitizePublicCompany(raw = {}) {
   out.slug = out.slug || toCompanySlug(out.name)
   out.verified = Boolean(raw.verified || raw.status === 'Verified')
   out.activeJobsCount = Number(raw.activeJobsCount || 0)
-  out.avgRating = raw.avgRating !== undefined ? Number(raw.avgRating) : null
+  out.avgRating = raw.avgRating !== undefined && raw.avgRating !== null ? Number(raw.avgRating) : null
   out.reviewsCount = Number(raw.reviewsCount || 0)
   return out
 }
 
-async function loadAllCompanyRecords() {
-  const map = new Map()
+function getCompanyEntityKey(record = {}) {
+  if (record.ownerUid) return `owner:${String(record.ownerUid)}`
+  if (record.id !== undefined && record.id !== null) return `id:${String(record.id)}`
+  if (record._id) return `id:${String(record._id)}`
+  return `name:${toCompanySlug(record.slug || record.name)}`
+}
 
-  const upsert = (record) => {
+async function loadAllCompanyRecords() {
+  const entities = new Map()
+
+  const upsertEntity = (record) => {
     if (!record || !record.name) return
-    const slug = toCompanySlug(record.slug || record.name)
-    if (!slug) return
-    const prev = map.get(slug) || {}
-    map.set(slug, {
+    const key = getCompanyEntityKey(record)
+    const prev = entities.get(key) || {}
+    entities.set(key, {
       ...prev,
       ...record,
-      slug,
+      entityKey: key,
       verified: Boolean(record.verified || record.status === 'Verified' || prev.verified)
     })
   }
@@ -51,37 +57,94 @@ async function loadAllCompanyRecords() {
   if (isConnected) {
     try {
       const docs = cleanAll(await Company.find({}).lean())
-      docs.forEach(upsert)
+      docs.forEach(upsertEntity)
       const settingDocs = await Setting.find({ key: /^company_/ }).lean()
-      settingDocs.forEach((doc) => upsert(doc.value))
+      settingDocs.forEach((doc) => {
+        const keyOwner = String(doc.key || '').replace(/^company_/, '')
+        upsertEntity({ ownerUid: keyOwner || doc.value?.ownerUid, ...(doc.value || {}) })
+      })
     } catch {}
   }
 
   const localCompanies = getLocalCollection('companies')
-  localCompanies.forEach(upsert)
+  localCompanies.forEach(upsertEntity)
 
   const dbJson = readDbJson()
   Object.keys(dbJson)
     .filter((k) => k.startsWith('company_'))
-    .forEach((k) => upsert(dbJson[k]))
+    .forEach((k) => {
+      const ownerFromKey = k.replace(/^company_/, '')
+      upsertEntity({ ownerUid: ownerFromKey, ...(dbJson[k] || {}) })
+    })
+
+  // Ensure every distinct company entity receives a strictly unique slug even when names duplicate
+  const usedSlugs = new Set()
+  const recordsList = Array.from(entities.values())
+  for (const comp of recordsList) {
+    const baseSlug = toCompanySlug(comp.slug || comp.name) || 'company'
+    let candidateSlug = baseSlug
+    let suffix = 2
+    while (usedSlugs.has(candidateSlug)) {
+      candidateSlug = `${baseSlug}-${suffix}`
+      suffix += 1
+    }
+    usedSlugs.add(candidateSlug)
+    comp.slug = candidateSlug
+  }
 
   const allJobs = await loadAllJobs()
   const publicJobs = allJobs.filter((j) => isJobPubliclyVisible(j))
+
+  // Associate active public jobs with existing company entity by companyId -> ownerUid -> name/slug
   for (const job of publicJobs) {
     if (!job.company) continue
-    const slug = toCompanySlug(job.companySlug || job.company)
-    const existing = map.get(slug) || { name: job.company, slug }
-    map.set(slug, {
-      ...existing,
-      name: existing.name || job.company,
-      slug,
-      website: existing.website || job.companyWebsite || '',
-      industry: existing.industry || job.industry || '',
-      about: existing.about || job.companyDescription || '',
-      office: existing.office || job.loc || job.location || '',
-      verified: Boolean(existing.verified || job.verified),
-      activeJobsCount: (existing.activeJobsCount || 0) + 1
+    const jobOwner = job.ownerUid || job.createdBy
+    const jobCompId = job.companyId
+    const jobBaseSlug = toCompanySlug(job.companySlug || job.company)
+
+    let matched = recordsList.find((c) => {
+      if (jobCompId && c.id !== undefined && String(c.id) === String(jobCompId)) return true
+      if (jobOwner && c.ownerUid && String(c.ownerUid) === String(jobOwner)) return true
+      return false
     })
+
+    if (!matched) {
+      matched = recordsList.find((c) => toCompanySlug(c.name) === jobBaseSlug)
+    }
+
+    if (!matched) {
+      let candidateSlug = jobBaseSlug || 'company'
+      let suffix = 2
+      while (usedSlugs.has(candidateSlug)) {
+        candidateSlug = `${jobBaseSlug}-${suffix}`
+        suffix += 1
+      }
+      usedSlugs.add(candidateSlug)
+      matched = {
+        name: job.company,
+        slug: candidateSlug,
+        website: job.companyWebsite || '',
+        industry: job.industry || '',
+        about: job.companyDescription || '',
+        office: job.loc || job.location || '',
+        verified: Boolean(job.verified),
+        activeJobsCount: 0,
+        _jobIds: new Set()
+      }
+      recordsList.push(matched)
+    }
+
+    if (!matched._jobIds) matched._jobIds = new Set()
+    const jid = String(job.id ?? job._id)
+    if (!matched._jobIds.has(jid)) {
+      matched._jobIds.add(jid)
+      matched.activeJobsCount = (matched.activeJobsCount || 0) + 1
+    }
+    matched.website = matched.website || job.companyWebsite || ''
+    matched.industry = matched.industry || job.industry || ''
+    matched.about = matched.about || job.companyDescription || ''
+    matched.office = matched.office || job.loc || job.location || ''
+    matched.verified = Boolean(matched.verified || job.verified)
   }
 
   const reviews = await listCompanyReviews('All')
@@ -93,20 +156,22 @@ async function loadAllCompanyRecords() {
     reviewsBySlug.get(slug).push(rev)
   }
 
-  const list = []
-  for (const [slug, comp] of map.entries()) {
-    const compReviews = reviewsBySlug.get(slug) || []
+  const out = recordsList.map((comp) => {
+    const baseNameSlug = toCompanySlug(comp.name)
+    const compReviews = reviewsBySlug.get(comp.slug) || reviewsBySlug.get(baseNameSlug) || []
     const avg = compReviews.length
       ? Number((compReviews.reduce((s, r) => s + Number(r.rating || 0), 0) / compReviews.length).toFixed(1))
       : null
-    list.push(sanitizePublicCompany({
+    return sanitizePublicCompany({
       ...comp,
-      slug,
       avgRating: avg,
       reviewsCount: compReviews.length
-    }))
-  }
-  return list.sort((a, b) => (b.activeJobsCount - a.activeJobsCount) || a.name.localeCompare(b.name))
+    })
+  })
+
+  // Keep internal job matching metadata available via helper return if needed
+  out._rawEntities = recordsList
+  return out.sort((a, b) => (b.activeJobsCount - a.activeJobsCount) || a.name.localeCompare(b.name))
 }
 
 export async function listPublicCompanies(filters = {}) {
@@ -126,23 +191,35 @@ export async function listPublicCompanies(filters = {}) {
 }
 
 export async function getPublicCompanyDetail(slugOrId) {
-  const key = toCompanySlug(slugOrId)
   const raw = String(slugOrId || '').trim()
+  const normalizedSlug = toCompanySlug(raw)
   const companies = await loadAllCompanyRecords()
-  const matched = companies.find(
-    (c) => c.slug === key || (raw && c.id !== undefined && String(c.id) === raw)
+  const rawEntities = companies._rawEntities || []
+
+  const matchedPublic = companies.find(
+    (c) => c.slug === raw || c.slug === normalizedSlug || (raw && c.id !== undefined && String(c.id) === raw)
   )
+  const matchedRaw = matchedPublic
+    ? rawEntities.find((r) => r.slug === matchedPublic.slug)
+    : null
 
   const allJobs = await loadAllJobs()
   const activeJobs = allJobs
-    .filter((j) => isJobPubliclyVisible(j) && toCompanySlug(j.companySlug || j.company) === key)
+    .filter((j) => {
+      if (!isJobPubliclyVisible(j)) return false
+      if (matchedRaw?._jobIds) {
+        return matchedRaw._jobIds.has(String(j.id ?? j._id))
+      }
+      return toCompanySlug(j.companySlug || j.company) === normalizedSlug
+    })
     .map(sanitizePublicJob)
 
+  const targetReviewSlug = toCompanySlug(matchedPublic?.name || normalizedSlug)
   const reviews = (await listCompanyReviews('All')).filter(
-    (r) => toCompanySlug(r.company) === key
+    (r) => toCompanySlug(r.company) === normalizedSlug || toCompanySlug(r.company) === targetReviewSlug
   )
 
-  if (!matched && !activeJobs.length && !reviews.length) {
+  if (!matchedPublic && !activeJobs.length && !reviews.length) {
     throw new AppError('Company profile not found.', 404)
   }
 
@@ -150,9 +227,9 @@ export async function getPublicCompanyDetail(slugOrId) {
     ? Number((reviews.reduce((s, r) => s + Number(r.rating || 0), 0) / reviews.length).toFixed(1))
     : null
 
-  const company = matched || sanitizePublicCompany({
+  const company = matchedPublic || sanitizePublicCompany({
     name: activeJobs[0]?.company || reviews[0]?.company || raw,
-    slug: key,
+    slug: normalizedSlug,
     office: activeJobs[0]?.loc || '',
     industry: activeJobs[0]?.industry || '',
     verified: Boolean(activeJobs[0]?.verified),

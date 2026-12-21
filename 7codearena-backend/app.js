@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import cors from 'cors'
 import helmet from 'helmet'
 import ENV from './config/env.js'
-import { authLimiter } from './middlewares/rateLimiter.js'
+import { authLimiter, createPublicDiscoveryLimiter } from './middlewares/rateLimiter.js'
 import { globalErrorHandler, notFoundHandler } from './middlewares/errorMiddleware.js'
 
 import authRoutes from './routes/auth.js'
@@ -59,8 +59,21 @@ export function createApp() {
   app.use(express.urlencoded({ extended: true, limit: '5mb' }))
   app.use('/uploads', express.static(path.join(__dirname, 'uploads')))
 
-  // Rate limiting on auth endpoints
+  // Rate limiting on auth and public discovery endpoints
+  const discoveryLimiter = createPublicDiscoveryLimiter()
   app.use('/api/auth', authLimiter)
+  app.use('/api/jobs', discoveryLimiter)
+  app.use('/api/companies', discoveryLimiter)
+  app.use('/job/getalljobs', discoveryLimiter)
+  app.use('/job/search', discoveryLimiter)
+  app.use('/job/details', discoveryLimiter)
+  app.use('/job/similar', discoveryLimiter)
+  app.use('/job/featured', discoveryLimiter)
+  app.use('/api/job/getalljobs', discoveryLimiter)
+  app.use('/api/job/search', discoveryLimiter)
+  app.use('/api/job/details', discoveryLimiter)
+  app.use('/api/job/similar', discoveryLimiter)
+  app.use('/api/job/featured', discoveryLimiter)
 
   // System & Health
   app.use(systemRoutes)

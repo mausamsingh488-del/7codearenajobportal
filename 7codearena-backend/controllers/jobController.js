@@ -42,9 +42,18 @@ export const getJobs = wrap(async (req, res) => {
   return sendPaginatedOrArray(req, res, list, { itemKey: 'jobs' })
 })
 
+function extractVisitorKey(req) {
+  if (req.user?.uid) return `u:${req.user.uid}`
+  const forwarded = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim()
+  return `ip:${forwarded || req.ip || 'anon'}`
+}
+
 // GET /api/jobs/:id
 export const getJobById = wrap(async (req, res) => {
-  const job = await getJobByIdAndIncrementViews(req.params.id, { user: req.user || null })
+  const job = await getJobByIdAndIncrementViews(req.params.id, {
+    user: req.user || null,
+    visitorKey: extractVisitorKey(req)
+  })
   return res.json(job)
 })
 
@@ -146,7 +155,10 @@ export const getAllJobsForAdmin = wrap(async (req, res) => {
 
 export const getJobDetailsMain = wrap(async (req, res) => {
   const rawId = req.params.id || req.params.jobId
-  const job = await getJobByIdAndIncrementViews(rawId, { user: req.user || null })
+  const job = await getJobByIdAndIncrementViews(rawId, {
+    user: req.user || null,
+    visitorKey: extractVisitorKey(req)
+  })
   return res.json({ success: true, job, ...job })
 })
 
