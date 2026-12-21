@@ -68,37 +68,54 @@ export async function runPhase6IndexMigration({ dryRun = false, rollback = false
   if (dbPath) process.env.DB_JSON_PATH = path.resolve(dbPath)
 
   try {
-    const db = readDbJson()
-    const jobs = Array.isArray(db.jobs) ? db.jobs : []
     let updatedJobs = 0
-
-    const nextJobs = jobs.map((job) => {
-      const { next, changed } = rollback ? rollbackJobSearchFields(job) : enrichJobSearchFields(job)
-      if (changed) updatedJobs += 1
-      return next
-    })
-
-    if (!dryRun && updatedJobs > 0) {
-      db.jobs = nextJobs
-      writeDbJson(db)
-    }
-
+    let totalJobs = 0
     let syncedIndexes = false
-    if (!dryRun && !rollback && isConnected) {
-      try {
-        await Job.syncIndexes()
-        syncedIndexes = true
-      } catch {
-        syncedIndexes = false
+
+    if (!dbPath && isConnected) {
+      const docs = await Job.find({}).lean()
+      totalJobs = docs.length
+      for (const doc of docs) {
+        const { next, changed } = rollback ? rollbackJobSearchFields(doc) : enrichJobSearchFields(doc)
+        if (changed) {
+          updatedJobs += 1
+          if (!dryRun) {
+            await Job.replaceOne({ _id: doc._id }, next, { strict: false })
+          }
+        }
+      }
+      if (!dryRun && !rollback) {
+        try {
+          await Job.syncIndexes()
+          syncedIndexes = true
+        } catch {
+          syncedIndexes = false
+        }
+      }
+    } else {
+      const db = readDbJson()
+      const jobs = Array.isArray(db.jobs) ? db.jobs : []
+      totalJobs = jobs.length
+
+      const nextJobs = jobs.map((job) => {
+        const { next, changed } = rollback ? rollbackJobSearchFields(job) : enrichJobSearchFields(job)
+        if (changed) updatedJobs += 1
+        return next
+      })
+
+      if (!dryRun && updatedJobs > 0) {
+        db.jobs = nextJobs
+        writeDbJson(db)
       }
     }
 
     return {
       success: true,
+      target: !dbPath && isConnected ? 'mongodb' : 'local-json',
       mode: rollback ? 'rollback' : 'apply',
       dryRun: Boolean(dryRun),
       updatedJobs,
-      totalJobs: jobs.length,
+      totalJobs,
       syncedMongoIndexes: syncedIndexes,
       indexedFields: [
         'status', 'approvalStatus', 'isActive', 'expiryDate',
@@ -117,15 +134,14 @@ if (isCli) {
   const args = new Set(process.argv.slice(2))
   const dryRun = args.has('--dry-run')
   const rollback = args.has('--rollback')
-  connectDB()
-    .catch(() => {})
-    .then(() => runPhase6IndexMigration({ dryRun, rollback }))
-    .then((result) => {
-      console.log(JSON.stringify(result, null, 2))
-      process.exit(0)
-    })
-    .catch((err) => {
-      console.error('Phase 6 index migration failed:', err.message)
-      process.exit(1)
-    })
+  ;(async () => {
+    await import('dotenv/config')
+    await connectDB().catch(() => {})
+    const result = await runPhase6IndexMigration({ dryRun, rollback })
+    console.log(JSON.stringify(result, null, 2))
+    process.exit(0)
+  })().catch((err) => {
+    console.error('Phase 6 index migration failed:', err.message)
+    process.exit(1)
+  })
 }
