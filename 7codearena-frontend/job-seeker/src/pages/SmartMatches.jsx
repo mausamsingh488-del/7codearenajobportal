@@ -13,9 +13,13 @@ import {
 export default function SmartMatches() {
   const { jobs = [], apps = [], saved = [], toggleSave, apply, profile } = useOutletContext() || {}
   const [overview, setOverview] = useState(null)
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(Boolean(api.getAuthToken?.()))
+  const [loadError, setLoadError] = useState('')
+  const [actionMsg, setActionMsg] = useState('')
   const [selectedJob, setSelectedJob] = useState(null)
   const [modeFilter, setModeFilter] = useState('All')
+  const [page, setPage] = useState(1)
+  const PAGE_SIZE = 6
   const [copilotState, setCopilotState] = useState(loadCopilotState)
 
   useEffect(() => {
@@ -27,11 +31,18 @@ export default function SmartMatches() {
   }, [])
 
   useEffect(() => {
+    if (!api.getAuthToken?.()) {
+      setLoading(false)
+      return
+    }
     api.getSeekerOverview()
       .then(data => {
         if (data) setOverview(data)
+        setLoadError('')
       })
-      .catch(() => {})
+      .catch((err) => {
+        setLoadError(err.message || 'Could not load personalized AI matches.')
+      })
       .finally(() => setLoading(false))
   }, [])
 
@@ -122,7 +133,7 @@ export default function SmartMatches() {
               key={m}
               type="button"
               className={`rc-btn sm ${modeFilter === m ? 'primary' : ''}`}
-              onClick={() => setModeFilter(m)}
+              onClick={() => { setModeFilter(m); setPage(1) }}
             >
               {m}
             </button>
@@ -130,6 +141,9 @@ export default function SmartMatches() {
           <Link to="/profile" className="rc-btn sm">Update Skills</Link>
         </div>
       </div>
+
+      {loadError && <div className="rc-badge bad" role="alert" style={{ alignSelf: 'flex-start', padding: '7px 14px' }}>{loadError}</div>}
+      {actionMsg && <div className="rc-badge info" role="status" style={{ alignSelf: 'flex-start', padding: '7px 14px' }}>{actionMsg}</div>}
 
       {/* Split View: Left Interactive AI Copilot | Right Dynamic Job Matches */}
       <div className="rc-grid-main">
@@ -155,7 +169,15 @@ export default function SmartMatches() {
               copilotState={copilotState}
               onSendPrompt={handleSendPrompt}
               apps={apps}
-              onApplyJob={(job) => apply && apply(job, {})}
+              onApplyJob={async (job) => {
+                if (!apply) return
+                try {
+                  await apply(job, {})
+                  setActionMsg(`Applied to ${job.title}!`)
+                } catch (err) {
+                  setActionMsg(err.message || 'Could not apply for job.')
+                }
+              }}
               onAddSkill={handleAddSkill}
             />
           </div>
@@ -170,9 +192,10 @@ export default function SmartMatches() {
               <p className="muted">No matching openings for this filter right now. Try switching to All or clearing the AI filter.</p>
             </section>
           ) : (
-            <div className="rc-grid-2">
-              {baseMatches.map(j => {
-                const isSaved = saved.includes(j.id)
+            <>
+              <div className="rc-grid-2">
+                {baseMatches.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map(j => {
+                  const isSaved = saved.includes(j.id)
                 const isApplied = apps.some(a => a.jobId === j.id)
                 return (
                   <article key={j.id} className="rc-card" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
@@ -214,7 +237,14 @@ export default function SmartMatches() {
                       <button
                         type="button"
                         className={`rc-btn sm ${isSaved ? 'accent' : ''}`}
-                        onClick={() => toggleSave && toggleSave(j.id)}
+                        onClick={async () => {
+                          if (!toggleSave) return
+                          try {
+                            await toggleSave(j.id)
+                          } catch (err) {
+                            setActionMsg(err.message || 'Sign in to save jobs.')
+                          }
+                        }}
                       >
                         {isSaved ? 'Saved' : 'Save Job'}
                       </button>
@@ -223,6 +253,16 @@ export default function SmartMatches() {
                 )
               })}
             </div>
+            {Math.ceil(baseMatches.length / PAGE_SIZE) > 1 && (
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 6, fontSize: 12 }}>
+                <span className="muted">Page {page} of {Math.ceil(baseMatches.length / PAGE_SIZE)}</span>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <button type="button" className="rc-btn sm" disabled={page <= 1} onClick={() => setPage(p => Math.max(1, p - 1))}>Prev</button>
+                  <button type="button" className="rc-btn sm" disabled={page >= Math.ceil(baseMatches.length / PAGE_SIZE)} onClick={() => setPage(p => Math.min(Math.ceil(baseMatches.length / PAGE_SIZE), p + 1))}>Next</button>
+                </div>
+              </div>
+            )}
+            </>
           )}
         </div>
       </div>

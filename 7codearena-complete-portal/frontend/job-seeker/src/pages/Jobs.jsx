@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from 'react'
-import { useOutletContext } from 'react-router-dom'
+import { useOutletContext, useParams, useSearchParams } from 'react-router-dom'
 import { Card, PageHead, Btn, Status, Modal, Field, Empty } from '../components/UI.jsx'
 import { api, getAuthToken } from '../utils/api.js'
 
@@ -325,11 +325,17 @@ export function JobModal({ job, onClose }) {
 
             <Btn
               v="primary"
-              disabled={done || job.status === 'Closed'}
+              disabled={done || (job.effectiveStatus || job.status || 'Active') !== 'Active'}
               onClick={() => setStep(1)}
               style={{ minWidth: 140 }}
             >
-              {done ? '✓ Already Applied' : job.status === 'Closed' ? 'Position Closed' : 'Apply Now →'}
+              {done
+                ? '✓ Already Applied'
+                : (job.effectiveStatus || job.status) === 'Expired'
+                  ? 'Job Expired'
+                  : (job.effectiveStatus || job.status || 'Active') !== 'Active'
+                    ? `Position ${job.effectiveStatus || job.status}`
+                    : 'Apply Now →'}
             </Btn>
           </div>
 
@@ -867,8 +873,42 @@ export function FindJobs() {
   const [sort, setSort] = useState('match')
   const [viewMode, setViewMode] = useState('grid') // 'grid' | 'compact'
   const [selectedJob, setSelectedJob] = useState(null)
+  const [expiredNoticeJob, setExpiredNoticeJob] = useState(null)
+  const [searchParams, setSearchParams] = useSearchParams()
+  const { jobId: paramJobId } = useParams()
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false)
   const [toastMsg, setToastMsg] = useState('')
+
+  useEffect(() => {
+    const targetId = paramJobId || searchParams.get('job')
+    if (!targetId) return
+    const existing = jobs.find((j) => String(j.id) === String(targetId) || String(j._id) === String(targetId))
+    if (existing) {
+      if ((existing.effectiveStatus || existing.status || 'Active') === 'Expired') {
+        setExpiredNoticeJob(existing)
+      } else {
+        setSelectedJob(existing)
+      }
+      return
+    }
+    api.getJob(targetId)
+      .then((res) => {
+        if (res) setSelectedJob(res)
+      })
+      .catch((err) => {
+        if (err?.status === 410 || err?.data?.details?.expired || err?.data?.details?.unavailable) {
+          setExpiredNoticeJob(
+            err.data?.details?.job || {
+              id: targetId,
+              title: 'Job Opportunity',
+              company: '7CodeArena Employer',
+              status: err.data?.details?.status || 'Expired',
+              expiryDate: err.data?.details?.expiryDate || null
+            }
+          )
+        }
+      })
+  }, [paramJobId, searchParams, jobs])
 
   // Search input and autocomplete state
   const [keywordInput, setKeywordInput] = useState('')
@@ -2388,6 +2428,48 @@ export function FindJobs() {
       {/* DETAILS / APPLY MODAL */}
       {selectedJob && (
         <JobModal job={selectedJob} onClose={() => setSelectedJob(null)} />
+      )}
+
+      {/* EXPIRED / UNAVAILABLE DIRECT LINK NOTICE */}
+      {expiredNoticeJob && (
+        <Modal
+          title="Job Posting No Longer Active"
+          onClose={() => {
+            setExpiredNoticeJob(null)
+            if (searchParams.get('job')) {
+              searchParams.delete('job')
+              setSearchParams(searchParams)
+            }
+          }}
+        >
+          <div className="stack" style={{ gap: 12 }}>
+            <span className="rc-badge bad" style={{ alignSelf: 'flex-start' }}>
+              {expiredNoticeJob.status || 'Expired'}
+            </span>
+            <h3 style={{ margin: 0 }}>{expiredNoticeJob.title}</h3>
+            <p className="muted" style={{ margin: 0 }}>
+              {expiredNoticeJob.company}
+              {expiredNoticeJob.expiryDate ? ` · Expired on ${String(expiredNoticeJob.expiryDate).slice(0, 10)}` : ''}
+            </p>
+            <p style={{ fontSize: 13.5, color: '#344054', lineHeight: 1.55 }}>
+              This job posting has expired and is no longer accepting new applications. Historical applications you already submitted remain saved in My Applications.
+            </p>
+            <div className="row end">
+              <Btn
+                v="primary"
+                onClick={() => {
+                  setExpiredNoticeJob(null)
+                  if (searchParams.get('job')) {
+                    searchParams.delete('job')
+                    setSearchParams(searchParams)
+                  }
+                }}
+              >
+                Browse Active Opportunities
+              </Btn>
+            </div>
+          </div>
+        </Modal>
       )}
     </div>
   )

@@ -11,14 +11,20 @@ import AdminJobSeekersTab from '../../components/admin/AdminJobSeekersTab.jsx'
 import AdminApplicationsTab from '../../components/admin/AdminApplicationsTab.jsx'
 import AdminAnalyticsTab from '../../components/admin/AdminAnalyticsTab.jsx'
 import AdminGovernanceTab from '../../components/admin/AdminGovernanceTab.jsx'
+import AdminUsersTab from '../../components/admin/AdminUsersTab.jsx'
+import AdminSupportTab from '../../components/admin/AdminSupportTab.jsx'
+import AdminSettingsTab from '../../components/admin/AdminSettingsTab.jsx'
 
 const ADMIN_TABS = [
   'Overview',
+  'Users',
   'Jobs',
   'Recruiters',
   'Job Seekers',
   'Applications',
+  'Support & FAQs',
   'Analytics',
+  'Platform Settings',
   'Activity & Governance'
 ]
 
@@ -115,6 +121,15 @@ export default function SuperAdmin() {
           />
         )}
 
+        {activeTab === 'Users' && (
+          <AdminUsersTab
+            isSuperAdmin={isSuperAdmin}
+            onNotify={notify}
+            onRequestConfirm={setConfirmDialog}
+            onRefreshDashboard={loadDashboard}
+          />
+        )}
+
         {activeTab === 'Jobs' && (
           <AdminJobsTab
             onNotify={notify}
@@ -148,7 +163,22 @@ export default function SuperAdmin() {
           />
         )}
 
+        {activeTab === 'Support & FAQs' && (
+          <AdminSupportTab
+            onNotify={notify}
+            onRequestConfirm={setConfirmDialog}
+            onRefreshDashboard={loadDashboard}
+          />
+        )}
+
         {activeTab === 'Analytics' && <AdminAnalyticsTab />}
+
+        {activeTab === 'Platform Settings' && (
+          <AdminSettingsTab
+            isSuperAdmin={isSuperAdmin}
+            onNotify={notify}
+          />
+        )}
 
         {activeTab === 'Activity & Governance' && (
           <AdminGovernanceTab

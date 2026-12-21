@@ -11,7 +11,7 @@ import {
   CURRENCIES
 } from '../../utils/jobConstants.js'
 
-const TABS = ['All', 'Active', 'Draft', 'Expired', 'Closed', 'Paused']
+const TABS = ['All', 'Active', 'Expiring Soon', 'Expired', 'Paused', 'Pending', 'Draft', 'Closed', 'Rejected']
 
 export default function ManageJobs({ basePath = '/recruiter' }) {
   const navigate = useNavigate()
@@ -19,8 +19,10 @@ export default function ManageJobs({ basePath = '/recruiter' }) {
   const [search, setSearch] = useState('')
   const [jobs, setJobs] = useState([])
   const [loadingJobs, setLoadingJobs] = useState(true)
+  const [loadError, setLoadError] = useState('')
   const [overallAnalytics, setOverallAnalytics] = useState(null)
   const [notice, setNotice] = useState('')
+  const [noticeTone, setNoticeTone] = useState('ok')
 
   // Modals
   const [editJob, setEditJob] = useState(null)
@@ -31,29 +33,44 @@ export default function ManageJobs({ basePath = '/recruiter' }) {
   const [notes, setNotes] = useState('')
   const [codeMsg, setCodeMsg] = useState('')
   const [analyticsJob, setAnalyticsJob] = useState(null)
+  const [renewModalJob, setRenewModalJob] = useState(null)
+  const [renewDays, setRenewDays] = useState(30)
+  const [renewNotes, setRenewNotes] = useState('')
+  const [renewing, setRenewing] = useState(false)
+  const [page, setPage] = useState(1)
+  const PAGE_SIZE = 8
 
-  const notify = (msg) => {
+  const notify = (msg, msgTone = 'ok') => {
+    setNoticeTone(msgTone)
     setNotice(msg)
     setTimeout(() => setNotice(''), 3500)
   }
 
   const loadJobs = async () => {
+    setLoadingJobs(true)
+    setLoadError('')
     try {
       if (getAuthToken() && api.getAdminJobsMain) {
-        const res = await api.getAdminJobsMain().catch(() => null)
-        if (res && Array.isArray(res.jobs)) {
-          setJobs(res.jobs)
-        } else {
-          const fallback = await api.getJobs()
-          if (Array.isArray(fallback)) setJobs(fallback)
+        try {
+          const res = await api.getAdminJobsMain({ limit: 100 })
+          if (res && Array.isArray(res.jobs)) {
+            setJobs(res.jobs)
+          }
+        } catch (err) {
+          if (err?.status === 404) {
+            const fallback = await api.getJobs({ scope: 'recruiter' })
+            if (Array.isArray(fallback)) setJobs(fallback)
+          } else {
+            throw err
+          }
         }
         api.getJobAnalytics().then(a => a?.analytics && setOverallAnalytics(a.analytics)).catch(() => {})
       } else {
-        const data = await api.getJobs()
+        const data = await api.getJobs({ scope: 'recruiter' })
         if (Array.isArray(data)) setJobs(data)
       }
     } catch (err) {
-      console.warn('ManageJobs load error:', err)
+      setLoadError(err.message || 'Could not load company jobs.')
     } finally {
       setLoadingJobs(false)
     }
@@ -65,21 +82,44 @@ export default function ManageJobs({ basePath = '/recruiter' }) {
 
   const getJobKey = (j) => j.id ?? j._id
 
-  const toggleStatus = async (j) => {
+  const handleStatusTransition = async (j, targetStatus) => {
     const key = getJobKey(j)
-    const isCurrentlyOpen = j.isActive !== false && (j.status === 'Active' || j.status === 'Open' || !j.status)
-    const nextStatus = isCurrentlyOpen ? 'Closed' : 'Active'
     try {
-      if (isCurrentlyOpen) {
-        await api.closeJobMain(key).catch(() => api.updateJob(key, { status: 'Closed', isActive: false }))
-      } else {
-        await api.openJobMain(key).catch(() => api.updateJob(key, { status: 'Active', isActive: true }))
-      }
-      setJobs(prev => prev.map(item => getJobKey(item) === key ? { ...item, status: nextStatus, isActive: !isCurrentlyOpen } : item))
-      notify(`"${j.title}" marked as ${nextStatus}.`)
+      const updated = await api.updateJobStatus(key, targetStatus)
+      const nextObj = updated?.job || updated
+      setJobs(prev => prev.map(item => getJobKey(item) === key ? { ...item, ...nextObj, status: targetStatus } : item))
+      notify(`"${j.title}" moved to ${targetStatus}.`)
     } catch (err) {
-      notify(err.message || 'Could not update job status')
+      notify(err.message || `Could not update status to ${targetStatus}`)
     }
+  }
+
+  const handleRenewSubmit = async (e) => {
+    e.preventDefault()
+    if (!renewModalJob) return
+    const key = getJobKey(renewModalJob)
+    setRenewing(true)
+    try {
+      const res = await api.renewJob(key, {
+        expiryDurationDays: Number(renewDays) || 30,
+        notes: renewNotes.trim()
+      })
+      const renewedJob = res?.job || res
+      setJobs(prev => prev.map(item => getJobKey(item) === key ? { ...item, ...renewedJob } : item))
+      setRenewModalJob(null)
+      setRenewNotes('')
+      notify(`"${renewModalJob.title}" renewed for ${renewDays} days (Status: ${renewedJob.status || 'Active'}).`)
+    } catch (err) {
+      notify(err.message || 'Could not renew job posting.')
+    } finally {
+      setRenewing(false)
+    }
+  }
+
+  const toggleStatus = async (j) => {
+    const st = j.effectiveStatus || j.status || (j.isActive === false ? 'Closed' : 'Active')
+    const target = st === 'Active' ? 'Closed' : 'Active'
+    return handleStatusTransition(j, target)
   }
 
   const handleDeleteJob = async (j) => {
@@ -128,8 +168,21 @@ export default function ManageJobs({ basePath = '/recruiter' }) {
   const saveEditJob = async (e) => {
     e.preventDefault()
     if (!editJob) return
+    if (!editJob.title.trim()) {
+      notify('Job title is required.', 'bad')
+      return
+    }
+    const salMin = Number(editJob.salaryMin) || 0
+    const salMax = Number(editJob.salaryMax) || 0
+    if (salMax > 0 && salMin > salMax) {
+      notify('Salary max must be greater than or equal to salary min.', 'bad')
+      return
+    }
     const key = getJobKey(editJob)
     setSavingEdit(true)
+    const preservedStatus = editJob.status && !['Active', 'Closed'].includes(editJob.status)
+      ? editJob.status
+      : (editJob.isActive ? 'Active' : 'Closed')
     const payload = {
       title: editJob.title.trim(),
       company: editJob.company.trim(),
@@ -146,8 +199,8 @@ export default function ManageJobs({ basePath = '/recruiter' }) {
       location: editJob.location.trim(),
       loc: editJob.location.trim(),
       openings: Math.max(1, Number(editJob.openings) || 1),
-      salaryMin: Number(editJob.salaryMin) || 0,
-      salaryMax: Number(editJob.salaryMax) || 0,
+      salaryMin: salMin,
+      salaryMax: salMax,
       salaryCurrency: editJob.salaryCurrency || 'INR',
       pay: editJob.pay,
       minimumCGPA: Number(editJob.minimumCGPA) || 0,
@@ -161,20 +214,28 @@ export default function ManageJobs({ basePath = '/recruiter' }) {
       featured: Boolean(editJob.featured),
       verified: Boolean(editJob.verified),
       isActive: Boolean(editJob.isActive),
-      status: editJob.isActive ? 'Active' : 'Closed'
+      status: preservedStatus
     }
 
     try {
       if (getAuthToken() && api.updateJobMain) {
-        await api.updateJobMain(key, payload).catch(() => api.updateJob(key, payload))
+        try {
+          await api.updateJobMain(key, payload)
+        } catch (err) {
+          if (err?.status === 404 && api.updateJob) {
+            await api.updateJob(key, payload)
+          } else {
+            throw err
+          }
+        }
       } else {
         await api.updateJob(key, payload)
       }
       setJobs(prev => prev.map(item => getJobKey(item) === key ? { ...item, ...payload } : item))
       setEditJob(null)
-      notify(`Updated "${payload.title}" successfully.`)
+      notify(`Updated "${payload.title}" successfully.`, 'ok')
     } catch (err) {
-      notify(err.message || 'Could not update job')
+      notify(err.message || 'Could not update job', 'bad')
     } finally {
       setSavingEdit(false)
     }
@@ -241,20 +302,61 @@ export default function ManageJobs({ basePath = '/recruiter' }) {
   const filteredJobs = useMemo(() => {
     const q = search.trim().toLowerCase()
     return jobs.filter((j) => {
-      const st = j.status || (j.isActive === false ? 'Closed' : 'Active')
-      const matchesTab = tab === 'All' || st.toLowerCase() === tab.toLowerCase()
+      const st = j.effectiveStatus || j.status || (j.isActive === false ? 'Closed' : 'Active')
+      const matchesTab =
+        tab === 'All'
+          ? true
+          : tab === 'Expiring Soon'
+            ? Boolean(j.expiringSoon)
+            : st.toLowerCase() === tab.toLowerCase()
       const matchesSearch = !q || `${j.title || ''} ${j.company || ''} ${j.category || j.dept || ''} ${j.location || j.loc || ''}`.toLowerCase().includes(q)
       return matchesTab && matchesSearch
     })
   }, [jobs, tab, search])
 
-  const activeCount = jobs.filter(j => j.isActive !== false && j.status !== 'Closed' && j.status !== 'Draft').length
-  const totalAppsCount = overallAnalytics?.totalApplications ?? jobs.reduce((s, j) => s + (Number(j.apps ?? j.totalApplications) || 0), 0)
-  const totalViewsCount = overallAnalytics?.totalViews ?? jobs.reduce((s, j) => s + (Number(j.views ?? j.totalViews) || 0), 0)
+  const totalPages = Math.max(1, Math.ceil(filteredJobs.length / PAGE_SIZE))
+  const safePage = Math.min(page, totalPages)
+  const paginatedJobs = useMemo(() => {
+    const start = (safePage - 1) * PAGE_SIZE
+    return filteredJobs.slice(start, start + PAGE_SIZE)
+  }, [filteredJobs, safePage])
 
-  const rows = filteredJobs.map((j) => {
+  useEffect(() => {
+    setPage(1)
+  }, [tab, search])
+
+  const activeCount = jobs.filter(j => (j.effectiveStatus || j.status) === 'Active').length
+  const expiringSoonCount = jobs.filter(j => Boolean(j.expiringSoon)).length
+  const expiredCount = jobs.filter(j => (j.effectiveStatus || j.status) === 'Expired').length
+  const pausedOrClosedCount = jobs.filter(j => ['Paused', 'Closed'].includes(j.effectiveStatus || j.status)).length
+
+  const formatShortDate = (raw) => {
+    if (!raw) return '—'
+    const d = new Date(raw)
+    if (Number.isNaN(d.getTime())) return String(raw).slice(0, 10)
+    return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' })
+  }
+
+  const rows = paginatedJobs.map((j) => {
     const key = getJobKey(j)
-    const st = j.status || (j.isActive === false ? 'Closed' : 'Active')
+    const st = j.effectiveStatus || j.status || (j.isActive === false ? 'Closed' : 'Active')
+    const expRaw = j.expiryDate || j.applicationDeadline || j.deadline
+    const remDays = j.remainingDays
+    const remBadgeTone = remDays === null || remDays === undefined
+      ? ''
+      : remDays < 0
+        ? 'bad'
+        : remDays <= 3
+          ? 'warn'
+          : 'ok'
+    const remLabel = remDays === null || remDays === undefined
+      ? '—'
+      : remDays < 0
+        ? `Expired ${Math.abs(remDays)}d ago`
+        : remDays === 0
+          ? 'Expires today'
+          : `${remDays}d left`
+
     return [
       <div key={'t-' + key}>
         <b>{j.title}</b>
@@ -262,23 +364,48 @@ export default function ManageJobs({ basePath = '/recruiter' }) {
           {j.company || '7CodeArena'} · {j.workMode || j.mode || 'Remote'} · {j.location || j.loc || 'Remote'}
         </div>
       </div>,
-      <div>
-        <span>{j.category || j.dept || 'Engineering'}</span>
-        <div className="muted" style={{ fontSize: 11 }}>{j.employmentType || j.type || 'Full-Time'} · {j.experienceLevel || j.exp || 'Fresher'}</div>
+      <div key={'pub-' + key} style={{ fontSize: 12 }}>
+        <div>{formatShortDate(j.publishedAt || j.createdAt)}</div>
+        <span className="muted">{j.expiryDurationDays || 30}d cycle</span>
       </div>,
-      j.openings || 1,
-      <div>
+      <div key={'exp-' + key} style={{ fontSize: 12 }}>
+        <div>{formatShortDate(expRaw)}</div>
+        {Number(j.renewalCount || 0) > 0 && (
+          <span className="muted">Renewed ×{j.renewalCount}</span>
+        )}
+      </div>,
+      <Badge key={'rem-' + key} tone={remBadgeTone}>{remLabel}</Badge>,
+      <div key={'tr-' + key}>
         <b>{j.apps ?? j.totalApplications ?? 0}</b> apps
         <div className="muted" style={{ fontSize: 11 }}>{j.views ?? j.totalViews ?? 0} views</div>
       </div>,
-      (j.deadline || (typeof j.applicationDeadline === 'string' ? j.applicationDeadline.slice(0, 10) : '—')),
       <div key={'b-' + key} className="row wrap" style={{ gap: 4 }}>
-        <Badge tone={tone[st] || (st === 'Active' ? 'ok' : 'warn')}>{st}</Badge>
-        {j.featured && <Badge tone="warn">Featured</Badge>}
+        <Badge tone={tone[st] || (st === 'Active' ? 'ok' : st === 'Expired' ? 'bad' : 'warn')}>{st}</Badge>
+        {j.expiringSoon && <Badge tone="warn">Expiring Soon</Badge>}
       </div>,
       <div key={'a-' + key} className="row wrap" style={{ gap: 5 }}>
+        {(st === 'Expired' || st === 'Closed' || j.expiringSoon) && (
+          <Btn
+            v="sm primary"
+            onClick={() => {
+              setRenewModalJob(j)
+              setRenewDays(j.expiryDurationDays || 30)
+              setRenewNotes('')
+            }}
+          >
+            Renew Job
+          </Btn>
+        )}
+        {st === 'Active' && (
+          <Btn v="sm" onClick={() => handleStatusTransition(j, 'Paused')}>Pause</Btn>
+        )}
+        {st === 'Paused' && (
+          <Btn v="sm primary" onClick={() => handleStatusTransition(j, 'Active')}>Resume</Btn>
+        )}
+        {st !== 'Expired' && st !== 'Rejected' && (
+          <Btn v="sm" onClick={() => toggleStatus(j)}>{st === 'Active' ? 'Close' : 'Reopen'}</Btn>
+        )}
         <Btn v="sm" onClick={() => openEditModal(j)}>Edit</Btn>
-        <Btn v="sm" onClick={() => toggleStatus(j)}>{st === 'Active' || st === 'Open' ? 'Close' : 'Open'}</Btn>
         <Btn v="sm" onClick={() => openCodesModal(j)}>Codes</Btn>
         <Btn v="sm" onClick={() => openAnalytics(j)}>Stats</Btn>
         <Btn v="sm danger" onClick={() => handleDeleteJob(j)}>Delete</Btn>
@@ -288,18 +415,19 @@ export default function ManageJobs({ basePath = '/recruiter' }) {
 
   return (
     <>
-      <PageHead title="Job Admin Panel" sub="Create, update, open/close, delete jobs & manage 7CodeArena Eligibility Codes">
+      <PageHead title="Job Management & Expiry Control" sub="Manage active, expiring soon, expired, paused and closed jobs, renewals & eligibility codes">
         <Btn onClick={() => navigate(`${basePath}/applicants`)}>Review Applications</Btn>
         <Btn v="primary" onClick={() => navigate(`${basePath}/post-job`)}>+ Create New Job</Btn>
       </PageHead>
 
-      {notice && <p className="toast" role="status" style={{ marginBottom: 12 }}>{notice}</p>}
+      {loadError && <p className="rc-badge warn" role="alert" style={{ marginBottom: 12, padding: '8px 12px', borderRadius: 8 }}>{loadError}</p>}
+      {notice && <p className={noticeTone === 'bad' ? 'rc-badge bad' : 'toast'} role={noticeTone === 'bad' ? 'alert' : 'status'} style={{ marginBottom: 12, padding: '8px 12px', borderRadius: 8 }}>{notice}</p>}
 
       <div className="grid4" style={{ marginBottom: 14 }}>
-        <Stat label="Total Jobs" value={jobs.length} note={`${activeCount} currently active`} tone="ok" />
-        <Stat label="Active Requisitions" value={activeCount} note={`${jobs.length - activeCount} closed / draft`} />
-        <Stat label="Total Applications" value={totalAppsCount} note="Across all jobs" tone="ok" />
-        <Stat label="Total Job Views" value={totalViewsCount} note={totalViewsCount > 0 ? `${Math.round((totalAppsCount / totalViewsCount) * 100)}% avg apply` : 'Live tracking'} />
+        <Stat label="Active Jobs" value={activeCount} note={`${jobs.length} total posted`} tone="ok" />
+        <Stat label="Expiring Soon" value={expiringSoonCount} note="Within 5 days" tone={expiringSoonCount ? 'warn' : 'ok'} />
+        <Stat label="Expired Jobs" value={expiredCount} note="Ready for renewal" tone={expiredCount ? 'bad' : 'info'} />
+        <Stat label="Paused / Closed" value={pausedOrClosedCount} note="Temporarily inactive" />
       </div>
 
       <Card>
@@ -313,8 +441,23 @@ export default function ManageJobs({ basePath = '/recruiter' }) {
             style={{ maxWidth: 280 }}
           />
         </div>
-        {rows.length ? (
-          <Table cols={['Role & Company', 'Category & Type', 'Openings', 'Traction', 'Deadline', 'Status', 'Admin Actions']} rows={rows} />
+        {loadingJobs ? (
+          <p className="muted">Loading jobs and expiry schedules...</p>
+        ) : rows.length ? (
+          <>
+            <Table cols={['Job Title & Company', 'Posted', 'Expiry Date', 'Remaining', 'Traction', 'Status', 'Actions']} rows={rows} />
+            {totalPages > 1 && (
+              <div className="pagination-bar">
+                <span className="muted" style={{ fontSize: 12.5 }}>
+                  Page <strong>{safePage}</strong> of <strong>{totalPages}</strong> · {filteredJobs.length} matching jobs
+                </span>
+                <div className="row" style={{ gap: 6 }}>
+                  <Btn v="sm" disabled={safePage <= 1} onClick={() => setPage(p => Math.max(1, p - 1))}>Previous</Btn>
+                  <Btn v="sm" disabled={safePage >= totalPages} onClick={() => setPage(p => Math.min(totalPages, p + 1))}>Next</Btn>
+                </div>
+              </div>
+            )}
+          </>
         ) : (
           <p className="empty">No {tab.toLowerCase()} jobs match your filter. Create a new job to get started.</p>
         )}
@@ -473,6 +616,39 @@ export default function ManageJobs({ basePath = '/recruiter' }) {
               ))}
             </div>
           </div>
+        </Modal>
+      )}
+      {renewModalJob && (
+        <Modal title={`Renew Job · ${renewModalJob.title}`} onClose={() => setRenewModalJob(null)}>
+          <form onSubmit={handleRenewSubmit} className="stack" style={{ gap: 14 }}>
+            <p className="muted" style={{ margin: 0, fontSize: 13 }}>
+              Renewing preserves all job details and existing {renewModalJob.apps ?? renewModalJob.totalApplications ?? 0} applications while calculating a fresh UTC expiry date.
+            </p>
+            <Field label="Select New Expiry Duration">
+              <select value={renewDays} onChange={(e) => setRenewDays(Number(e.target.value))}>
+                <option value={15}>15 Days</option>
+                <option value={30}>30 Days (Default)</option>
+                <option value={45}>45 Days</option>
+                <option value={60}>60 Days</option>
+              </select>
+            </Field>
+            <div className="rc-badge info" style={{ alignSelf: 'flex-start' }}>
+              New Expiry Date (UTC): {new Date(Date.now() + Number(renewDays) * 86400000).toISOString().slice(0, 10)}
+            </div>
+            <Field label="Renewal Notes (optional)" wide>
+              <input
+                value={renewNotes}
+                onChange={(e) => setRenewNotes(e.target.value)}
+                placeholder="e.g. Extending hiring window for Q1 cohort"
+              />
+            </Field>
+            <div className="row end" style={{ gap: 8 }}>
+              <Btn type="button" onClick={() => setRenewModalJob(null)}>Cancel</Btn>
+              <Btn v="primary" type="submit" disabled={renewing}>
+                {renewing ? 'Renewing...' : `Renew for ${renewDays} Days`}
+              </Btn>
+            </div>
+          </form>
         </Modal>
       )}
     </>

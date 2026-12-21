@@ -11,6 +11,9 @@ const roundSchema = new Schema({
 
 const campusDriveSchema = new Schema({
   id: { type: Schema.Types.Mixed, index: true },
+  ownerUid: { type: String, index: true, default: null },
+  companyId: { type: Schema.Types.Mixed, index: true, default: null },
+  companyName: { type: String, default: '' },
   title: { type: String, required: true, trim: true },
   colleges: { type: [String], default: [] },
   targetRoles: { type: [String], default: [] },

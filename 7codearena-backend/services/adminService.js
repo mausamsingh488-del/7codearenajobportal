@@ -1,7 +1,7 @@
 import { firebaseAuth, isFirebaseConfigured } from '../config/firebase.js'
 import { ALL_PERMISSIONS, RECRUITER_DEFAULT_PERMISSIONS } from '../config/permissions.js'
 import { ROLES, isSuperAdminRole } from '../config/roles.js'
-import { Application, AuditLog, Candidate, Company, Job, JobReport, User } from '../models/index.js'
+import { Application, AuditLog, Candidate, Company, Job, JobReport, Notification, Setting, Ticket, User } from '../models/index.js'
 import { isConnected } from '../config/db.js'
 import { logAdminAction } from '../utils/auditLogger.js'
 import { AppError } from '../utils/errors.js'
@@ -9,34 +9,31 @@ import {
   clean,
   cleanAll,
   getLocalCollection,
+  getSetting,
   getUserByUid,
   queryUsers,
   removeUser,
   saveLocalCollection,
+  setSetting,
   upsertUser
 } from '../utils/helpers.js'
 import { loadAllJobs, updateJobRecord } from './jobService.js'
-import { listLegacyApplications, updateApplicationRecord } from './jobApplicationService.js'
-import { listCollection, sameId } from './storageService.js'
+import { loadAllApplicationsForAdmin, updateApplicationRecord } from './jobApplicationService.js'
+import { createInCollection, findByAnyId, listCollection, sameId, updateByAnyId } from './storageService.js'
+import { getSchedulerStatus, runJobExpirySweep } from './jobExpiryScheduler.js'
+import {
+  calculateExpiryDate,
+  formatUtcDateOnly,
+  isJobExpired,
+  normalizeExpiryDuration,
+  resolveEffectiveJobStatus
+} from '../utils/jobExpiry.js'
+import { isPrivilegedAdmin } from '../utils/ownership.js'
+import { sanitizeUserPii } from '../utils/piiMasking.js'
+import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, paginateItems } from '../utils/pagination.js'
 
 function isJobPastDeadline(job) {
-  const raw = job?.applicationDeadline || job?.deadline
-  if (!raw || raw === '—') return false
-  const parsed = new Date(raw)
-  if (Number.isNaN(parsed.getTime())) return false
-  const endOfDay = new Date(parsed)
-  endOfDay.setHours(23, 59, 59, 999)
-  return endOfDay.getTime() < Date.now()
-}
-
-function resolveEffectiveJobStatus(job) {
-  const rawStatus = String(job?.status || 'Active').trim()
-  const lower = rawStatus.toLowerCase()
-  if (lower === 'rejected' || job?.approvalStatus === 'Rejected') return 'Rejected'
-  if (lower === 'pending' || job?.approvalStatus === 'Pending') return 'Pending'
-  if (lower === 'expired' || (isJobPastDeadline(job) && (lower === 'active' || lower === 'open'))) return 'Expired'
-  if (lower === 'closed' || job?.isActive === false) return 'Closed'
-  return 'Active'
+  return isJobExpired(job)
 }
 
 export async function getSuperAdminDashboardStats() {
@@ -59,17 +56,20 @@ export async function getSuperAdminDashboardStats() {
     queryUsers(User, { role: 'super_admin', limit: 1 }),
     queryUsers(User, { status: 'pending', limit: 1 }),
     loadAllJobs(),
-    listLegacyApplications(),
+    loadAllApplicationsForAdmin(),
     listCollection(JobReport, 'jobReports', { newest: true }),
     fetchAuditLogs({ page: 1, limit: 8 })
   ])
 
   const normalizedJobs = jobs.map((j) => ({ ...j, effectiveStatus: resolveEffectiveJobStatus(j) }))
   const activeJobs = normalizedJobs.filter((j) => j.effectiveStatus === 'Active').length
+  const expiringSoonJobs = normalizedJobs.filter((j) => Boolean(j.expiringSoon)).length
+  const pausedJobs = normalizedJobs.filter((j) => j.effectiveStatus === 'Paused').length
   const pendingJobApprovals = normalizedJobs.filter((j) => j.effectiveStatus === 'Pending').length
   const rejectedJobs = normalizedJobs.filter((j) => j.effectiveStatus === 'Rejected').length
   const closedJobs = normalizedJobs.filter((j) => j.effectiveStatus === 'Closed').length
   const expiredJobs = normalizedJobs.filter((j) => j.effectiveStatus === 'Expired').length
+  const totalRenewals = normalizedJobs.reduce((sum, j) => sum + (Number(j.renewalCount) || 0), 0)
   const reportedApplicationsCount = applications.filter((a) => Boolean(a.reported)).length
   const reportedJobsCount = reports.filter((r) => String(r.status || 'Under Review') === 'Under Review').length
 
@@ -101,10 +101,14 @@ export async function getSuperAdminDashboardStats() {
     pendingCompanies,
     totalJobs: jobs.length,
     activeJobs,
+    expiringSoonJobs,
+    pausedJobs,
     pendingJobApprovals,
     rejectedJobs,
     closedJobs,
     expiredJobs,
+    totalRenewals,
+    schedulerStatus: getSchedulerStatus(),
     totalApplications: applications.length,
     reportedJobsCount,
     reportedApplicationsCount,
@@ -162,12 +166,18 @@ export async function fetchAuditLogs({ page = 1, limit = 20, action = '', search
   }
 }
 
-export async function listAllUsers({ search = '', role, status, page = 1, limit = 50 } = {}) {
-  const safeLimit = Math.min(500, Math.max(1, parseInt(limit || '50', 10) || 50))
+export async function listAllUsers({ search = '', role, status, page = 1, limit = DEFAULT_PAGE_SIZE } = {}) {
+  const safeLimit = Math.min(MAX_PAGE_SIZE, Math.max(1, parseInt(limit || String(DEFAULT_PAGE_SIZE), 10) || DEFAULT_PAGE_SIZE))
   const safePage = Math.max(1, parseInt(page || '1', 10) || 1)
   const skip = (safePage - 1) * safeLimit
   const { users, total } = await queryUsers(User, { search, role, status, skip, limit: safeLimit })
-  return { users, total, page: safePage, totalPages: Math.max(1, Math.ceil(total / safeLimit)) }
+  return {
+    users: (users || []).map(sanitizeUserPii),
+    total,
+    page: safePage,
+    limit: safeLimit,
+    totalPages: Math.max(1, Math.ceil(total / safeLimit))
+  }
 }
 
 export async function listPendingRecruitersAndCompanies() {
@@ -175,7 +185,7 @@ export async function listPendingRecruitersAndCompanies() {
     queryUsers(User, { role: 'admin', status: 'pending', limit: 100 }),
     queryUsers(User, { role: 'recruiter', status: 'pending', limit: 100 })
   ])
-  return [...pendingRecruiters.users, ...pendingAdmins.users]
+  return [...pendingRecruiters.users, ...pendingAdmins.users].map(sanitizeUserPii)
 }
 
 export async function listAdminJobs({
@@ -207,7 +217,11 @@ export async function listAdminJobs({
 
   if (status && status !== 'All') {
     const target = status.toLowerCase()
-    enriched = enriched.filter((j) => j.effectiveStatus.toLowerCase() === target)
+    if (target === 'expiring soon' || target === 'expiring_soon') {
+      enriched = enriched.filter((j) => Boolean(j.expiringSoon))
+    } else {
+      enriched = enriched.filter((j) => j.effectiveStatus.toLowerCase() === target)
+    }
   }
 
   if (category && category !== 'All') {
@@ -241,6 +255,8 @@ export async function moderateAdminJob(jobId, payload = {}, actor = null, req = 
   const ACTION_STATUS_MAP = {
     approve: 'Active',
     activate: 'Active',
+    pause: 'Paused',
+    resume: 'Active',
     reject: 'Rejected',
     deactivate: 'Closed',
     close: 'Closed',
@@ -248,21 +264,41 @@ export async function moderateAdminJob(jobId, payload = {}, actor = null, req = 
   }
   const effectiveStatus = payload.status || ACTION_STATUS_MAP[String(payload.action || '').toLowerCase()]
   const updates = {}
+  const now = new Date()
+  const nowIso = now.toISOString()
+
   if (effectiveStatus) {
     updates.status = effectiveStatus === 'Open' ? 'Active' : effectiveStatus
     if (updates.status === 'Active') {
+      const duration = normalizeExpiryDuration(payload.expiryDurationDays)
       updates.isActive = true
       updates.approvalStatus = 'Approved'
       updates.rejectionReason = ''
+      updates.expiredAt = null
+      updates.pausedAt = null
+      updates.closedAt = null
+      if (!payload.preserveExpiry) {
+        const expDate = calculateExpiryDate(now, duration)
+        updates.publishedAt = nowIso
+        updates.expiryDurationDays = duration
+        updates.expiryDate = expDate.toISOString()
+        updates.deadline = formatUtcDateOnly(expDate)
+        updates.applicationDeadline = updates.expiryDate
+      }
     } else if (updates.status === 'Pending') {
       updates.isActive = false
       updates.approvalStatus = 'Pending'
+    } else if (updates.status === 'Paused') {
+      updates.isActive = false
+      updates.pausedAt = nowIso
     } else if (updates.status === 'Rejected') {
       updates.isActive = false
       updates.approvalStatus = 'Rejected'
       if (payload.reason) updates.rejectionReason = payload.reason
     } else if (updates.status === 'Closed' || updates.status === 'Expired') {
       updates.isActive = false
+      if (updates.status === 'Expired') updates.expiredAt = nowIso
+      else updates.closedAt = nowIso
     }
   }
   if (payload.isActive !== undefined) {
@@ -343,7 +379,7 @@ export async function listAdminRecruiters({ page = 1, limit = 10, search = '', s
   const totalPages = Math.max(1, Math.ceil(total / safeLimit))
   const start = (safePage - 1) * safeLimit
   return {
-    recruiters: combined.slice(start, start + safeLimit),
+    recruiters: combined.slice(start, start + safeLimit).map(sanitizeUserPii),
     total,
     page: safePage,
     limit: safeLimit,
@@ -364,7 +400,7 @@ export async function listAdminJobSeekers({
   const [{ users: seekerUsers }, candidates, applications, reports] = await Promise.all([
     queryUsers(User, { role: 'user', limit: 500 }),
     listCollection(Candidate, 'candidates', { newest: false }),
-    listLegacyApplications(),
+    loadAllApplicationsForAdmin(),
     listCollection(JobReport, 'jobReports', { newest: true })
   ])
 
@@ -416,7 +452,7 @@ export async function listAdminJobSeekers({
   const totalPages = Math.max(1, Math.ceil(total / safeLimit))
   const start = (safePage - 1) * safeLimit
   return {
-    jobSeekers: combined.slice(start, start + safeLimit),
+    jobSeekers: combined.slice(start, start + safeLimit).map(sanitizeUserPii),
     total,
     page: safePage,
     limit: safeLimit,
@@ -430,9 +466,10 @@ export async function moderateAdminApplication(applicationId, payload = {}, acto
   if (payload.flaggedReason !== undefined) updates.flaggedReason = String(payload.flaggedReason || '')
   if (payload.status) updates.status = payload.status
   if (payload.adminNotes !== undefined) updates.adminNotes = String(payload.adminNotes || '')
+  if (payload.override !== undefined) updates.override = Boolean(isPrivilegedAdmin(actor) && payload.override)
   updates.reviewedBy = actor?.email || actor?.name || 'Admin'
 
-  const updated = await updateApplicationRecord(applicationId, updates)
+  const updated = await updateApplicationRecord(applicationId, updates, actor)
 
   await logAdminAction({
     action: 'APPLICATION_MODERATED',
@@ -490,7 +527,7 @@ export async function moderateJobReport(reportId, payload = {}, actor = null, re
 export async function getPlatformAnalytics() {
   const [jobs, applications, usersRes, reports] = await Promise.all([
     loadAllJobs(),
-    listLegacyApplications(),
+    loadAllApplicationsForAdmin(),
     queryUsers(User, { limit: 1000 }),
     listCollection(JobReport, 'jobReports', { newest: true })
   ])
@@ -658,13 +695,23 @@ export async function updateUserApprovalStatus(targetUid, status, actor, req = n
 
   const updated = await upsertUser(User, existing.uid || targetUid, updates)
 
-  if (isConnected && (existing.role === 'recruiter' || existing.role === 'admin')) {
+  if (existing.role === 'recruiter' || existing.role === 'admin') {
     const companyStatus =
-      status === 'approved' ? 'Verified' : status === 'rejected' ? 'Rejected' : 'Pending'
-    await Company.updateMany(
-      { ownerUid: existing.uid },
-      { $set: { status: companyStatus, verified: status === 'approved' } }
-    ).catch(() => {})
+      status === 'approved' ? 'Verified' : status === 'rejected' ? 'Rejected' : status === 'suspended' ? 'Suspended' : 'Pending'
+    if (isConnected) {
+      await Company.updateMany(
+        { ownerUid: existing.uid },
+        { $set: { status: companyStatus, verified: status === 'approved' } }
+      ).catch(() => {})
+    }
+    const companySetting = await getSetting(Setting, `company_${existing.uid}`, null)
+    if (companySetting) {
+      await setSetting(Setting, `company_${existing.uid}`, {
+        ...companySetting,
+        status: companyStatus,
+        verified: status === 'approved'
+      })
+    }
   }
 
   if (isFirebaseConfigured && firebaseAuth && existing.uid) {
@@ -703,4 +750,176 @@ export async function removeUserAccount(targetUid, actor, req = null) {
   })
 
   return { deletedUid: existing.uid || targetUid }
+}
+
+const DEFAULT_PLATFORM_SETTINGS = {
+  requireJobApproval: false,
+  requireRecruiterApproval: true,
+  defaultJobExpiryDays: 30,
+  maxActiveJobsPerRecruiter: 25,
+  allowPublicRegistration: true,
+  maintenanceBanner: ''
+}
+
+export async function listAdminTickets({ page = 1, limit = DEFAULT_PAGE_SIZE, status = 'All', category = 'All', search = '' } = {}) {
+  let all = await listCollection(Ticket, 'tickets', { newest: true })
+  if (status && status !== 'All') {
+    const s = status.toLowerCase()
+    all = all.filter((t) => String(t.status || 'Open').toLowerCase() === s)
+  }
+  if (category && category !== 'All') {
+    const c = category.toLowerCase()
+    all = all.filter((t) => String(t.category || 'General').toLowerCase() === c)
+  }
+  if (search && search.trim()) {
+    const q = search.trim().toLowerCase()
+    all = all.filter((t) =>
+      `${t.id || ''} ${t.subject || ''} ${t.userEmail || ''} ${t.category || ''} ${t.desc || ''}`
+        .toLowerCase()
+        .includes(q)
+    )
+  }
+  const paged = paginateItems(all, { page, limit }, { defaultLimit: DEFAULT_PAGE_SIZE, maxLimit: MAX_PAGE_SIZE })
+  return {
+    tickets: paged.items,
+    total: paged.total,
+    page: paged.page,
+    limit: paged.limit,
+    totalPages: paged.totalPages
+  }
+}
+
+export async function updateAdminTicket(ticketId, payload = {}, actor = null, req = null) {
+  const existing = await findByAnyId(Ticket, 'tickets', ticketId)
+  if (!existing) throw new AppError('Support ticket not found', 404)
+
+  const updates = {
+    status: payload.status,
+    adminNotes: payload.adminNotes !== undefined ? String(payload.adminNotes) : (existing.adminNotes || ''),
+    reviewedBy: actor?.email || actor?.name || 'Admin',
+    updatedAt: new Date().toISOString()
+  }
+  if (payload.status === 'Resolved' || payload.status === 'Closed') {
+    updates.resolvedAt = updates.updatedAt
+  }
+
+  const updated = await updateByAnyId(Ticket, 'tickets', ticketId, updates)
+
+  if (existing.ownerUid) {
+    try {
+      const notifs = await listCollection(Notification, 'notifications', { newest: true })
+      const maxId = notifs.reduce((m, n) => Math.max(m, Number(n.id) || 0), 0)
+      await createInCollection(Notification, 'notifications', {
+        id: maxId + 1,
+        recipientUid: existing.ownerUid,
+        title: `Support ticket ${existing.id || ticketId} updated to "${payload.status}"`,
+        read: false,
+        time: 'Just now'
+      }, { prepend: true })
+    } catch {}
+  }
+
+  await logAdminAction({
+    action: 'TICKET_UPDATED',
+    req,
+    metadata: { ticketId: existing.id || ticketId, status: payload.status }
+  })
+
+  return updated
+}
+
+export async function listAdminReports({ page = 1, limit = DEFAULT_PAGE_SIZE, status = 'All', search = '' } = {}) {
+  let reports = await listCollection(JobReport, 'jobReports', { newest: true })
+  if (status && status !== 'All') {
+    const s = status.toLowerCase()
+    reports = reports.filter((r) => String(r.status || 'Under Review').toLowerCase() === s)
+  }
+  if (search && search.trim()) {
+    const q = search.trim().toLowerCase()
+    reports = reports.filter((r) =>
+      `${r.jobTitle || ''} ${r.company || ''} ${r.reason || ''} ${r.details || ''}`
+        .toLowerCase()
+        .includes(q)
+    )
+  }
+  const paged = paginateItems(reports, { page, limit }, { defaultLimit: DEFAULT_PAGE_SIZE, maxLimit: MAX_PAGE_SIZE })
+  return {
+    reports: paged.items,
+    total: paged.total,
+    page: paged.page,
+    limit: paged.limit,
+    totalPages: paged.totalPages
+  }
+}
+
+export async function getPlatformSettings() {
+  const saved = await getSetting(Setting, 'platform_settings', {})
+  return { ...DEFAULT_PLATFORM_SETTINGS, ...(saved || {}) }
+}
+
+export async function updatePlatformSettings(payload = {}, actor = null, req = null) {
+  const current = await getPlatformSettings()
+  const next = {
+    ...current,
+    ...payload,
+    updatedAt: new Date().toISOString(),
+    updatedBy: actor?.email || actor?.uid || 'SuperAdmin'
+  }
+  await setSetting(Setting, 'platform_settings', next)
+
+  await logAdminAction({
+    action: 'PLATFORM_SETTINGS_UPDATED',
+    req,
+    metadata: {
+      requireJobApproval: next.requireJobApproval,
+      requireRecruiterApproval: next.requireRecruiterApproval,
+      defaultJobExpiryDays: next.defaultJobExpiryDays
+    }
+  })
+
+  return next
+}
+
+export async function listAdminSubscriptions({ page = 1, limit = DEFAULT_PAGE_SIZE, search = '' } = {}) {
+  const [{ users: recruiters }, { users: admins }, companies] = await Promise.all([
+    queryUsers(User, { role: 'recruiter', limit: 500 }),
+    queryUsers(User, { role: 'admin', limit: 500 }),
+    listCollection(Company, 'companies', { newest: true })
+  ])
+
+  let rows = await Promise.all(
+    [...recruiters, ...admins].map(async (account) => {
+      const uid = account.uid || account._id
+      const compDoc = companies.find((c) => sameId(c.ownerUid, uid))
+      const compSetting = compDoc ? null : await getSetting(Setting, `company_${uid}`, null)
+      const sub = compDoc?.subscription || compSetting?.subscription || { plan: 'Starter', status: 'Active', updatedAt: null }
+      return {
+        uid,
+        name: account.name,
+        email: account.email,
+        companyName: account.companyName || compDoc?.name || compSetting?.name || account.name,
+        role: account.role,
+        accountStatus: account.status,
+        plan: sub.plan || 'Starter',
+        subscriptionStatus: sub.status || 'Active',
+        updatedAt: sub.updatedAt || null
+      }
+    })
+  )
+
+  if (search && search.trim()) {
+    const q = search.trim().toLowerCase()
+    rows = rows.filter((r) =>
+      `${r.name || ''} ${r.email || ''} ${r.companyName || ''} ${r.plan || ''}`.toLowerCase().includes(q)
+    )
+  }
+
+  const paged = paginateItems(rows, { page, limit }, { defaultLimit: DEFAULT_PAGE_SIZE, maxLimit: MAX_PAGE_SIZE })
+  return {
+    subscriptions: paged.items,
+    total: paged.total,
+    page: paged.page,
+    limit: paged.limit,
+    totalPages: paged.totalPages
+  }
 }

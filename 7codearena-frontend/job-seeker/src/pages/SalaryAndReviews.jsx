@@ -11,7 +11,13 @@ function formatINR(num) {
 export default function SalaryAndReviews() {
   const [insights, setInsights] = useState(null)
   const [reviews, setReviews] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
   const [companyFilter, setCompanyFilter] = useState('All')
+  const [difficultyFilter, setDifficultyFilter] = useState('All')
+  const [reviewSearch, setReviewSearch] = useState('')
+  const [reviewPage, setReviewPage] = useState(1)
+  const REVIEWS_PER_PAGE = 6
   const [tab, setTab] = useState('salary') // 'salary' | 'reviews'
   const [showReviewForm, setShowReviewForm] = useState(false)
   const [toast, setToast] = useState('')
@@ -28,14 +34,27 @@ export default function SalaryAndReviews() {
   })
 
   const loadAll = async () => {
+    setLoading(true)
     try {
       const [ins, rev] = await Promise.allSettled([
         api.getSalaryInsights(),
         api.getReviews(companyFilter)
       ])
       if (ins.status === 'fulfilled' && ins.value) setInsights(ins.value)
-      if (rev.status === 'fulfilled' && Array.isArray(rev.value)) setReviews(rev.value)
-    } catch {}
+      if (rev.status === 'fulfilled') {
+        const revList = Array.isArray(rev.value) ? rev.value : (rev.value?.reviews || [])
+        setReviews(revList)
+      }
+      if (ins.status === 'rejected' && rev.status === 'rejected') {
+        setLoadError('Could not load salary benchmarks or company reviews.')
+      } else {
+        setLoadError('')
+      }
+    } catch (err) {
+      setLoadError(err.message || 'Could not load salary data.')
+    } finally {
+      setLoading(false)
+    }
   }
 
   useEffect(() => {
@@ -44,6 +63,10 @@ export default function SalaryAndReviews() {
 
   const handleSubmitReview = async (e) => {
     e.preventDefault()
+    if (!api.getAuthToken?.()) {
+      setToast('Error submitting review: Please sign in first.')
+      return
+    }
     try {
       const created = await api.createReview({
         ...form,
@@ -63,8 +86,17 @@ export default function SalaryAndReviews() {
   const maxCat = Math.max(1, ...(insights?.byCategory || []).map(c => c.avgAnnual))
   const maxCity = Math.max(1, ...(insights?.byCity || []).map(c => c.avgAnnual))
   const companies = ['All', ...new Set(reviews.map(r => r.company).filter(Boolean))]
-  const avgRating = reviews.length
-    ? (reviews.reduce((s, r) => s + Number(r.rating || 0), 0) / reviews.length).toFixed(1)
+  const filteredReviews = reviews.filter(r => {
+    if (difficultyFilter !== 'All' && String(r.interviewDifficulty || '') !== difficultyFilter) return false
+    const q = reviewSearch.trim().toLowerCase()
+    if (q && !`${r.company || ''} ${r.role || ''} ${r.pros || ''} ${r.cons || ''} ${r.interviewExperience || ''}`.toLowerCase().includes(q)) return false
+    return true
+  })
+  const totalReviewPages = Math.max(1, Math.ceil(filteredReviews.length / REVIEWS_PER_PAGE))
+  const safeReviewPage = Math.min(reviewPage, totalReviewPages)
+  const pagedReviews = filteredReviews.slice((safeReviewPage - 1) * REVIEWS_PER_PAGE, safeReviewPage * REVIEWS_PER_PAGE)
+  const avgRating = filteredReviews.length
+    ? (filteredReviews.reduce((s, r) => s + Number(r.rating || 0), 0) / filteredReviews.length).toFixed(1)
     : '—'
 
   return (
@@ -85,7 +117,9 @@ export default function SalaryAndReviews() {
         </div>
       </div>
 
-      {toast && <div className="rc-badge ok" role="status" style={{ alignSelf: 'flex-start', padding: '7px 14px' }}>{toast}</div>}
+      {loadError && <div className="rc-badge bad" role="alert" style={{ alignSelf: 'flex-start', padding: '7px 14px' }}>{loadError}</div>}
+      {loading && <div className="rc-badge info" style={{ alignSelf: 'flex-start', padding: '7px 14px' }}>Loading salary insights and reviews...</div>}
+      {toast && <div className={`rc-badge ${toast.startsWith('Error') ? 'bad' : 'ok'}`} role="status" style={{ alignSelf: 'flex-start', padding: '7px 14px' }}>{toast}</div>}
 
       {tab === 'salary' && (
         <>
@@ -157,13 +191,32 @@ export default function SalaryAndReviews() {
                 <span className="rc-badge ok">★ {avgRating} Avg Rating</span>
               </div>
               <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                <input
+                  type="search"
+                  value={reviewSearch}
+                  onChange={e => { setReviewSearch(e.target.value); setReviewPage(1) }}
+                  placeholder="Search reviews..."
+                  aria-label="Search reviews"
+                  className="inline"
+                />
                 <select
                   value={companyFilter}
-                  onChange={e => setCompanyFilter(e.target.value)}
+                  onChange={e => { setCompanyFilter(e.target.value); setReviewPage(1) }}
                   className="inline"
                   aria-label="Filter reviews by company"
                 >
                   {companies.map(c => <option key={c} value={c}>{c}</option>)}
+                </select>
+                <select
+                  value={difficultyFilter}
+                  onChange={e => { setDifficultyFilter(e.target.value); setReviewPage(1) }}
+                  className="inline"
+                  aria-label="Filter reviews by interview difficulty"
+                >
+                  <option value="All">All Difficulty</option>
+                  <option value="Easy">Easy</option>
+                  <option value="Moderate">Moderate</option>
+                  <option value="Hard">Hard</option>
                 </select>
                 <button type="button" className="rc-btn sm primary" onClick={() => setShowReviewForm(!showReviewForm)}>
                   {showReviewForm ? 'Close Form' : '+ Add Review & Interview Experience'}
@@ -230,32 +283,49 @@ export default function SalaryAndReviews() {
               </form>
             )}
 
-            <div className="rc-grid-2">
-              {reviews.map(r => (
-                <article key={r.id} className="rc-cand-card">
-                  <div className="rc-cand-top">
-                    <div>
-                      <strong style={{ fontSize: 15 }}>{r.company}</strong>
-                      <div style={{ fontSize: 12, color: '#667085' }}>{r.role} · By {r.reviewerName}</div>
+            {filteredReviews.length === 0 ? (
+              <div style={{ padding: 24, textAlign: 'center', color: '#667085', fontSize: 13 }}>
+                No company reviews match the selected filters.
+              </div>
+            ) : (
+              <>
+                <div className="rc-grid-2">
+                  {pagedReviews.map(r => (
+                    <article key={r.id} className="rc-cand-card">
+                      <div className="rc-cand-top">
+                        <div>
+                          <strong style={{ fontSize: 15 }}>{r.company}</strong>
+                          <div style={{ fontSize: 12, color: '#667085' }}>{r.role} · By {r.reviewerName}</div>
+                        </div>
+                        <span className="sk-stars">★ {r.rating}/5</span>
+                      </div>
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                        <span className="rc-badge info">Difficulty: {r.interviewDifficulty}</span>
+                        <span className="rc-badge ok">{r.offerStatus}</span>
+                      </div>
+                      <div style={{ fontSize: 12.5 }}>
+                        <strong style={{ color: '#067647' }}>Pros:</strong> {r.pros}
+                      </div>
+                      <div style={{ fontSize: 12.5 }}>
+                        <strong style={{ color: '#B42318' }}>Cons:</strong> {r.cons}
+                      </div>
+                      <div style={{ fontSize: 12.5, padding: 9, borderRadius: 8, background: '#F6F8FA', border: '1px solid #DDE3E8' }}>
+                        <strong>Interview Experience:</strong> {r.interviewExperience}
+                      </div>
+                    </article>
+                  ))}
+                </div>
+                {totalReviewPages > 1 && (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 14, fontSize: 12 }}>
+                    <span className="muted">Page {safeReviewPage} of {totalReviewPages}</span>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      <button type="button" className="rc-btn sm" disabled={safeReviewPage <= 1} onClick={() => setReviewPage(p => Math.max(1, p - 1))}>Prev</button>
+                      <button type="button" className="rc-btn sm" disabled={safeReviewPage >= totalReviewPages} onClick={() => setReviewPage(p => Math.min(totalReviewPages, p + 1))}>Next</button>
                     </div>
-                    <span className="sk-stars">★ {r.rating}/5</span>
                   </div>
-                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                    <span className="rc-badge info">Difficulty: {r.interviewDifficulty}</span>
-                    <span className="rc-badge ok">{r.offerStatus}</span>
-                  </div>
-                  <div style={{ fontSize: 12.5 }}>
-                    <strong style={{ color: '#067647' }}>Pros:</strong> {r.pros}
-                  </div>
-                  <div style={{ fontSize: 12.5 }}>
-                    <strong style={{ color: '#B42318' }}>Cons:</strong> {r.cons}
-                  </div>
-                  <div style={{ fontSize: 12.5, padding: 9, borderRadius: 8, background: '#F6F8FA', border: '1px solid #DDE3E8' }}>
-                    <strong>Interview Experience:</strong> {r.interviewExperience}
-                  </div>
-                </article>
-              ))}
-            </div>
+                )}
+              </>
+            )}
           </section>
         </>
       )}

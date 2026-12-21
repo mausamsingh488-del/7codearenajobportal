@@ -7,6 +7,7 @@ import { firebaseAuth, isFirebaseConfigured } from './config/firebase.js'
 import { getUserByEmail, upsertUser } from './utils/helpers.js'
 import { isSuperAdminRole } from './config/roles.js'
 import { createApp } from './app.js'
+import { startJobExpiryScheduler } from './services/jobExpiryScheduler.js'
 
 const app = createApp()
 
@@ -47,6 +48,7 @@ async function start() {
   }
 
   app.listen(ENV.PORT, () => {
+    startJobExpiryScheduler()
     console.log('=========================================')
     console.log('7CodeArena Backend Running! (Express + MongoDB)')
     console.log(`Port: ${ENV.PORT}`)

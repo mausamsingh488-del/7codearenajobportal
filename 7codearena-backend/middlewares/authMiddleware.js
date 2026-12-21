@@ -11,6 +11,7 @@ import {
 } from '../config/roles.js'
 import { User } from '../models/index.js'
 import { getUserByUid, upsertUser } from '../utils/helpers.js'
+import { redactSensitiveText } from './errorMiddleware.js'
 
 function parseCookies(cookieHeader = '') {
   const cookies = {}
@@ -177,7 +178,7 @@ export const verifyAuthToken = async (req, res, next) => {
 
     return next()
   } catch (err) {
-    console.error('[Auth Error] verifyAuthToken failure:', err)
+    console.error('[Auth Error] verifyAuthToken failure:', redactSensitiveText(err?.message || err))
     return res.status(500).json({
       success: false,
       error: 'Authentication internal error',

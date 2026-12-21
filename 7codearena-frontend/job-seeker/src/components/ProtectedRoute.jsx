@@ -1,5 +1,5 @@
 import React from 'react'
-import { Link } from 'react-router-dom'
+import { Link, Navigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext.jsx'
 
 export default function ProtectedRoute({
@@ -7,10 +7,20 @@ export default function ProtectedRoute({
   allowedRoles = [],
   requireVerifiedEmail = false,
   requireApproved = false,
-  onOpenAuth = () => {}
+  redirectTo = null,
+  onOpenAuth = null
 }) {
+  const location = useLocation()
   const { currentUser, userProfile, role, status, loading, resendVerificationEmail } = useAuth()
   const [resendStatus, setResendStatus] = React.useState('')
+
+  const triggerAuth = (mode = 'login', defaultRole = 'user') => {
+    if (typeof onOpenAuth === 'function') {
+      onOpenAuth(mode, defaultRole)
+    } else {
+      window.dispatchEvent(new CustomEvent('7ca-open-auth', { detail: { mode, defaultRole } }))
+    }
+  }
 
   if (loading) {
     return (
@@ -27,7 +37,7 @@ export default function ProtectedRoute({
         <h2>Sign In to Continue</h2>
         <p className="muted">You must be signed in to access this workspace of 7CodeArena.</p>
         <div className="auth-guard-actions">
-          <button type="button" onClick={() => onOpenAuth('login')} className="rc-btn primary">
+          <button type="button" onClick={() => triggerAuth('login', allowedRoles.includes('recruiter') ? 'recruiter' : 'user')} className="rc-btn primary">
             Sign In to Continue
           </button>
         </div>
@@ -71,6 +81,16 @@ export default function ProtectedRoute({
   }
 
   if (allowedRoles.length > 0 && role !== 'superadmin' && role !== 'super_admin' && !allowedRoles.includes(role)) {
+    const fallbackTarget = redirectTo || (role === 'recruiter' ? '/recruiter' : '/')
+    if (location.pathname !== fallbackTarget) {
+      return (
+        <Navigate
+          to={fallbackTarget}
+          replace
+          state={{ unauthorizedFrom: location.pathname, requiredRoles: allowedRoles }}
+        />
+      )
+    }
     return (
       <div className="auth-guard-card">
         <span className="rc-badge bad" style={{ marginBottom: 10 }}>403 · Access Restricted</span>
@@ -79,7 +99,7 @@ export default function ProtectedRoute({
           This section is reserved for <strong>{allowedRoles.join(' or ')}</strong> accounts. Your current role is <strong>{role}</strong>.
         </p>
         <div className="auth-guard-actions">
-          <Link to="/" className="rc-btn primary">Return to Home</Link>
+          <Link to={fallbackTarget} className="rc-btn primary">Return to Home</Link>
         </div>
       </div>
     )

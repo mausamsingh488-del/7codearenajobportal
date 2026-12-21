@@ -5,7 +5,8 @@ import { ROLES, isRecruiterOrAdminRole } from '../config/roles.js'
 import { Company, User } from '../models/index.js'
 import { logAuthEvent } from '../utils/auditLogger.js'
 import { AppError } from '../utils/errors.js'
-import { upsertUser } from '../utils/helpers.js'
+import { getUserByUid, upsertUser } from '../utils/helpers.js'
+import { getPlatformSettings } from './adminService.js'
 import { isConnected } from '../config/db.js'
 
 export async function registerUserProfile(payload, firebaseUser = null, req = null) {
@@ -26,19 +27,34 @@ export async function registerUserProfile(payload, firebaseUser = null, req = nu
   }
 
   const cleanEmail = String(email || '').trim().toLowerCase()
+  const isSuperAdminEmail = Boolean(ENV.SUPERADMIN_EMAIL && cleanEmail === ENV.SUPERADMIN_EMAIL)
+  const platformSettings = await getPlatformSettings()
+  if (platformSettings.allowPublicRegistration === false && !isSuperAdminEmail) {
+    const existingAccount = await getUserByUid(User, uid)
+    if (!existingAccount) {
+      throw new AppError('Public registration is currently disabled by an administrator.', 403)
+    }
+  }
+
   let finalRole = role
   let finalStatus = 'approved'
   let recruiterStatus = 'none'
   let permissions = []
 
-  if (ENV.SUPERADMIN_EMAIL && cleanEmail === ENV.SUPERADMIN_EMAIL) {
+  if (isSuperAdminEmail) {
     finalRole = 'superadmin'
     finalStatus = 'approved'
     recruiterStatus = 'approved'
-  } else if (role === ROLES.RECRUITER || role === ROLES.ADMIN) {
+  } else if (role === ROLES.ADMIN) {
     finalRole = role
-    finalStatus = 'pending' // Recruiter/company admins require superadmin approval
+    finalStatus = 'pending' // Admins always require superadmin approval
     recruiterStatus = 'pending'
+    permissions = [...RECRUITER_DEFAULT_PERMISSIONS]
+  } else if (role === ROLES.RECRUITER) {
+    finalRole = role
+    const needsApproval = platformSettings.requireRecruiterApproval !== false
+    finalStatus = needsApproval ? 'pending' : 'approved'
+    recruiterStatus = finalStatus
     permissions = [...RECRUITER_DEFAULT_PERMISSIONS]
   } else {
     finalRole = ROLES.JOB_SEEKER

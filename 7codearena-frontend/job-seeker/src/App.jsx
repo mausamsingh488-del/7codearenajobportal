@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react'
 import { Routes, Route } from 'react-router-dom'
 import Layout from './components/Layout.jsx'
+import ProtectedRoute from './components/ProtectedRoute.jsx'
+import { useAuth } from './context/AuthContext.jsx'
 import { api, getAuthToken } from './utils/api.js'
 
 // Seeker Pages
@@ -33,6 +35,7 @@ import { Assessments as RecruiterAssessments, Messages as RecruiterMessages } fr
 import { Company, Analytics, TeamMembers, Subscription, Settings as RecruiterSettings, Help as RecruiterHelp } from './pages/recruiter/Admin.jsx'
 
 export default function App() {
+  const { currentUser, isRecruiter } = useAuth()
   const [jobs, setJobs] = useState([])
   const [saved, setSaved] = useState([])
   const [apps, setApps] = useState([])
@@ -47,15 +50,16 @@ export default function App() {
 
   const loadData = async () => {
     try {
+      const hasToken = Boolean(currentUser && getAuthToken())
       const [jobsData, appsData, savedData, notifs, prof, cands, st, ints] = await Promise.allSettled([
         api.getJobs(),
-        api.getApplications(),
-        api.getSavedJobs(),
-        api.getNotifications(),
-        api.getProfile(),
-        api.getCandidates(),
-        api.getStats(),
-        api.getInterviews()
+        hasToken ? api.getApplications() : Promise.resolve([]),
+        hasToken ? api.getSavedJobs() : Promise.resolve([]),
+        hasToken ? api.getNotifications() : Promise.resolve([]),
+        hasToken ? api.getProfile() : Promise.resolve(null),
+        hasToken && isRecruiter ? api.getCandidates() : Promise.resolve([]),
+        hasToken ? (isRecruiter ? api.getRecruiterStats() : api.getStats()) : Promise.resolve(null),
+        hasToken ? api.getInterviews() : Promise.resolve([])
       ])
 
       if (jobsData.status === 'fulfilled' && Array.isArray(jobsData.value)) setJobs(jobsData.value)
@@ -78,33 +82,46 @@ export default function App() {
   }
 
   useEffect(() => {
+    if (!currentUser) {
+      setApps([])
+      setSaved([])
+      setProfile(null)
+      setCandidates([])
+      setInterviews([])
+      setStats(null)
+      setUnread(0)
+    }
     loadData()
     const interval = setInterval(loadData, 4000)
     return () => clearInterval(interval)
-  }, [])
+  }, [currentUser?.uid, isRecruiter])
 
   // Seeker actions
-  const toggleSave = (id) => {
+  const toggleSave = async (id) => {
+    if (!getAuthToken()) {
+      throw new Error('Please sign in to save jobs.')
+    }
+    const prevSaved = saved
     setSaved((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]))
-    api.toggleSaveJob(id).catch(err => console.error('Save job error:', err))
+    try {
+      const res = await api.toggleSaveJob(id)
+      if (res && Array.isArray(res.savedJobIds)) {
+        setSaved(res.savedJobIds)
+      }
+      return res
+    } catch (err) {
+      setSaved(prevSaved)
+      console.error('Save job error:', err)
+      throw err
+    }
   }
 
-  const apply = (job, details = {}) => {
-    const tempId = 'APP-' + (1001 + apps.length)
-    const newApp = {
-      id: tempId,
-      jobId: job.id,
-      status: 'Applied',
-      applied: 'Today',
-      updated: 'Today',
-      next: 'Wait for employer review',
-      resume: details.resumeFile?.name || details.resume || 'Master_Resume.pdf',
-      currentPhoto: details.currentPhotoFile?.name || ''
+  const apply = async (job, details = {}) => {
+    if (!getAuthToken()) {
+      throw new Error('Please sign in to apply for jobs.')
     }
-    setApps(prev => [newApp, ...prev])
-
     const useMultipartRoute = Boolean(details.resumeFile || details.currentPhotoFile || getAuthToken())
-    let reqPromise
+    let res
 
     if (useMultipartRoute) {
       const formData = new FormData()
@@ -130,18 +147,28 @@ export default function App() {
       }
       if (details.resumeFile) formData.append('resume', details.resumeFile)
       if (details.currentPhotoFile) formData.append('currentPhoto', details.currentPhotoFile)
-      reqPromise = api.applyToJob(formData)
+      res = await api.applyToJob(formData)
     } else {
-      reqPromise = api.apply(job.id, details)
+      res = await api.apply(job.id, details)
     }
 
-    reqPromise.then(res => {
-      if (res && res.id) {
-        setApps(prev => prev.map(a => a.id === tempId ? res : a))
-      }
-      loadData()
-    }).catch(err => console.error('Apply error:', err))
-    return tempId
+    const created = res?.application || res
+    if (created && created.id) {
+      setApps(prev => [created, ...prev.filter(a => a.id !== created.id)])
+    }
+    await loadData()
+    return created?.id || res?.id || ('APP-' + (1001 + apps.length))
+  }
+
+  const withdrawApplication = async (applicationId, reason = '') => {
+    if (!getAuthToken()) {
+      throw new Error('Please sign in to withdraw an application.')
+    }
+    const res = await api.withdrawApplication(applicationId, reason)
+    const updatedApp = res?.application || res
+    setApps(prev => prev.map(a => (a.id === applicationId ? { ...a, ...updatedApp, status: 'Withdrawn' } : a)))
+    await loadData()
+    return updatedApp
   }
 
   const deleteApplication = async (applicationId) => {
@@ -192,7 +219,9 @@ export default function App() {
     apps,
     setApps: handleSetApps,
     apply,
+    withdrawApplication,
     deleteApplication,
+    loadData,
     unread,
     setUnread,
     profile,
@@ -211,52 +240,52 @@ export default function App() {
         {/* =========================================
             JOB SEEKER ROUTES
             ========================================= */}
-        {/* Default route is Explore (Find Jobs) matching Image 2 */}
         <Route index element={<Dashboard />} />
         <Route path="explore" element={<FindJobs />} />
         <Route path="dashboard" element={<Dashboard />} />
-        <Route path="profile" element={<Profile />} />
-        <Route path="resume-studio" element={<ResumeStudio />} />
+        <Route path="profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
+        <Route path="resume-studio" element={<ProtectedRoute><ResumeStudio /></ProtectedRoute>} />
         <Route path="portfolio" element={<PublicProfile />} />
         <Route path="u/:slug" element={<PublicProfile />} />
         <Route path="jobs" element={<FindJobs />} />
+        <Route path="jobs/:jobId" element={<FindJobs />} />
         <Route path="smart-matches" element={<SmartMatches />} />
-        <Route path="job-alerts" element={<JobAlerts />} />
+        <Route path="job-alerts" element={<ProtectedRoute><JobAlerts /></ProtectedRoute>} />
         <Route path="salary-insights" element={<SalaryAndReviews />} />
-        <Route path="saved" element={<SavedJobs />} />
-        <Route path="applications" element={<Applications />} />
-        <Route path="interviews" element={<Interviews />} />
-        <Route path="referrals" element={<Referrals />} />
-        <Route path="documents" element={<Documents />} />
-        <Route path="certificates" element={<Certificates />} />
-        <Route path="messages" element={<Messages />} />
+        <Route path="saved" element={<ProtectedRoute><SavedJobs /></ProtectedRoute>} />
+        <Route path="applications" element={<ProtectedRoute><Applications /></ProtectedRoute>} />
+        <Route path="interviews" element={<ProtectedRoute><Interviews /></ProtectedRoute>} />
+        <Route path="referrals" element={<ProtectedRoute><Referrals /></ProtectedRoute>} />
+        <Route path="documents" element={<ProtectedRoute><Documents /></ProtectedRoute>} />
+        <Route path="certificates" element={<ProtectedRoute><Certificates /></ProtectedRoute>} />
+        <Route path="messages" element={<ProtectedRoute><Messages /></ProtectedRoute>} />
         <Route path="guidance" element={<Guidance />} />
-        <Route path="settings" element={<Settings />} />
+        <Route path="settings" element={<ProtectedRoute><Settings /></ProtectedRoute>} />
         <Route path="help" element={<Help />} />
 
         {/* =========================================
             RECRUITER ROUTES
             ========================================= */}
-        <Route path="recruiter" element={<RecruiterDashboard basePath="/recruiter" />} />
-        <Route path="recruiter/dashboard" element={<RecruiterDashboard basePath="/recruiter" />} />
-        <Route path="recruiter/post-job" element={<PostJob />} />
-        <Route path="recruiter/jobs" element={<ManageJobs />} />
-        <Route path="recruiter/applicants" element={<Applicants />} />
-        <Route path="recruiter/shortlisted" element={<Shortlisted />} />
-        <Route path="recruiter/find-candidates" element={<FindCandidates basePath="/recruiter" />} />
-        <Route path="recruiter/talent-pool" element={<TalentPool />} />
-        <Route path="recruiter/campus-hiring" element={<CampusHiring />} />
-        <Route path="recruiter/interviews" element={<RecruiterInterviews />} />
-        <Route path="recruiter/assessments" element={<RecruiterAssessments />} />
-        <Route path="recruiter/messages" element={<RecruiterMessages />} />
-        <Route path="recruiter/company" element={<Company />} />
-        <Route path="recruiter/team" element={<TeamMembers />} />
-        <Route path="recruiter/subscription" element={<Subscription />} />
-        <Route path="recruiter/analytics" element={<Analytics />} />
-        <Route path="recruiter/settings" element={<RecruiterSettings />} />
-        <Route path="recruiter/help" element={<RecruiterHelp />} />
-        <Route path="recruiter/superadmin" element={<SuperAdmin />} />
-        <Route path="recruiter/admin" element={<SuperAdmin />} />
+        <Route path="recruiter" element={<ProtectedRoute allowedRoles={['recruiter', 'admin', 'superadmin']}><RecruiterDashboard basePath="/recruiter" /></ProtectedRoute>} />
+        <Route path="recruiter/dashboard" element={<ProtectedRoute allowedRoles={['recruiter', 'admin', 'superadmin']}><RecruiterDashboard basePath="/recruiter" /></ProtectedRoute>} />
+        <Route path="recruiter/post-job" element={<ProtectedRoute allowedRoles={['recruiter', 'admin', 'superadmin']} requireApproved><PostJob /></ProtectedRoute>} />
+        <Route path="recruiter/jobs" element={<ProtectedRoute allowedRoles={['recruiter', 'admin', 'superadmin']} requireApproved><ManageJobs /></ProtectedRoute>} />
+        <Route path="recruiter/applicants" element={<ProtectedRoute allowedRoles={['recruiter', 'admin', 'superadmin']} requireApproved><Applicants /></ProtectedRoute>} />
+        <Route path="recruiter/shortlisted" element={<ProtectedRoute allowedRoles={['recruiter', 'admin', 'superadmin']} requireApproved><Shortlisted /></ProtectedRoute>} />
+        <Route path="recruiter/find-candidates" element={<ProtectedRoute allowedRoles={['recruiter', 'admin', 'superadmin']} requireApproved><FindCandidates basePath="/recruiter" /></ProtectedRoute>} />
+        <Route path="recruiter/talent-pool" element={<ProtectedRoute allowedRoles={['recruiter', 'admin', 'superadmin']} requireApproved><TalentPool /></ProtectedRoute>} />
+        <Route path="recruiter/campus-hiring" element={<ProtectedRoute allowedRoles={['recruiter', 'admin', 'superadmin']} requireApproved><CampusHiring /></ProtectedRoute>} />
+        <Route path="recruiter/interviews" element={<ProtectedRoute allowedRoles={['recruiter', 'admin', 'superadmin']} requireApproved><RecruiterInterviews /></ProtectedRoute>} />
+        <Route path="recruiter/assessments" element={<ProtectedRoute allowedRoles={['recruiter', 'admin', 'superadmin']} requireApproved><RecruiterAssessments /></ProtectedRoute>} />
+        <Route path="recruiter/messages" element={<ProtectedRoute allowedRoles={['recruiter', 'admin', 'superadmin']} requireApproved><RecruiterMessages /></ProtectedRoute>} />
+        <Route path="recruiter/company" element={<ProtectedRoute allowedRoles={['recruiter', 'admin', 'superadmin']}><Company /></ProtectedRoute>} />
+        <Route path="recruiter/team" element={<ProtectedRoute allowedRoles={['recruiter', 'admin', 'superadmin']} requireApproved><TeamMembers /></ProtectedRoute>} />
+        <Route path="recruiter/subscription" element={<ProtectedRoute allowedRoles={['recruiter', 'admin', 'superadmin']} requireApproved><Subscription /></ProtectedRoute>} />
+        <Route path="recruiter/analytics" element={<ProtectedRoute allowedRoles={['recruiter', 'admin', 'superadmin']}><Analytics /></ProtectedRoute>} />
+        <Route path="recruiter/settings" element={<ProtectedRoute allowedRoles={['recruiter', 'admin', 'superadmin']}><RecruiterSettings /></ProtectedRoute>} />
+        <Route path="recruiter/help" element={<ProtectedRoute allowedRoles={['recruiter', 'admin', 'superadmin']}><RecruiterHelp /></ProtectedRoute>} />
+        <Route path="recruiter/superadmin" element={<ProtectedRoute allowedRoles={['admin', 'superadmin']} requireApproved><SuperAdmin /></ProtectedRoute>} />
+        <Route path="recruiter/admin" element={<ProtectedRoute allowedRoles={['admin', 'superadmin']} requireApproved><SuperAdmin /></ProtectedRoute>} />
       </Route>
     </Routes>
   )

@@ -1,80 +1,83 @@
 import { useState, useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Card, Tabs, Field, Btn, PageHead } from '../components/UI.jsx'
+import { Card, Tabs, Field, Btn, PageHead, Progress } from '../components/UI.jsx'
 import { api } from '../utils/api.js'
 
 const F = ({ label, ch, ...p }) => <Field label={label}><input {...p} onChange={ch} /></Field>
 const SECTIONS = ['Personal', 'Education', 'Skills', 'Experience', 'Projects', 'Links']
 
+const EMPTY_PROFILE = {
+  name: '',
+  email: '',
+  mobile: '',
+  city: '',
+  headline: '',
+  preferredLocations: '',
+  about: '',
+  publicSlug: '',
+  aadhaarMasked: '',
+  aadhaarNumber: '',
+  hasAadhaar: false,
+  education: {
+    college: '',
+    degree: '',
+    branch: '',
+    gradYear: '',
+    cgpa: '',
+    currentSemester: '',
+    qualificationLevel: 'Current qualification'
+  },
+  skills: [],
+  experience: [],
+  projects: [],
+  links: {
+    github: '',
+    linkedin: '',
+    portfolio: '',
+    codingProfile: '',
+    visibility: 'Public'
+  }
+}
+
 export default function Profile() {
   const navigate = useNavigate()
   const [tab, setTab] = useState('Personal')
+  const [loading, setLoading] = useState(Boolean(api.getAuthToken?.()))
+  const [loadError, setLoadError] = useState('')
+  const [validationError, setValidationError] = useState('')
   const [dirty, setDirty] = useState(false)
   const [msg, setMsg] = useState('')
+  const [saving, setSaving] = useState(false)
   const [copiedUrl, setCopiedUrl] = useState(false)
   const [newSkill, setNewSkill] = useState('')
+  const [aadhaarInput, setAadhaarInput] = useState('')
 
-  const [data, setData] = useState({
-    name: 'Aarav Mehta',
-    email: 'aarav@example.com',
-    mobile: '+91 98765 43210',
-    city: 'Kolkata, West Bengal, India',
-    headline: 'Frontend developer',
-    preferredLocations: 'Kolkata, Remote',
-    about: '',
-    publicSlug: 'aarav-mehta',
-    education: {
-      college: 'IIT Kharagpur',
-      degree: 'B.Tech',
-      branch: 'Computer Science',
-      gradYear: '2026',
-      cgpa: '8.4',
-      currentSemester: '7th',
-      qualificationLevel: 'Current qualification'
-    },
-    skills: ['React', 'JavaScript', 'SQL', 'CSS', 'Node.js'],
-    experience: [
-      {
-        company: 'Tech Innovators',
-        title: 'Frontend Intern',
-        type: 'Internship',
-        startDate: '2025-05-01',
-        endDate: '2025-08-01',
-        responsibilities: 'Engineered responsive UI components with React.'
-      }
-    ],
-    projects: [
-      {
-        name: '7CodeArena Portal',
-        tech: 'React, Node.js, Express',
-        github: 'https://github.com/aarav/7codearena',
-        demo: 'https://codearena.dev',
-        description: 'Full stack recruitment and job seeker arena.'
-      }
-    ],
-    links: {
-      github: 'https://github.com/aarav',
-      linkedin: 'https://linkedin.com/in/aarav-mehta',
-      portfolio: 'https://aarav.dev',
-      codingProfile: 'https://leetcode.com/aarav',
-      visibility: 'Public'
-    }
-  })
+  const [data, setData] = useState(EMPTY_PROFILE)
 
   useEffect(() => {
+    if (!api.getAuthToken?.()) {
+      setLoading(false)
+      return
+    }
+    let mounted = true
     api.getProfile().then(prof => {
-      if (prof && prof.name) {
-        setData(prev => ({
-          ...prev,
-          ...prof,
-          education: { ...prev.education, ...(prof.education || {}) },
-          skills: Array.isArray(prof.skills) ? prof.skills : prev.skills,
-          experience: Array.isArray(prof.experience) ? prof.experience : prev.experience,
-          projects: Array.isArray(prof.projects) ? prof.projects : prev.projects,
-          links: { ...prev.links, ...(prof.links || {}) }
-        }))
-      }
-    }).catch(() => {})
+      if (!mounted || !prof) return
+      setData(prev => ({
+        ...prev,
+        ...prof,
+        education: { ...prev.education, ...(prof.education || {}) },
+        skills: Array.isArray(prof.skills) ? prof.skills : prev.skills,
+        experience: Array.isArray(prof.experience) ? prof.experience : prev.experience,
+        projects: Array.isArray(prof.projects) ? prof.projects : prev.projects,
+        links: { ...prev.links, ...(prof.links || {}) }
+      }))
+      setLoadError('')
+    }).catch(err => {
+      if (mounted) setLoadError(err.message || 'Could not load profile details.')
+    }).finally(() => {
+      if (mounted) setLoading(false)
+    })
+    return () => { mounted = false }
   }, [])
 
   const ch = (k) => (e) => {
@@ -140,23 +143,72 @@ export default function Profile() {
   }
 
   const handleSave = async () => {
-    setDirty(false)
+    setValidationError('')
+    const trimmedName = String(data.name || '').trim()
+    const trimmedEmail = String(data.email || '').trim()
+    const rawAadhaarDigits = aadhaarInput.replace(/\D/g, '')
+
+    if (trimmedName.length < 2) {
+      setValidationError('Please enter your full name (at least 2 characters).')
+      setTab('Personal')
+      return
+    }
+    if (trimmedEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      setValidationError('Please enter a valid email address.')
+      setTab('Personal')
+      return
+    }
+    if (rawAadhaarDigits && rawAadhaarDigits.length !== 12) {
+      setValidationError('Aadhaar number must be exactly 12 digits when provided.')
+      setTab('Personal')
+      return
+    }
+
+    setSaving(true)
     setMsg('Saving...')
     try {
-      const saved = await api.updateProfile(data)
-      if (saved) setData(prev => ({ ...prev, ...saved }))
+      const payload = {
+        ...data,
+        name: trimmedName,
+        email: trimmedEmail,
+        ...(rawAadhaarDigits ? { aadhaarNumber: rawAadhaarDigits } : {})
+      }
+      if (!rawAadhaarDigits) delete payload.aadhaarNumber
+      const saved = await api.updateProfile(payload)
+      if (saved) {
+        setData(prev => ({
+          ...prev,
+          ...saved,
+          education: { ...prev.education, ...(saved.education || {}) },
+          links: { ...prev.links, ...(saved.links || {}) }
+        }))
+      }
+      setAadhaarInput('')
+      setDirty(false)
       setMsg('Profile & Developer Portfolio saved to database!')
     } catch (err) {
       console.error('Failed to save profile:', err)
+      setValidationError(err.message || 'Save failed.')
       setMsg('Save failed.')
+    } finally {
+      setSaving(false)
     }
   }
 
-  const slug = data.publicSlug || String(data.name || 'candidate').toLowerCase().replace(/[^a-z0-9]+/g, '-')
-  const publicUrl = `${window.location.origin}/u/${slug}`
+  const slug = data.publicSlug || String(data.name || 'candidate').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'candidate'
+  const publicUrl = `${typeof window !== 'undefined' ? window.location.origin : ''}/u/${slug}`
+
+  const completenessChecks = [
+    Boolean(data.name && data.email && data.headline),
+    Boolean(data.education?.college && data.education?.degree),
+    Array.isArray(data.skills) && data.skills.length >= 3,
+    Array.isArray(data.projects) && data.projects.length >= 1,
+    Boolean(data.links?.github || data.links?.linkedin || data.links?.portfolio)
+  ]
+  const completionPct = Math.round((completenessChecks.filter(Boolean).length / completenessChecks.length) * 100)
 
   const copyPublicUrl = () => {
-    navigator.clipboard?.writeText(publicUrl)
+    if (typeof navigator !== 'undefined') navigator.clipboard?.writeText(publicUrl)
     setCopiedUrl(true)
     setTimeout(() => setCopiedUrl(false), 2500)
   }
@@ -168,21 +220,48 @@ export default function Profile() {
         <Btn onClick={() => navigate(`/u/${slug}`)}>Preview public profile</Btn>
         <Btn onClick={copyPublicUrl}>{copiedUrl ? '✓ URL Copied' : 'Copy Public URL'}</Btn>
         <Link to="/resume-studio" className="btn">Open Resume Studio</Link>
-        <Btn v="primary" onClick={handleSave}>Save profile</Btn>
+        <Btn v="primary" disabled={saving || loading} onClick={handleSave}>{saving ? 'Saving...' : 'Save profile'}</Btn>
       </PageHead>
 
+      {loadError && <div className="rc-badge bad" role="alert" style={{ padding: '8px 14px', alignSelf: 'flex-start' }}>{loadError}</div>}
+      {validationError && <div className="rc-badge bad" role="alert" style={{ padding: '8px 14px', alignSelf: 'flex-start' }}>{validationError}</div>}
+
       <Card>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 12, flexWrap: 'wrap' }}>
+          <div style={{ flex: 1, minWidth: 220 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, fontWeight: 600, marginBottom: 4 }}>
+              <span>Profile Completeness</span>
+              <span>{completionPct}%</span>
+            </div>
+            <Progress value={completionPct} label={`Profile completeness ${completionPct}%`} />
+          </div>
+          {loading && <span className="muted" style={{ fontSize: 12 }}>Loading profile...</span>}
+        </div>
         <Tabs items={SECTIONS} value={tab} onChange={setTab} />
 
         {tab === 'Personal' && (
           <div className="form">
-            <F ch={ch('name')} label="Full name" value={data.name || ''} />
-            <F ch={ch('email')} label="Email" type="email" value={data.email || ''} />
-            <F ch={ch('mobile')} label="Mobile" value={data.mobile || ''} />
-            <F ch={ch('city')} label="City, state, country" value={data.city || ''} />
-            <F ch={ch('headline')} label="Professional headline" value={data.headline || ''} />
-            <F ch={ch('preferredLocations')} label="Preferred work locations" value={data.preferredLocations || ''} />
-            <F ch={ch('publicSlug')} label="Public Profile Handle (/u/...)" value={data.publicSlug || ''} />
+            <F ch={ch('name')} label="Full name *" value={data.name || ''} placeholder="Your full name" />
+            <F ch={ch('email')} label="Email *" type="email" value={data.email || ''} placeholder="you@example.com" />
+            <F ch={ch('mobile')} label="Mobile" value={data.mobile || ''} placeholder="+91 98765 43210" />
+            <F ch={ch('city')} label="City, state, country" value={data.city || ''} placeholder="Kolkata, West Bengal, India" />
+            <F ch={ch('headline')} label="Professional headline" value={data.headline || ''} placeholder="Full Stack Engineer" />
+            <F ch={ch('preferredLocations')} label="Preferred work locations" value={data.preferredLocations || ''} placeholder="Remote, Bengaluru" />
+            <F ch={ch('publicSlug')} label="Public Profile Handle (/u/...)" value={data.publicSlug || ''} placeholder="your-handle" />
+            <Field label={`Aadhaar KYC (${data.aadhaarMasked || data.aadhaarNumber || 'Not verified'})`}>
+              <input
+                type="password"
+                inputMode="numeric"
+                maxLength={12}
+                autoComplete="off"
+                value={aadhaarInput}
+                onChange={(e) => {
+                  setAadhaarInput(e.target.value.replace(/\D/g, '').slice(0, 12))
+                  setDirty(true)
+                }}
+                placeholder={data.hasAadhaar || data.aadhaarMasked ? `Verified (${data.aadhaarMasked || data.aadhaarNumber}) · enter 12 digits to update` : 'Enter 12-digit Aadhaar (stored encrypted, shown masked)'}
+              />
+            </Field>
             <Field label="About you" wide>
               <textarea
                 rows="4"

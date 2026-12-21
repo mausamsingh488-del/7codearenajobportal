@@ -33,7 +33,7 @@ export const verifyCodeSchema = z.object({
 })
 
 export const moderateJobSchema = z.object({
-  status: z.enum(['Active', 'Open', 'Pending', 'Rejected', 'Closed', 'Expired']).optional(),
+  status: z.enum(['Active', 'Open', 'Pending', 'Paused', 'Rejected', 'Closed', 'Expired']).optional(),
   isActive: z.boolean().optional(),
   reason: z.string().max(1000).optional(),
   deadline: z.string().optional(),
@@ -51,4 +51,20 @@ export const moderateApplicationFlagSchema = z.object({
 export const moderateReportSchema = z.object({
   status: z.enum(['Under Review', 'Resolved', 'Dismissed']),
   resolutionNotes: z.string().max(1000).optional()
+}).passthrough()
+
+export const updateTicketAdminSchema = z.object({
+  status: z.enum(['Open', 'In Progress', 'Resolved', 'Closed']),
+  adminNotes: z.string().trim().max(2000).optional()
+}).passthrough()
+
+export const updatePlatformSettingsSchema = z.object({
+  requireJobApproval: z.boolean().optional(),
+  requireRecruiterApproval: z.boolean().optional(),
+  defaultJobExpiryDays: z.coerce.number().refine((v) => [15, 30, 45, 60].includes(v), {
+    message: 'defaultJobExpiryDays must be 15, 30, 45, or 60'
+  }).optional(),
+  maxActiveJobsPerRecruiter: z.coerce.number().int().min(1).max(500).optional(),
+  allowPublicRegistration: z.boolean().optional(),
+  maintenanceBanner: z.string().trim().max(500).optional()
 }).passthrough()

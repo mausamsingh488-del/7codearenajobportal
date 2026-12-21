@@ -5,6 +5,11 @@ import { AppError } from '../utils/errors.js'
 import { clean, cleanAll, NEWEST_FIRST, getLocalCollection, saveLocalCollection, stripId } from '../utils/helpers.js'
 import { consumeEligibilityCode } from './jobEligibilityCodeService.js'
 import { buildAnyIdFilter, normalizeIdValue, sameId } from './storageService.js'
+import { normalizeJobStatus, resolveEffectiveJobStatus } from '../utils/jobExpiry.js'
+import { doesJobBelongToRecruiter, isPrivilegedAdmin } from '../utils/ownership.js'
+import { encryptPiiValue, maskAadhaarNumber, sanitizeApplicationPii, sanitizeApplicationsList } from '../utils/piiMasking.js'
+import { assertValidApplicationTransition } from '../utils/statusTransitions.js'
+import { logAdminAction } from '../utils/auditLogger.js'
 
 const STATUS_NEXT_STEP = {
   Applied: 'Wait for the employer to review',
@@ -114,13 +119,81 @@ async function adjustJobApplicationCount(jobId, delta) {
   }
 }
 
-export async function listLegacyApplications() {
+async function loadOwnedJobsMap(user) {
+  let jobs = []
   if (isConnected) {
     try {
-      return cleanAll(await Application.find().sort(NEWEST_FIRST).lean())
-    } catch {}
+      jobs = cleanAll(await Job.find().lean())
+    } catch {
+      jobs = getLocalCollection('jobs')
+    }
+  } else {
+    jobs = getLocalCollection('jobs')
   }
-  return getLocalCollection('applications')
+  const ownedIds = new Set()
+  for (const job of jobs) {
+    if (doesJobBelongToRecruiter(job, user)) {
+      if (job.id !== undefined && job.id !== null) ownedIds.add(String(job.id))
+      if (job._id !== undefined && job._id !== null) ownedIds.add(String(job._id))
+    }
+  }
+  return ownedIds
+}
+
+async function assertRecruiterOwnsApplication(appDoc, user) {
+  if (!user) throw new AppError('Authentication required.', 401)
+  if (isPrivilegedAdmin(user)) return true
+
+  const jobId = appDoc.jobId ?? appDoc.job
+  const job = await findJobByAnyId(jobId)
+  if (job && doesJobBelongToRecruiter(job, user)) return true
+
+  const userCompany = String(user.companyName || '').trim().toLowerCase()
+  const appCompany = String(appDoc.company || '').trim().toLowerCase()
+  if (appDoc.companyOwnerUid && String(appDoc.companyOwnerUid) === String(user.uid)) return true
+  if (!job && userCompany && appCompany && userCompany === appCompany) return true
+
+  throw new AppError('Access denied: application belongs to another company.', 403)
+}
+
+export async function loadAllApplicationsForAdmin() {
+  let list = []
+  if (isConnected) {
+    try {
+      list = cleanAll(await Application.find().sort(NEWEST_FIRST).lean())
+    } catch {
+      list = getLocalCollection('applications')
+    }
+  } else {
+    list = getLocalCollection('applications')
+  }
+  return sanitizeApplicationsList(list)
+}
+
+export async function listLegacyApplications(user = null) {
+  if (!user) {
+    throw new AppError('Authentication required to view applications.', 401)
+  }
+
+  let list = await loadAllApplicationsForAdmin()
+  if (isPrivilegedAdmin(user)) {
+    return list
+  }
+
+  if (isRecruiterOrAdminRole(user.role)) {
+    const ownedJobIds = await loadOwnedJobsMap(user)
+    const userCompany = String(user.companyName || '').trim().toLowerCase()
+    list = list.filter((app) => {
+      const jid = app.jobId ?? app.job
+      if (jid !== undefined && jid !== null && ownedJobIds.has(String(jid))) return true
+      if (app.companyOwnerUid && String(app.companyOwnerUid) === String(user.uid)) return true
+      if (userCompany && String(app.company || '').trim().toLowerCase() === userCompany) return true
+      return false
+    })
+    return sanitizeApplicationsList(list)
+  }
+
+  return sanitizeApplicationsList(list.filter((app) => isApplicationOwner(app, user)))
 }
 
 export async function submitJobApplication({ body = {}, files = {}, user = null, strictDuplicateCheck = false }) {
@@ -135,9 +208,33 @@ export async function submitJobApplication({ body = {}, files = {}, user = null,
     throw new AppError('Job not found.', 404)
   }
 
-  const isClosed = job.isActive === false || ['closed', 'expired'].includes(String(job.status || '').toLowerCase())
-  if (isClosed) {
-    throw new AppError('This job is no longer accepting applications.', 400)
+  const effectiveStatus = resolveEffectiveJobStatus(job)
+  if (effectiveStatus === 'Expired') {
+    if (normalizeJobStatus(job.status, 'Active') !== 'Expired') {
+      const expiredIso = new Date().toISOString()
+      if (isConnected) {
+        await Job.updateOne(
+          buildAnyIdFilter(job.id ?? job._id),
+          { $set: { status: 'Expired', isActive: false, expiredAt: expiredIso } },
+          { strict: false }
+        ).catch(() => {})
+      } else {
+        const jobs = getLocalCollection('jobs')
+        const idx = jobs.findIndex((item) => sameId(item.id, job.id ?? job._id))
+        if (idx !== -1) {
+          jobs[idx] = { ...jobs[idx], status: 'Expired', isActive: false, expiredAt: expiredIso }
+          saveLocalCollection('jobs', jobs)
+        }
+      }
+    }
+    throw new AppError('This job posting has expired and is no longer accepting applications.', 400, {
+      expired: true,
+      status: 'Expired'
+    })
+  }
+
+  if (effectiveStatus !== 'Active' || job.isActive === false) {
+    throw new AppError(`This job is currently ${effectiveStatus.toLowerCase()} and no longer accepting applications.`, 400)
   }
 
   if (strictDuplicateCheck && user) {
@@ -190,12 +287,18 @@ export async function submitJobApplication({ body = {}, files = {}, user = null,
     : (body.currentPhotoUrl || '')
   const currentPhotoName = uploadedPhoto?.originalname || body.currentPhoto || ''
 
+  const rawAadhaar = String(body.aadhaarNumber || '').trim()
+  const aadhaarMasked = maskAadhaarNumber(rawAadhaar)
+  const aadhaarEncrypted = rawAadhaar ? encryptPiiValue(rawAadhaar) : ''
+
   const newApp = {
     id: newAppId,
     userId: applicantUid,
     applicant: applicantUid || 1,
     job: job.id ?? job._id,
     jobId: job.id ?? job._id,
+    companyId: job.companyId || null,
+    companyOwnerUid: job.createdBy || null,
     candidateId: applicantUid || 1,
     fullName,
     candidateName: fullName,
@@ -204,7 +307,10 @@ export async function submitJobApplication({ body = {}, files = {}, user = null,
     phone: String(body.phone || '').trim(),
     dateOfBirth: body.dateOfBirth || null,
     currentLocation: String(body.currentLocation || '').trim(),
-    aadhaarNumber: String(body.aadhaarNumber || '').trim(),
+    aadhaarNumber: aadhaarMasked,
+    aadhaarMasked,
+    aadhaarEncrypted,
+    hasAadhaar: Boolean(rawAadhaar),
     isAppearingStudent: body.isAppearingStudent === 'yes' ? 'yes' : 'no',
     college: String(body.college || '').trim(),
     course: String(body.course || '').trim(),
@@ -252,6 +358,7 @@ export async function submitJobApplication({ body = {}, files = {}, user = null,
       ).catch(() => {})
       await Notification.create({
         id: Date.now(),
+        recipientUid: applicantUid || null,
         title: `Application ${newAppId} submitted for ${job.title} at ${job.company}`,
         read: false,
         time: 'Just now'
@@ -264,7 +371,7 @@ export async function submitJobApplication({ body = {}, files = {}, user = null,
   }
 
   await adjustJobApplicationCount(job.id ?? job._id, 1)
-  return savedApp
+  return sanitizeApplicationPii(savedApp)
 }
 
 export async function getUserAppliedJobs(user, { page = 1, limit = 20, status = '' } = {}) {
@@ -295,10 +402,11 @@ export async function getUserAppliedJobs(user, { page = 1, limit = 20, status = 
     }
   }
 
-  const total = list.length
+  const sanitized = sanitizeApplicationsList(list)
+  const total = sanitized.length
   const totalPages = Math.max(1, Math.ceil(total / safeLimit))
   return {
-    applications: list.slice((safePage - 1) * safeLimit, safePage * safeLimit),
+    applications: sanitized.slice((safePage - 1) * safeLimit, safePage * safeLimit),
     total,
     page: safePage,
     limit: safeLimit,
@@ -312,7 +420,7 @@ export async function checkUserApplicationStatus(rawJobId, user) {
   const application = await findUserApplicationForJob(jobId, user)
   return {
     applied: Boolean(application),
-    application: application || null
+    application: application ? sanitizeApplicationPii(application) : null
   }
 }
 
@@ -333,10 +441,17 @@ export async function getApplicationDetails(applicationId, user) {
   }
   if (!appDoc) throw new AppError('Application not found.', 404)
 
-  if (!isRecruiterOrAdminRole(user?.role) && !isApplicationOwner(appDoc, user)) {
+  if (isPrivilegedAdmin(user)) {
+    return sanitizeApplicationPii(appDoc)
+  }
+  if (isRecruiterOrAdminRole(user?.role)) {
+    await assertRecruiterOwnsApplication(appDoc, user)
+    return sanitizeApplicationPii(appDoc)
+  }
+  if (!isApplicationOwner(appDoc, user)) {
     throw new AppError('Access denied for this application.', 403)
   }
-  return appDoc
+  return sanitizeApplicationPii(appDoc)
 }
 
 export async function removeApplicationById(applicationId, user, { requireOwnership = false } = {}) {
@@ -373,33 +488,85 @@ export async function removeApplicationById(applicationId, user, { requireOwners
   return { deleted: true, id: target.id || applicationId }
 }
 
-export async function listApplicationsByJob(rawJobId) {
+export async function listApplicationsByJob(rawJobId, user = null) {
   const jobId = normalizeIdValue(rawJobId)
   if (jobId === null) throw new AppError('Invalid jobId parameter.', 400)
 
+  const job = await findJobByAnyId(jobId)
+  if (!job) throw new AppError('Job not found.', 404)
+  if (user && !isPrivilegedAdmin(user) && !doesJobBelongToRecruiter(job, user)) {
+    throw new AppError('Access denied: you do not own this job posting.', 403)
+  }
+
+  let rows = []
   if (isConnected) {
     try {
       const matches = typeof jobId === 'number' ? [jobId, String(jobId)] : [String(jobId)]
-      return cleanAll(
+      rows = cleanAll(
         await Application.find({ $or: [{ jobId: { $in: matches } }, { job: { $in: matches } }] })
           .sort(NEWEST_FIRST)
           .lean()
       )
-    } catch {}
+    } catch {
+      rows = getLocalCollection('applications').filter(
+        (app) => sameId(app.jobId, jobId) || sameId(app.job, jobId)
+      )
+    }
+  } else {
+    rows = getLocalCollection('applications').filter(
+      (app) => sameId(app.jobId, jobId) || sameId(app.job, jobId)
+    )
   }
-
-  return getLocalCollection('applications').filter(
-    (app) => sameId(app.jobId, jobId) || sameId(app.job, jobId)
-  )
+  return sanitizeApplicationsList(rows)
 }
 
-export async function updateApplicationRecord(applicationId, body = {}) {
+export async function updateApplicationRecord(applicationId, body = {}, user = null) {
   const cleanBody = stripId(body)
   const filter = buildAnyIdFilter(applicationId)
-  const updates = { ...cleanBody, updated: 'Today' }
+  let existing = null
+  if (isConnected) {
+    try {
+      const doc = await Application.findOne(filter).lean()
+      if (doc) existing = clean(doc)
+    } catch {}
+  }
+  const localApps = getLocalCollection('applications')
+  if (!existing) {
+    existing = localApps.find((app) => sameId(app.id, applicationId) || sameId(app._id, applicationId)) || null
+  }
+  if (!existing) throw new AppError('Application not found.', 404)
 
+  if (user) {
+    await assertRecruiterOwnsApplication(existing, user)
+  }
+
+  let usedOverride = false
+  if (cleanBody.status) {
+    const allowOverride = Boolean(user && isPrivilegedAdmin(user) && cleanBody.override)
+    assertValidApplicationTransition(existing.status || 'Applied', cleanBody.status, { allowOverride })
+    usedOverride = Boolean(allowOverride && String(existing.status || 'Applied') !== String(cleanBody.status))
+  }
+
+  const updates = { ...cleanBody, updated: 'Today' }
   if (cleanBody.status && !cleanBody.next) {
     updates.next = STATUS_NEXT_STEP[cleanBody.status] || 'Application status updated'
+  }
+
+  const logOverrideIfNeeded = async () => {
+    if (!usedOverride) return
+    await logAdminAction({
+      action: 'STATUS_TRANSITION_OVERRIDE',
+      user: user?.uid || user?._id,
+      emailId: user?.email || user?.emailId || '',
+      username: user?.name || user?.username || 'Admin',
+      reason: cleanBody.adminNotes || cleanBody.reason || 'Admin override of application status transition',
+      metadata: {
+        entityType: 'Application',
+        entityId: existing.id ?? existing._id ?? applicationId,
+        fromStatus: existing.status || 'Applied',
+        toStatus: cleanBody.status
+      }
+    }).catch(() => {})
   }
 
   if (isConnected) {
@@ -414,83 +581,97 @@ export async function updateApplicationRecord(applicationId, body = {}) {
         if (cleanBody.status) {
           await Notification.create({
             id: Date.now(),
+            recipientUid: cleaned.userId || cleaned.applicant || null,
             title: `Application ${cleaned.id || applicationId} status updated to "${cleanBody.status}"`,
             read: false,
             time: 'Just now'
           }).catch(() => {})
         }
-        return cleaned
+        await logOverrideIfNeeded()
+        return sanitizeApplicationPii(cleaned)
       }
     } catch {}
   }
 
-  const localApps = getLocalCollection('applications')
   const index = localApps.findIndex((app) => sameId(app.id, applicationId) || sameId(app._id, applicationId))
   if (index === -1) throw new AppError('Application not found.', 404)
   localApps[index] = { ...localApps[index], ...updates }
   saveLocalCollection('applications', localApps)
-  return localApps[index]
+  await logOverrideIfNeeded()
+  return sanitizeApplicationPii(localApps[index])
 }
 
-export async function listAllAdminApplications({ page = 1, limit = 20, status = '', search = '', jobId = '', reported = '' } = {}) {
+export async function withdrawApplicationById(applicationId, user = null, body = {}) {
+  if (!user?.uid) throw new AppError('Authentication required.', 401)
+  const filter = buildAnyIdFilter(applicationId)
+  let existing = null
+  if (isConnected) {
+    try {
+      const doc = await Application.findOne(filter).lean()
+      if (doc) existing = clean(doc)
+    } catch {}
+  }
+  const localApps = getLocalCollection('applications')
+  if (!existing) {
+    existing = localApps.find((app) => sameId(app.id, applicationId) || sameId(app._id, applicationId)) || null
+  }
+  if (!existing) throw new AppError('Application not found.', 404)
+
+  if (!isPrivilegedAdmin(user) && !isApplicationOwner(existing, user)) {
+    throw new AppError('Access denied: you can only withdraw your own application.', 403)
+  }
+
+  assertValidApplicationTransition(existing.status || 'Applied', 'Withdrawn')
+
+  const updates = {
+    status: 'Withdrawn',
+    next: STATUS_NEXT_STEP.Withdrawn,
+    withdrawReason: String(body.reason || body.withdrawReason || '').trim() || 'Withdrawn by candidate',
+    withdrawnAt: new Date().toISOString(),
+    updated: 'Today'
+  }
+
+  if (isConnected) {
+    try {
+      const updated = await Application.findOneAndUpdate(
+        filter,
+        { $set: updates },
+        { new: true, strict: false }
+      ).lean()
+      if (updated) {
+        return sanitizeApplicationPii(clean(updated))
+      }
+    } catch {}
+  }
+
+  const index = localApps.findIndex((app) => sameId(app.id, applicationId) || sameId(app._id, applicationId))
+  if (index === -1) throw new AppError('Application not found.', 404)
+  localApps[index] = { ...localApps[index], ...updates }
+  saveLocalCollection('applications', localApps)
+  return sanitizeApplicationPii(localApps[index])
+}
+
+export async function listAllAdminApplications({ page = 1, limit = 20, status = '', search = '', jobId = '', reported = '' } = {}, user = null) {
   const safePage = Math.max(1, parseInt(page || '1', 10) || 1)
   const safeLimit = Math.min(100, Math.max(1, parseInt(limit || '20', 10) || 20))
   const statusFilter = String(status || '').trim()
   const searchFilter = String(search || '').trim()
   const jobIdFilter = normalizeIdValue(jobId)
   const onlyReported = reported === true || reported === 'true'
+  const restrictRecruiter = Boolean(user && !isPrivilegedAdmin(user))
 
-  let list = []
-  if (isConnected) {
-    try {
-      const query = {}
-      if (statusFilter && statusFilter.toLowerCase() !== 'all') {
-        query.status = new RegExp(`^${statusFilter.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i')
-      }
-      if (onlyReported) {
-        query.reported = true
-      }
-      if (jobIdFilter !== null) {
-        const matches = typeof jobIdFilter === 'number' ? [jobIdFilter, String(jobIdFilter)] : [String(jobIdFilter)]
-        query.$or = [{ jobId: { $in: matches } }, { job: { $in: matches } }]
-      }
-      if (searchFilter) {
-        const safeRegex = new RegExp(searchFilter.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i')
-        query.$and = [
-          {
-            $or: [
-              { fullName: safeRegex },
-              { candidateName: safeRegex },
-              { email: safeRegex },
-              { candidateEmail: safeRegex },
-              { college: safeRegex },
-              { branch: safeRegex },
-              { role: safeRegex },
-              { company: safeRegex },
-              { id: safeRegex }
-            ]
-          }
-        ]
-      }
-      const total = await Application.countDocuments(query)
-      const rows = cleanAll(
-        await Application.find(query)
-          .sort(NEWEST_FIRST)
-          .skip((safePage - 1) * safeLimit)
-          .limit(safeLimit)
-          .lean()
-      )
-      return {
-        applications: rows,
-        total,
-        page: safePage,
-        limit: safeLimit,
-        totalPages: Math.max(1, Math.ceil(total / safeLimit))
-      }
-    } catch {}
+  let list = await loadAllApplicationsForAdmin()
+  if (restrictRecruiter) {
+    const ownedJobIds = await loadOwnedJobsMap(user)
+    const userCompany = String(user.companyName || '').trim().toLowerCase()
+    list = list.filter((app) => {
+      const jid = app.jobId ?? app.job
+      if (jid !== undefined && jid !== null && ownedJobIds.has(String(jid))) return true
+      if (app.companyOwnerUid && String(app.companyOwnerUid) === String(user.uid)) return true
+      if (userCompany && String(app.company || '').trim().toLowerCase() === userCompany) return true
+      return false
+    })
   }
-
-  list = getLocalCollection('applications')
   if (onlyReported) {
     list = list.filter((app) => Boolean(app.reported))
   }
@@ -510,36 +691,36 @@ export async function listAllAdminApplications({ page = 1, limit = 20, status = 
   }
 
   const total = list.length
+  const totalPages = Math.max(1, Math.ceil(total / safeLimit))
   const start = (safePage - 1) * safeLimit
   return {
-    applications: list.slice(start, start + safeLimit),
+    applications: sanitizeApplicationsList(list.slice(start, start + safeLimit)),
     total,
     page: safePage,
     limit: safeLimit,
-    totalPages: Math.max(1, Math.ceil(total / safeLimit))
+    totalPages,
+    pagination: { total, page: safePage, limit: safeLimit, totalPages }
   }
 }
 
-export async function getApplicationSummaryStats(rawJobId) {
+export async function getApplicationSummaryStats(rawJobId, user = null) {
   const jobIdFilter = normalizeIdValue(rawJobId)
-  let list = []
+  let list = await loadAllApplicationsForAdmin()
 
-  if (isConnected) {
-    try {
-      const query = {}
-      if (jobIdFilter !== null) {
-        const matches = typeof jobIdFilter === 'number' ? [jobIdFilter, String(jobIdFilter)] : [String(jobIdFilter)]
-        query.$or = [{ jobId: { $in: matches } }, { job: { $in: matches } }]
-      }
-      list = cleanAll(await Application.find(query).lean())
-    } catch {
-      list = getLocalCollection('applications')
-    }
-  } else {
-    list = getLocalCollection('applications')
-    if (jobIdFilter !== null) {
-      list = list.filter((app) => sameId(app.jobId, jobIdFilter) || sameId(app.job, jobIdFilter))
-    }
+  if (user && !isPrivilegedAdmin(user)) {
+    const ownedJobIds = await loadOwnedJobsMap(user)
+    const userCompany = String(user.companyName || '').trim().toLowerCase()
+    list = list.filter((app) => {
+      const jid = app.jobId ?? app.job
+      if (jid !== undefined && jid !== null && ownedJobIds.has(String(jid))) return true
+      if (app.companyOwnerUid && String(app.companyOwnerUid) === String(user.uid)) return true
+      if (userCompany && String(app.company || '').trim().toLowerCase() === userCompany) return true
+      return false
+    })
+  }
+
+  if (jobIdFilter !== null) {
+    list = list.filter((app) => sameId(app.jobId, jobIdFilter) || sameId(app.job, jobIdFilter))
   }
 
   const byStatus = {}

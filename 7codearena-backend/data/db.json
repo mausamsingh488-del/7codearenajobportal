@@ -835,7 +835,11 @@
         "Node.js": 72,
         "SQL": 60,
         "JavaScript": 88
-      }
+      },
+      "ownerUid": "seed_company_uid",
+      "companyId": "system-demo-company",
+      "companyName": "7CodeArena Demo Workspace",
+      "isDemoSeed": true
     },
     {
       "id": 2,
@@ -851,7 +855,11 @@
         "Node.js": 88,
         "SQL": 80,
         "Docker": 55
-      }
+      },
+      "ownerUid": "seed_company_uid",
+      "companyId": "system-demo-company",
+      "companyName": "7CodeArena Demo Workspace",
+      "isDemoSeed": true
     },
     {
       "id": 3,
@@ -867,7 +875,11 @@
         "Python": 85,
         "SQL": 78,
         "Tableau": 60
-      }
+      },
+      "ownerUid": "seed_company_uid",
+      "companyId": "system-demo-company",
+      "companyName": "7CodeArena Demo Workspace",
+      "isDemoSeed": true
     },
     {
       "id": 4,
@@ -883,7 +895,11 @@
         "React": 78,
         "CSS": 84,
         "TypeScript": 66
-      }
+      },
+      "ownerUid": "seed_company_uid",
+      "companyId": "system-demo-company",
+      "companyName": "7CodeArena Demo Workspace",
+      "isDemoSeed": true
     },
     {
       "id": 5,
@@ -899,7 +915,11 @@
         "Java": 70,
         "SQL": 58,
         "Spring": 52
-      }
+      },
+      "ownerUid": "seed_company_uid",
+      "companyId": "system-demo-company",
+      "companyName": "7CodeArena Demo Workspace",
+      "isDemoSeed": true
     }
   ],
   "applications": [
@@ -1151,7 +1171,11 @@
       "text": "Hi Aarav, your coding assessment link is live. Please finish it by 06 Nov.",
       "time": "10:15 AM",
       "date": "28 Oct 2026",
-      "read": true
+      "read": true,
+      "ownerUid": "seed_company_uid",
+      "companyId": "system-demo-company",
+      "companyName": "Northwind Labs",
+      "isDemoSeed": true
     },
     {
       "id": 2,
@@ -1162,7 +1186,11 @@
       "text": "Thanks for shortlisting me. When is the coding assessment?",
       "time": "10:18 AM",
       "date": "28 Oct 2026",
-      "read": true
+      "read": true,
+      "ownerUid": "seed_company_uid",
+      "companyId": "system-demo-company",
+      "companyName": "Aarav Mehta",
+      "isDemoSeed": true
     }
   ],
   "notifications": [

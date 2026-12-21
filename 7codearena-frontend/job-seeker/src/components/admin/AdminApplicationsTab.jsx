@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { Table, Badge, Btn, Field, Modal } from '../UI.jsx'
 import { api } from '../../utils/api.js'
-import { AdminPagination, statusTone } from './AdminControls.jsx'
+import { AdminPagination, maskAadhaarClient, statusTone } from './AdminControls.jsx'
 
 const STATUS_OPTIONS = [
   'Applied',
@@ -58,7 +58,7 @@ export default function AdminApplicationsTab({ onNotify, onRequestConfirm, onRef
 
   const handleStatusChange = async (applicationId, newStatus) => {
     try {
-      await api.updateJobApplicationStatus(applicationId, newStatus)
+      await api.updateJobApplicationStatus(applicationId, newStatus, { override: true })
       onNotify(`Application updated to "${newStatus}".`)
       loadApplications()
       onRefreshDashboard?.()
@@ -206,6 +206,12 @@ export default function AdminApplicationsTab({ onNotify, onRequestConfirm, onRef
               <span className="muted">Resume</span>
               <span>{selectedApp.resume || 'Master_Resume.pdf'}</span>
             </div>
+            {(selectedApp.hasAadhaar || selectedApp.aadhaarMasked || selectedApp.aadhaarNumber) && (
+              <div className="li" style={{ justifyContent: 'space-between' }}>
+                <span className="muted">Aadhaar Verification (Masked)</span>
+                <Badge tone="ok">{maskAadhaarClient(selectedApp.aadhaarMasked || selectedApp.aadhaarNumber)}</Badge>
+              </div>
+            )}
             {selectedApp.coverNote && (
               <div>
                 <div className="muted" style={{ fontSize: 12, marginBottom: 4 }}>Cover Letter / Note</div>

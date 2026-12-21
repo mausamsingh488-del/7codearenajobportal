@@ -81,7 +81,6 @@ export default function RecruiterShell({
   const [companyOpen, setCompanyOpen] = useState(false)
   const [notifications, setNotifications] = useState([])
   const [company, setCompany] = useState({ name: '7CodeArena Technologies', status: 'Verified' })
-  const [activeWorkspace, setActiveWorkspace] = useState(0)
 
   const navGroups = useMemo(() => getNavGroups(basePath, isSuperAdmin, isAdmin), [basePath, isSuperAdmin, isAdmin])
 
@@ -129,8 +128,10 @@ export default function RecruiterShell({
   }, [searchQuery, candidates, jobs])
 
   const workspaces = [
-    { name: company.name || '7CodeArena Technologies', status: company.status || 'Verified' },
-    { name: 'Campus Cohort Workspace', status: 'Active' }
+    {
+      name: company.name || '7CodeArena Technologies',
+      status: company.verificationStatus || company.status || 'Verified'
+    }
   ]
 
   return (
@@ -275,7 +276,7 @@ export default function RecruiterShell({
               >
                 <span className="rc-company-dot" />
                 <span style={{ maxWidth: 150, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  {workspaces[activeWorkspace].name}
+                  {workspaces[0].name}
                 </span>
                 <span style={{ fontSize: 10 }}>▼</span>
               </button>
@@ -284,24 +285,17 @@ export default function RecruiterShell({
                 <div className="rc-popover" style={{ width: 260 }}>
                   <div className="rc-popover-head">
                     <span>Company Workspace</span>
-                    <span className="rc-badge ok">{workspaces[activeWorkspace].status}</span>
+                    <span className={`rc-badge ${workspaces[0].status === 'Verified' || workspaces[0].status === 'Approved' ? 'ok' : 'warn'}`}>{workspaces[0].status}</span>
                   </div>
                   <div className="rc-popover-body">
-                    {workspaces.map((ws, idx) => (
-                      <button
-                        key={ws.name}
-                        type="button"
-                        className="rc-notif-item"
-                        onClick={() => { setActiveWorkspace(idx); setCompanyOpen(false) }}
-                      >
-                        <span className={`rc-notif-dot ${activeWorkspace === idx ? '' : 'read'}`} />
-                        <div>
-                          <div style={{ fontWeight: 650, fontSize: 12.5 }}>{ws.name}</div>
-                          <div style={{ fontSize: 11, color: '#667085' }}>{ws.status}</div>
-                        </div>
-                      </button>
-                    ))}
-                    <div style={{ borderTop: '1px solid #EAEEF2', marginTop: 6, paddingTop: 6 }}>
+                    <div className="rc-notif-item" style={{ cursor: 'default' }}>
+                      <span className="rc-notif-dot" />
+                      <div>
+                        <div style={{ fontWeight: 650, fontSize: 12.5 }}>{workspaces[0].name}</div>
+                        <div style={{ fontSize: 11, color: '#667085' }}>Verification: {workspaces[0].status}</div>
+                      </div>
+                    </div>
+                    <div style={{ borderTop: '1px solid #EAEEF2', marginTop: 6, paddingTop: 6, display: 'flex', flexDirection: 'column', gap: 6 }}>
                       <Link
                         to={`${basePath}/company`}
                         className="rc-btn sm"
@@ -309,6 +303,14 @@ export default function RecruiterShell({
                         onClick={() => setCompanyOpen(false)}
                       >
                         Edit Company Profile
+                      </Link>
+                      <Link
+                        to={`${basePath}/campus-hiring`}
+                        className="rc-btn sm"
+                        style={{ width: '100%' }}
+                        onClick={() => setCompanyOpen(false)}
+                      >
+                        Campus Hiring Hub
                       </Link>
                     </div>
                   </div>

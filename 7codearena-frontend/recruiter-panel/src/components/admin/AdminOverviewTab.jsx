@@ -12,19 +12,19 @@ export default function AdminOverviewTab({ dashboard, onNavigateTab, loading }) 
   return (
     <div className="stack" style={{ marginTop: 12, gap: 16 }}>
       <div className="grid4">
-        <Stat label="Total Jobs" value={data.totalJobs ?? 0} note={`${data.expiredJobs ?? 0} expired`} />
-        <Stat label="Active Jobs" value={data.activeJobs ?? 0} note="Live listings" tone="ok" />
+        <Stat label="Total Jobs" value={data.totalJobs ?? 0} note={`${data.expiredJobs ?? 0} expired · ${data.pausedJobs ?? 0} paused`} />
+        <Stat label="Active Jobs" value={data.activeJobs ?? 0} note={`${data.expiringSoonJobs ?? 0} expiring soon`} tone="ok" />
         <Stat
           label="Pending Job Approvals"
           value={data.pendingJobApprovals ?? 0}
-          note="Needs moderation"
+          note={`${data.totalRenewals ?? 0} total renewals`}
           tone={data.pendingJobApprovals ? 'warn' : 'ok'}
         />
         <Stat
-          label="Rejected Jobs"
-          value={data.rejectedJobs ?? 0}
-          note={`${data.closedJobs ?? 0} closed`}
-          tone={data.rejectedJobs ? 'bad' : 'info'}
+          label="Expired / Rejected Jobs"
+          value={(data.expiredJobs ?? 0) + (data.rejectedJobs ?? 0)}
+          note={`${data.expiredJobs ?? 0} expired · ${data.closedJobs ?? 0} closed`}
+          tone={data.expiredJobs || data.rejectedJobs ? 'bad' : 'info'}
         />
       </div>
 

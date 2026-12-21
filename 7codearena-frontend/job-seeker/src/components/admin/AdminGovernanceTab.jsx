@@ -124,11 +124,19 @@ export default function AdminGovernanceTab({ isSuperAdmin, onNotify, onRequestCo
           >
             <option value="all">All Actions</option>
             <option value="JOB_MODERATED">JOB_MODERATED</option>
+            <option value="JOB_EXPIRY_SWEEP">JOB_EXPIRY_SWEEP</option>
             <option value="USER_STATUS_CHANGED">USER_STATUS_CHANGED</option>
             <option value="USER_ROLE_CHANGED">USER_ROLE_CHANGED</option>
             <option value="ADMIN_PERMISSIONS_UPDATED">ADMIN_PERMISSIONS_UPDATED</option>
             <option value="APPLICATION_MODERATED">APPLICATION_MODERATED</option>
+            <option value="STATUS_TRANSITION_OVERRIDE">STATUS_TRANSITION_OVERRIDE</option>
             <option value="JOB_REPORT_MODERATED">JOB_REPORT_MODERATED</option>
+            <option value="TICKET_UPDATED">TICKET_UPDATED</option>
+            <option value="FAQ_CREATED">FAQ_CREATED</option>
+            <option value="FAQ_UPDATED">FAQ_UPDATED</option>
+            <option value="FAQ_DELETED">FAQ_DELETED</option>
+            <option value="PLATFORM_SETTINGS_UPDATED">PLATFORM_SETTINGS_UPDATED</option>
+            <option value="SUBSCRIPTION_UPDATED">SUBSCRIPTION_UPDATED</option>
             <option value="USER_DELETED">USER_DELETED</option>
           </select>
         </div>
@@ -159,6 +167,14 @@ export default function AdminGovernanceTab({ isSuperAdmin, onNotify, onRequestCo
 
         <AdminPagination page={logPage} totalPages={logPages} total={logTotal} onPageChange={setLogPage} />
       </Card>
+
+      {!isSuperAdmin && (
+        <Card title="Super Admin Role & Permission Governance">
+          <p className="muted" style={{ margin: 0 }}>
+            Restricted control: Role assignment and scoped permission matrix edits require a <strong>Super Admin</strong> account.
+          </p>
+        </Card>
+      )}
 
       {isSuperAdmin && (
         <Card title="Super Admin RBAC: Roles & Granular Permissions">

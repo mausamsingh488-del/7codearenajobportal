@@ -3,7 +3,7 @@ import { Badge, Btn, Modal } from '../UI.jsx'
 export function statusTone(status = '') {
   const value = String(status).toLowerCase()
   if (['active', 'approved', 'verified', 'resolved', 'selected', 'hired', 'shortlisted'].includes(value)) return 'ok'
-  if (['pending', 'under review', 'screening', 'assessment'].includes(value)) return 'warn'
+  if (['pending', 'paused', 'expiring soon', 'under review', 'screening', 'assessment'].includes(value)) return 'warn'
   if (['rejected', 'suspended', 'expired', 'closed', 'dismissed'].includes(value)) return 'bad'
   return 'info'
 }
@@ -59,4 +59,12 @@ export function RoleBadge({ role = 'user' }) {
         ? 'warn'
         : 'n'
   return <Badge tone={tone}>{role}</Badge>
+}
+
+export function maskAadhaarClient(rawValue = '') {
+  const str = String(rawValue || '').trim()
+  if (!str) return ''
+  const digits = str.replace(/\D/g, '')
+  if (digits.length >= 4) return `XXXX-XXXX-${digits.slice(-4)}`
+  return 'XXXX-XXXX-XXXX'
 }

@@ -11,6 +11,7 @@ import {
   getSetting,
   setSetting
 } from '../utils/helpers.js'
+import { isPrivilegedAdmin } from '../utils/ownership.js'
 import { loadAllJobs } from './jobService.js'
 
 const DEFAULT_REVIEWS = [
@@ -79,13 +80,14 @@ function countMatchingJobs(jobs, alert) {
 }
 
 export async function getSavedJobIds(user = null) {
-  const key = user?.uid ? `savedJobs_${user.uid}` : 'savedJobs'
-  return getSetting(Setting, key, [])
+  if (!user?.uid) throw new AppError('Authentication required.', 401)
+  return getSetting(Setting, `savedJobs_${user.uid}`, [])
 }
 
 export async function toggleSavedJobId(jobId, user = null) {
+  if (!user?.uid) throw new AppError('Authentication required.', 401)
   const parsedId = Number.isFinite(Number(jobId)) && !String(jobId).match(/[a-f]/i) ? parseInt(jobId, 10) : jobId
-  const key = user?.uid ? `savedJobs_${user.uid}` : 'savedJobs'
+  const key = `savedJobs_${user.uid}`
   let saved = await getSetting(Setting, key, [])
   saved = saved.includes(parsedId) ? saved.filter((id) => id !== parsedId) : [...saved, parsedId]
   await setSetting(Setting, key, saved)
@@ -99,22 +101,37 @@ export async function getSavedJobsExpanded(user = null) {
   return jobs.filter((job) => savedSet.has(String(job.id)) || savedSet.has(String(job._id)))
 }
 
-export async function listJobAlerts(user = null) {
-  const uid = user?.uid
+export async function listJobAlerts(user = null, filters = {}) {
+  if (!user?.uid) throw new AppError('Authentication required.', 401)
+  const uid = user.uid
   let alerts = []
   if (isConnected) {
     try {
-      const q = uid ? { $or: [{ userId: uid }, { userId: { $exists: false } }] } : {}
-      alerts = cleanAll(await JobAlert.find(q).sort(NEWEST_FIRST).lean())
+      alerts = cleanAll(await JobAlert.find({ userId: uid }).sort(NEWEST_FIRST).lean())
     } catch {
-      alerts = getLocalCollection('jobAlerts')
+      alerts = getLocalCollection('jobAlerts').filter((a) => String(a.userId) === String(uid))
     }
   } else {
-    alerts = getLocalCollection('jobAlerts')
+    alerts = getLocalCollection('jobAlerts').filter((a) => String(a.userId) === String(uid))
   }
 
   const jobs = await loadAllJobs()
-  return alerts.map((alert) => ({ ...alert, matchedCount: countMatchingJobs(jobs, alert) }))
+  let enriched = alerts.map((alert) => ({ ...alert, matchedCount: countMatchingJobs(jobs, alert) }))
+  const activeFilter = String(filters.active || '').trim().toLowerCase()
+  if (activeFilter === 'true' || activeFilter === 'active') {
+    enriched = enriched.filter((a) => a.active !== false)
+  } else if (activeFilter === 'false' || activeFilter === 'paused') {
+    enriched = enriched.filter((a) => a.active === false)
+  }
+  const freq = String(filters.frequency || '').trim().toLowerCase()
+  if (freq && freq !== 'all') {
+    enriched = enriched.filter((a) => String(a.frequency || 'daily').toLowerCase() === freq)
+  }
+  const q = String(filters.q || filters.search || '').trim().toLowerCase()
+  if (q) {
+    enriched = enriched.filter((a) => `${a.title || ''} ${a.keyword || ''} ${a.location || ''} ${a.workMode || ''} ${a.jobType || ''}`.toLowerCase().includes(q))
+  }
+  return enriched
 }
 
 export async function createJobAlertRecord(data = {}, user = null) {
@@ -149,39 +166,72 @@ export async function createJobAlertRecord(data = {}, user = null) {
   return { ...newAlert, matchedCount }
 }
 
-export async function updateJobAlertRecord(id, updates = {}) {
+export async function updateJobAlertRecord(id, updates = {}, user = null) {
+  if (!user?.uid) throw new AppError('Authentication required.', 401)
   const numericId = parseInt(id, 10)
+  const { userId: _ignoreOwner, id: _ignoreId, ...safeUpdates } = updates
+
+  let existingAlert = null
+  if (isConnected) {
+    try {
+      existingAlert = await JobAlert.findOne({ id: numericId }).lean()
+    } catch {}
+  }
+  const existing = getLocalCollection('jobAlerts')
+  if (!existingAlert) {
+    existingAlert = existing.find((item) => item.id === numericId) || null
+  }
+  if (!existingAlert) throw new AppError('Job alert not found', 404)
+  if (String(existingAlert.userId) !== String(user.uid) && !isPrivilegedAdmin(user)) {
+    throw new AppError('Access denied: you can only modify your own job alerts.', 403)
+  }
+
   if (isConnected) {
     try {
       const updated = await JobAlert.findOneAndUpdate(
         { id: numericId },
-        { $set: updates },
+        { $set: safeUpdates },
         { new: true, strict: false }
       ).lean()
       if (updated) return clean(updated)
     } catch {}
   }
-  const existing = getLocalCollection('jobAlerts')
+
   const idx = existing.findIndex((item) => item.id === numericId)
   if (idx === -1) throw new AppError('Job alert not found', 404)
-  existing[idx] = { ...existing[idx], ...updates }
+  existing[idx] = { ...existing[idx], ...safeUpdates }
   saveLocalCollection('jobAlerts', existing)
   return existing[idx]
 }
 
-export async function deleteJobAlertRecord(id) {
+export async function deleteJobAlertRecord(id, user = null) {
+  if (!user?.uid) throw new AppError('Authentication required.', 401)
   const numericId = parseInt(id, 10)
+  let existingAlert = null
+  if (isConnected) {
+    try {
+      existingAlert = await JobAlert.findOne({ id: numericId }).lean()
+    } catch {}
+  }
+  const existing = getLocalCollection('jobAlerts')
+  if (!existingAlert) {
+    existingAlert = existing.find((item) => item.id === numericId) || null
+  }
+  if (!existingAlert) throw new AppError('Job alert not found', 404)
+  if (String(existingAlert.userId) !== String(user.uid) && !isPrivilegedAdmin(user)) {
+    throw new AppError('Access denied: you can only delete your own job alerts.', 403)
+  }
+
   if (isConnected) {
     try {
       await JobAlert.findOneAndDelete({ id: numericId })
     } catch {}
   }
-  const existing = getLocalCollection('jobAlerts')
   saveLocalCollection('jobAlerts', existing.filter((item) => item.id !== numericId))
   return { deleted: true, id: numericId }
 }
 
-export async function listCompanyReviews(companyFilter = '') {
+export async function listCompanyReviews(companyFilter = '', filters = {}) {
   let reviews = []
   if (isConnected) {
     try {
@@ -197,6 +247,14 @@ export async function listCompanyReviews(companyFilter = '') {
   if (companyFilter && companyFilter !== 'All') {
     const target = companyFilter.toLowerCase()
     reviews = reviews.filter((rev) => String(rev.company || '').toLowerCase().includes(target))
+  }
+  const difficulty = String(filters.difficulty || '').trim().toLowerCase()
+  if (difficulty && difficulty !== 'all') {
+    reviews = reviews.filter((rev) => String(rev.interviewDifficulty || '').toLowerCase() === difficulty)
+  }
+  const q = String(filters.q || filters.search || '').trim().toLowerCase()
+  if (q) {
+    reviews = reviews.filter((rev) => `${rev.company || ''} ${rev.role || ''} ${rev.pros || ''} ${rev.cons || ''} ${rev.interviewExperience || ''}`.toLowerCase().includes(q))
   }
   return reviews
 }
@@ -271,11 +329,46 @@ export async function computeSalaryInsights() {
 
   roleBenchmarks.sort((a, b) => b.annualSalary - a.annualSalary)
 
+  const byCity = new Map()
+  for (const job of jobs) {
+    const annual = getAnnualSalaryNumber(job)
+    if (!annual) continue
+    const city = String(job.loc || job.location || 'Remote').split(',')[0].trim() || 'Remote'
+    if (!byCity.has(city)) byCity.set(city, [])
+    byCity.get(city).push(annual)
+  }
+  const cityInsights = Array.from(byCity.entries()).map(([label, salaries]) => ({
+    label,
+    count: salaries.length,
+    avgAnnual: Math.round(salaries.reduce((sum, val) => sum + val, 0) / salaries.length)
+  }))
+
+  const fullTimeRoles = roleBenchmarks.filter((r) => !(r.type || '').toLowerCase().includes('intern'))
+  const internRoles = roleBenchmarks.filter((r) => (r.type || '').toLowerCase().includes('intern'))
+  const avgFullTimeAnnual = fullTimeRoles.length
+    ? Math.round(fullTimeRoles.reduce((sum, r) => sum + r.annualSalary, 0) / fullTimeRoles.length)
+    : 0
+  const avgMonthlyStipend = internRoles.length
+    ? Math.round(internRoles.reduce((sum, r) => sum + Math.round(r.annualSalary / 12), 0) / internRoles.length)
+    : 0
+
   return {
     totalBenchmarkRoles: roleBenchmarks.length,
     categoryInsights,
     topPayingRoles: roleBenchmarks.slice(0, 8),
-    internshipStipends: roleBenchmarks.filter((role) => (role.type || '').toLowerCase().includes('intern'))
+    internshipStipends: internRoles,
+    summary: {
+      jobsAnalyzed: roleBenchmarks.length,
+      avgFullTimeAnnual,
+      avgMonthlyStipend,
+      highestAnnual: roleBenchmarks[0]?.annualSalary || 0
+    },
+    byCategory: categoryInsights.map((c) => ({
+      label: c.category,
+      count: c.count,
+      avgAnnual: c.avgAnnual
+    })),
+    byCity: cityInsights
   }
 }
 

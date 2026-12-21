@@ -1,5 +1,5 @@
 import 'dotenv/config'
-import ENV from './config/env.js'
+import ENV, { validateStartupConfig } from './config/env.js'
 import { connectDB } from './config/db.js'
 import { seed } from './scripts/seed.js'
 import { User } from './models/index.js'
@@ -7,6 +7,7 @@ import { firebaseAuth, isFirebaseConfigured } from './config/firebase.js'
 import { getUserByEmail, upsertUser } from './utils/helpers.js'
 import { isSuperAdminRole } from './config/roles.js'
 import { createApp } from './app.js'
+import { startJobExpiryScheduler } from './services/jobExpiryScheduler.js'
 
 const app = createApp()
 
@@ -36,6 +37,7 @@ async function bootstrapSuperAdmin() {
 }
 
 async function start() {
+  validateStartupConfig(process.env)
   const connected = await connectDB()
   if (connected) {
     try {
@@ -47,6 +49,7 @@ async function start() {
   }
 
   app.listen(ENV.PORT, () => {
+    startJobExpiryScheduler()
     console.log('=========================================')
     console.log('7CodeArena Backend Running! (Express + MongoDB)')
     console.log(`Port: ${ENV.PORT}`)

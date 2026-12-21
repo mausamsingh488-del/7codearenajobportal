@@ -7,18 +7,18 @@ import {
 } from '../services/recruiterService.js'
 
 // GET /api/stats/jobseeker
-export const getJobseekerStats = wrap(async (_req, res) => {
-  return res.json(await getJobseekerSimpleStats())
+export const getJobseekerStats = wrap(async (req, res) => {
+  return res.json(await getJobseekerSimpleStats(req.user))
 })
 
 // GET /api/stats/recruiter
-export const getRecruiterStats = wrap(async (_req, res) => {
-  return res.json(await getRecruiterSimpleStats())
+export const getRecruiterStats = wrap(async (req, res) => {
+  return res.json(await getRecruiterSimpleStats(req.user))
 })
 
 // GET /api/stats/recruiter-overview
-export const getRecruiterOverview = wrap(async (_req, res) => {
-  return res.json(await buildRecruiterOverview())
+export const getRecruiterOverview = wrap(async (req, res) => {
+  return res.json(await buildRecruiterOverview(req.user))
 })
 
 // GET /api/stats/seeker-overview

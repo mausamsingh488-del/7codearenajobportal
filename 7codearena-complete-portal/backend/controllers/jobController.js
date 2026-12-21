@@ -1,4 +1,5 @@
 import { wrap } from '../utils/response.js'
+import { isAdminRole, isRecruiterOrAdminRole, isSuperAdminRole } from '../config/roles.js'
 import {
   loadAllJobs,
   filterAndSortJobs,
@@ -7,6 +8,9 @@ import {
   updateJobRecord,
   deleteJobRecord,
   toggleJobActiveStatus,
+  changeJobStatusRecord,
+  renewJobRecord,
+  getExpiringJobsSummary,
   getJobFilterMetadata,
   updateJobFilterMetadata,
   getFeaturedJobsList,
@@ -22,12 +26,19 @@ import { sameId } from '../services/storageService.js'
 // GET /api/jobs
 export const getJobs = wrap(async (req, res) => {
   const allJobs = await loadAllJobs()
-  return res.json(filterAndSortJobs(allJobs, req.query))
+  const includeInactive =
+    req.query?.scope === 'recruiter' && Boolean(req.user && isRecruiterOrAdminRole(req.user.role))
+  let list = filterAndSortJobs(allJobs, req.query, { includeInactive })
+  if (includeInactive && req.user && !isAdminRole(req.user.role) && !isSuperAdminRole(req.user.role)) {
+    const uid = String(req.user.uid || req.user._id || '')
+    list = list.filter((j) => !j.createdBy || j.createdBy === 'seed_company_uid' || String(j.createdBy) === uid)
+  }
+  return res.json(list)
 })
 
 // GET /api/jobs/:id
 export const getJobById = wrap(async (req, res) => {
-  const job = await getJobByIdAndIncrementViews(req.params.id)
+  const job = await getJobByIdAndIncrementViews(req.params.id, { user: req.user || null })
   return res.json(job)
 })
 
@@ -69,9 +80,7 @@ export const updateJobFilters = wrap(async (req, res) => {
 
 export const getAllJobsMain = wrap(async (req, res) => {
   const allJobs = await loadAllJobs()
-  const activeJobs = filterAndSortJobs(allJobs, req.query).filter(
-    (job) => job.isActive !== false && String(job.status || 'Active').toLowerCase() !== 'closed'
-  )
+  const activeJobs = filterAndSortJobs(allJobs, req.query, { includeInactive: false })
   return res.json({ success: true, jobs: activeJobs, total: activeJobs.length })
 })
 
@@ -82,8 +91,35 @@ export const getAllJobsForAdmin = wrap(async (_req, res) => {
 
 export const getJobDetailsMain = wrap(async (req, res) => {
   const rawId = req.params.id || req.params.jobId
-  const job = await getJobByIdAndIncrementViews(rawId)
+  const job = await getJobByIdAndIncrementViews(rawId, { user: req.user || null })
   return res.json({ success: true, job, ...job })
+})
+
+export const renewJob = wrap(async (req, res) => {
+  const rawId = req.params.id || req.params.jobId
+  const job = await renewJobRecord(rawId, req.validatedBody || req.body || {}, req.user)
+  return res.json({
+    success: true,
+    message: `Job renewed (${job.status}) until ${job.deadline || job.expiryDate}`,
+    job,
+    ...job
+  })
+})
+
+export const updateJobStatus = wrap(async (req, res) => {
+  const rawId = req.params.id || req.params.jobId
+  const job = await changeJobStatusRecord(rawId, req.validatedBody || req.body || {}, req.user)
+  return res.json({
+    success: true,
+    message: `Job status updated to ${job.status}`,
+    job,
+    ...job
+  })
+})
+
+export const getExpiringJobs = wrap(async (req, res) => {
+  const summary = await getExpiringJobsSummary(req.user, { days: req.query.days })
+  return res.json({ success: true, ...summary })
 })
 
 export const getFeaturedJobs = wrap(async (_req, res) => {
@@ -128,8 +164,8 @@ export const unsaveJobMain = wrap(async (req, res) => {
 })
 
 export const getReferralJobs = wrap(async (_req, res) => {
-  const jobs = (await loadAllJobs()).filter(
-    (job) => job.isActive !== false && (job.verified || job.directEmployer)
+  const jobs = filterAndSortJobs(await loadAllJobs(), {}, { includeInactive: false }).filter(
+    (job) => job.verified || job.directEmployer
   )
   return res.json({ success: true, jobs })
 })

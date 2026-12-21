@@ -21,6 +21,8 @@ const jobAlertSchema = new Schema({
   active: { type: Boolean, default: true }
 }, buildSchemaOptions('jobAlerts'))
 
+jobAlertSchema.index({ userId: 1, active: 1, createdAt: -1 })
+
 const JobAlert = mongoose.models.JobAlert || mongoose.model('JobAlert', jobAlertSchema)
 
 export default JobAlert

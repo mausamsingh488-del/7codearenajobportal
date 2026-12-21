@@ -58,12 +58,14 @@ export default function PostJob({ basePath = '/recruiter' }) {
     internshipDurationUnit: 'Months',
     workingHoursPerDay: '8',
     workingDaysPerWeek: '5',
-    applicationDeadline: '2026-12-31',
+    expiryDurationDays: 30,
+    applicationDeadline: new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10),
     externalApplication: false,
     applyLink: '',
     featured: false,
     verified: true,
-    isActive: true
+    isActive: true,
+    publishStatus: 'Active'
   })
 
   const [done, setDone] = useState('')
@@ -138,14 +140,15 @@ export default function PostJob({ basePath = '/recruiter' }) {
       minimumAge: Number(f.minimumAge) || 18,
       maximumAge: Number(f.maximumAge) || 100,
       minimumBattleArenaLevel: Number(f.minimumBattleArenaLevel) || 0,
+      expiryDurationDays: Number(f.expiryDurationDays) || 30,
       applicationDeadline: f.applicationDeadline,
       deadline: f.applicationDeadline,
       externalApplication: Boolean(f.externalApplication),
       applyLink: f.externalApplication ? f.applyLink.trim() : '',
       featured: Boolean(f.featured),
       verified: Boolean(f.verified),
-      isActive: isDraft ? false : Boolean(f.isActive),
-      status: isDraft ? 'Draft' : (f.isActive ? 'Active' : 'Closed')
+      isActive: isDraft ? false : (f.publishStatus === 'Active' && Boolean(f.isActive)),
+      status: isDraft ? 'Draft' : (f.publishStatus || (f.isActive ? 'Active' : 'Paused'))
     }
   }
 
@@ -360,8 +363,44 @@ export default function PostJob({ basePath = '/recruiter' }) {
             <Field label="Working Days / Week">
               <input type="number" min="1" max="7" value={f.workingDaysPerWeek} onChange={set('workingDaysPerWeek')} />
             </Field>
-            <Field label="Application Deadline *">
-              <input type="date" value={f.applicationDeadline} onChange={set('applicationDeadline')} />
+            <Field label="Expiry Duration (Auto-Calculated in UTC) *">
+              <select
+                value={f.expiryDurationDays}
+                onChange={(e) => {
+                  const days = Number(e.target.value) || 30
+                  const calcDate = new Date(Date.now() + days * 86400000).toISOString().slice(0, 10)
+                  setF((prev) => ({
+                    ...prev,
+                    expiryDurationDays: days,
+                    applicationDeadline: calcDate
+                  }))
+                }}
+              >
+                <option value={15}>15 Days</option>
+                <option value={30}>30 Days (Default)</option>
+                <option value={45}>45 Days</option>
+                <option value={60}>60 Days</option>
+              </select>
+              <small className="muted">
+                Estimated expiry: {new Date(Date.now() + (Number(f.expiryDurationDays) || 30) * 86400000).toUTCString().slice(0, 16)}
+              </small>
+            </Field>
+            <Field label="Publication Status">
+              <select
+                value={f.publishStatus}
+                onChange={(e) => {
+                  const st = e.target.value
+                  setF((prev) => ({ ...prev, publishStatus: st, isActive: st === 'Active' }))
+                }}
+              >
+                <option value="Active">Publish Now (ACTIVE)</option>
+                <option value="Pending">Submit for Admin Review (PENDING)</option>
+                <option value="Paused">Create Paused (PAUSED)</option>
+                <option value="Draft">Save as Draft (DRAFT)</option>
+              </select>
+            </Field>
+            <Field label="Calculated Expiry Date (UTC)">
+              <input type="date" value={f.applicationDeadline} readOnly />
             </Field>
             <Field label="External Apply URL (if external)">
               <input value={f.applyLink} onChange={set('applyLink')} disabled={!f.externalApplication} placeholder="https://careers.company.com/apply" />
@@ -407,7 +446,8 @@ export default function PostJob({ basePath = '/recruiter' }) {
               {Number(f.minimumBattleArenaLevel) > 0 && (
                 <Badge tone="warn">Battle Arena Lv.{f.minimumBattleArenaLevel}+</Badge>
               )}
-              <Badge>Deadline: {f.applicationDeadline}</Badge>
+              <Badge tone="info">Expires in {f.expiryDurationDays} days ({f.applicationDeadline})</Badge>
+              <Badge tone={f.publishStatus === 'Active' ? 'ok' : 'warn'}>{f.publishStatus}</Badge>
             </div>
 
             <p style={{ marginTop: 8 }}>{f.description || 'No description added yet.'}</p>

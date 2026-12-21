@@ -11,8 +11,26 @@ export function Guidance() {
   const [overview, setOverview] = useState(null)
 
   useEffect(() => {
+    if (!api.getAuthToken?.()) return
     api.getSeekerOverview().then(setOverview).catch(() => {})
+    api.getPreferences().then((res) => {
+      const p = res?.preferences || res
+      if (Array.isArray(p?.guidanceRoadmap)) setDone(p.guidanceRoadmap)
+    }).catch(() => {})
   }, [])
+
+  const toggleRoadmapStep = async (i) => {
+    const prev = done
+    const next = done.includes(i) ? done.filter((x) => x !== i) : [...done, i]
+    setDone(next)
+    if (api.getAuthToken?.()) {
+      try {
+        await api.updatePreferences({ guidanceRoadmap: next })
+      } catch {
+        setDone(prev)
+      }
+    }
+  }
 
   const roadmapSteps = [
     'Complete your profile details',
@@ -59,7 +77,7 @@ export function Guidance() {
               <input
                 type="checkbox"
                 checked={done.includes(i)}
-                onChange={() => setDone(done.includes(i) ? done.filter((x) => x !== i) : [...done, i])}
+                onChange={() => toggleRoadmapStep(i)}
               />
             </label>
           ))}
@@ -71,6 +89,7 @@ export function Guidance() {
         <div className="row wrap" style={{ gap: 8 }}>
           <Btn v="primary" onClick={() => navigate('/smart-matches')}>AI Career &amp; Mock Interview</Btn>
           <Btn onClick={() => navigate('/resume-studio')}>ATS Resume Analyzer</Btn>
+          <Btn onClick={() => navigate('/certificates')}>Verified Skill Assessments</Btn>
           <Btn onClick={() => navigate('/jobs')}>Browse Matching Jobs</Btn>
         </div>
         <p className="muted" style={{ marginTop: 8 }}>
@@ -85,11 +104,20 @@ export function Settings() {
   const { currentUser, userProfile, changePassword } = useAuth()
   const [tab, setTab] = useState('Account')
   const [form, setForm] = useState({ name: '', email: '', phone: '', preferredRoles: '' })
+  const [prefs, setPrefs] = useState({
+    emailAlerts: true,
+    inAppUpdates: true,
+    interviewReminders: true,
+    publicPortfolioVisible: true,
+    allowRecruiterInvites: true
+  })
   const [pwForm, setPwForm] = useState({ currentPassword: '', newPassword: '' })
   const [notice, setNotice] = useState('')
+  const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
 
   useEffect(() => {
+    if (!api.getAuthToken?.()) return
     api.getProfile().then((prof) => {
       setForm({
         name: prof?.name || userProfile?.name || currentUser?.displayName || '',
@@ -98,11 +126,31 @@ export function Settings() {
         preferredRoles: prof?.headline || 'Full Stack Developer'
       })
     }).catch(() => {})
+    api.getPreferences().then((res) => {
+      const p = res?.preferences || res
+      if (p && typeof p === 'object') setPrefs(prev => ({ ...prev, ...p }))
+    }).catch(() => {})
   }, [currentUser, userProfile])
 
   const notify = (msg) => {
     setNotice(msg)
     setTimeout(() => setNotice(''), 3500)
+  }
+
+  const updatePref = async (key, value) => {
+    setError('')
+    const prev = prefs
+    const next = { ...prefs, [key]: value }
+    setPrefs(next)
+    try {
+      const res = await api.updatePreferences({ [key]: value })
+      const saved = res?.preferences || res
+      if (saved && typeof saved === 'object') setPrefs(curr => ({ ...curr, ...saved }))
+      notify('Preference updated.')
+    } catch (err) {
+      setPrefs(prev)
+      setError(err.message || 'Could not save preference.')
+    }
   }
 
   const saveAccount = async (e) => {
@@ -136,6 +184,7 @@ export function Settings() {
   return (
     <div className="rc-animate-in" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <PageHead title="Settings" sub="Account details, privacy controls and notification preferences" />
+      {error && <div className="rc-badge bad" role="alert" style={{ alignSelf: 'flex-start' }}>{error}</div>}
       {notice && <p className="toast" role="status">{notice}</p>}
       <Card>
         <Tabs items={['Account', 'Privacy & security', 'Preferences']} value={tab} onChange={setTab} />
@@ -160,8 +209,16 @@ export function Settings() {
         )}
         {tab === 'Privacy & security' && (
           <div className="stack">
-            <Toggle label="Show my public portfolio to verified recruiters" on />
-            <Toggle label="Allow recruiters to send interview invites" on />
+            <Toggle
+              label="Show my public portfolio to verified recruiters"
+              checked={Boolean(prefs.publicPortfolioVisible)}
+              onChange={(val) => updatePref('publicPortfolioVisible', val)}
+            />
+            <Toggle
+              label="Allow recruiters to send interview invites"
+              checked={Boolean(prefs.allowRecruiterInvites)}
+              onChange={(val) => updatePref('allowRecruiterInvites', val)}
+            />
             <form onSubmit={handlePasswordChange} className="form" style={{ marginTop: 8 }}>
               <Field label="Current Password">
                 <input type="password" value={pwForm.currentPassword} onChange={e => setPwForm({ ...pwForm, currentPassword: e.target.value })} />
@@ -177,9 +234,21 @@ export function Settings() {
         )}
         {tab === 'Preferences' && (
           <div className="stack">
-            <Toggle label="Email job alerts" on />
-            <Toggle label="In-app application status updates" on />
-            <Toggle label="Interview reminder alerts" on />
+            <Toggle
+              label="Email job alerts"
+              checked={Boolean(prefs.emailAlerts)}
+              onChange={(val) => updatePref('emailAlerts', val)}
+            />
+            <Toggle
+              label="In-app application status updates"
+              checked={Boolean(prefs.inAppUpdates)}
+              onChange={(val) => updatePref('inAppUpdates', val)}
+            />
+            <Toggle
+              label="Interview reminder alerts"
+              checked={Boolean(prefs.interviewReminders)}
+              onChange={(val) => updatePref('interviewReminders', val)}
+            />
           </div>
         )}
       </Card>
@@ -189,21 +258,48 @@ export function Settings() {
 
 export function Help() {
   const [tickets, setTickets] = useState([])
-  const [loading, setLoading] = useState(true)
+  const [faqs, setFaqs] = useState([])
+  const [faqQuery, setFaqQuery] = useState('')
+  const [ticketQuery, setTicketQuery] = useState('')
+  const [ticketPage, setTicketPage] = useState(1)
+  const TICKETS_PER_PAGE = 6
+  const [loading, setLoading] = useState(Boolean(api.getAuthToken?.()))
+  const [faqLoading, setFaqLoading] = useState(true)
+  const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [notice, setNotice] = useState('')
   const [form, setForm] = useState({ category: 'Applications', subject: '', desc: '' })
 
   useEffect(() => {
-    api.getTickets()
-      .then((list) => { if (Array.isArray(list)) setTickets(list) })
+    api.getFaqs({ audience: 'seeker', page: 1, limit: 50 })
+      .then((res) => {
+        const list = Array.isArray(res) ? res : (res?.faqs || [])
+        setFaqs(list)
+      })
       .catch(() => {})
+      .finally(() => setFaqLoading(false))
+
+    if (!api.getAuthToken?.()) {
+      setLoading(false)
+      return
+    }
+    api.getTickets()
+      .then((list) => {
+        setTickets(Array.isArray(list) ? list : [])
+        setError('')
+      })
+      .catch((err) => setError(err.message || 'Could not load support tickets.'))
       .finally(() => setLoading(false))
   }, [])
 
   const submitTicket = async (e) => {
     e.preventDefault()
+    if (!api.getAuthToken?.()) {
+      setError('Please sign in to submit a support ticket.')
+      return
+    }
     if (!form.subject.trim()) return
+    setError('')
     setSubmitting(true)
     try {
       const created = await api.createTicket(form)
@@ -212,29 +308,54 @@ export function Help() {
       setNotice(`Support ticket "${created.id || 'New'}" submitted.`)
       setTimeout(() => setNotice(''), 4000)
     } catch (err) {
-      setNotice(err.message || 'Could not submit support ticket.')
+      setError(err.message || 'Could not submit support ticket.')
     } finally {
       setSubmitting(false)
     }
   }
 
-  const faqs = [
-    ['How do I apply for a job?', 'Open any verified job in Find Jobs, choose View & Apply, select your uploaded resume, and submit.'],
-    ['How is my ATS & match score calculated?', 'Match scores compare your My Profile technical skills, preferred location, and resume completeness with live job requirements.'],
-    ['Who can see my uploaded documents?', 'Only verified recruiters for roles you explicitly apply to can view your submitted resume.']
-  ]
+  const filteredFaqs = faqs.filter((item) => {
+    const q = faqQuery.trim().toLowerCase()
+    return !q || `${item.question || ''} ${item.answer || ''} ${item.category || ''}`.toLowerCase().includes(q)
+  })
+  const filteredTickets = tickets.filter((t) => {
+    const q = ticketQuery.trim().toLowerCase()
+    return !q || `${t.id || ''} ${t.subject || ''} ${t.category || ''} ${t.status || ''}`.toLowerCase().includes(q)
+  })
+  const totalTicketPages = Math.max(1, Math.ceil(filteredTickets.length / TICKETS_PER_PAGE))
+  const safeTicketPage = Math.min(ticketPage, totalTicketPages)
+  const pagedTickets = filteredTickets.slice((safeTicketPage - 1) * TICKETS_PER_PAGE, safeTicketPage * TICKETS_PER_PAGE)
 
   return (
     <div className="rc-animate-in" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <PageHead title="Help and support" sub="Guides, FAQs and live support ticket tracking" />
+      {error && <div className="rc-badge bad" role="alert" style={{ alignSelf: 'flex-start' }}>{error}</div>}
       {notice && <p className="toast" role="status">{notice}</p>}
-      <Card title="Frequently asked questions">
-        {faqs.map(([q, a]) => (
-          <details key={q}>
-            <summary>{q}</summary>
-            <p className="muted">{a}</p>
-          </details>
-        ))}
+      <Card
+        title="Frequently asked questions"
+        action={
+          <input
+            type="search"
+            value={faqQuery}
+            onChange={(e) => setFaqQuery(e.target.value)}
+            placeholder="Search FAQs..."
+            aria-label="Search FAQs"
+            style={{ padding: '5px 9px', borderRadius: 8, border: '1px solid #D0D5DD', fontSize: 12 }}
+          />
+        }
+      >
+        {faqLoading ? (
+          <p className="muted">Loading FAQs...</p>
+        ) : filteredFaqs.length === 0 ? (
+          <Empty>No FAQs match your search query.</Empty>
+        ) : (
+          filteredFaqs.map((item) => (
+            <details key={item.id || item.question}>
+              <summary>{item.question}</summary>
+              <p className="muted">{item.answer}</p>
+            </details>
+          ))
+        )}
       </Card>
       <div className="grid2">
         <Card title="Raise a ticket">
@@ -258,16 +379,41 @@ export function Help() {
             </Btn>
           </form>
         </Card>
-        <Card title="Ticket history">
-          {loading ? (
+        <Card
+          title="Ticket history"
+          action={
+            <input
+              type="search"
+              value={ticketQuery}
+              onChange={(e) => { setTicketQuery(e.target.value); setTicketPage(1) }}
+              placeholder="Search tickets..."
+              aria-label="Search tickets"
+              style={{ padding: '5px 9px', borderRadius: 8, border: '1px solid #D0D5DD', fontSize: 12 }}
+            />
+          }
+        >
+          {!api.getAuthToken?.() ? (
+            <Empty>Sign in to view and submit support tickets.</Empty>
+          ) : loading ? (
             <p className="muted">Loading tickets...</p>
-          ) : tickets.length === 0 ? (
+          ) : filteredTickets.length === 0 ? (
             <Empty>No support tickets submitted yet.</Empty>
           ) : (
-            <Table
-              cols={['Ticket', 'Subject', 'Status']}
-              rows={tickets.map((t) => [t.id, t.subject, <Status key={t.id} s={t.status || 'Open'} />])}
-            />
+            <>
+              <Table
+                cols={['Ticket', 'Subject', 'Status']}
+                rows={pagedTickets.map((t) => [t.id, t.subject, <Status key={t.id} s={t.status || 'Open'} />])}
+              />
+              {totalTicketPages > 1 && (
+                <div className="row between items-center" style={{ marginTop: 10, fontSize: 12 }}>
+                  <span className="muted">Page {safeTicketPage} of {totalTicketPages}</span>
+                  <div className="row" style={{ gap: 6 }}>
+                    <Btn v="sm" disabled={safeTicketPage <= 1} onClick={() => setTicketPage(p => Math.max(1, p - 1))}>Prev</Btn>
+                    <Btn v="sm" disabled={safeTicketPage >= totalTicketPages} onClick={() => setTicketPage(p => Math.min(totalTicketPages, p + 1))}>Next</Btn>
+                  </div>
+                </div>
+              )}
+            </>
           )}
         </Card>
       </div>

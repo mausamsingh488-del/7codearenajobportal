@@ -1,9 +1,19 @@
+import { Link } from 'react-router-dom'
 import { RIcon } from './RecruiterIcons.jsx'
+
+function maskAadhaarDisplay(val) {
+  if (!val) return ''
+  const s = String(val)
+  const digits = s.replace(/\D/g, '')
+  if (digits.length === 12) return `XXXX-XXXX-${digits.slice(-4)}`
+  return s
+}
 
 export default function CandidateProfileModal({
   candidate,
   submissions = [],
   profileFallback = null,
+  basePath = '',
   onClose,
   onUpdateStatus
 }) {
@@ -57,6 +67,9 @@ export default function CandidateProfileModal({
           <span><strong>Status:</strong> {candidate.status}</span>
           {candidate.email && <span><strong>Email:</strong> {candidate.email}</span>}
           {candidate.phone && <span><strong>Phone:</strong> {candidate.phone}</span>}
+          {(candidate.aadhaarMasked || candidate.aadhaar || candidate.aadhaarNumber) && (
+            <span><strong>Aadhaar:</strong> {maskAadhaarDisplay(candidate.aadhaarMasked || candidate.aadhaar || candidate.aadhaarNumber)}</span>
+          )}
         </div>
 
         {/* Technical Skill Breakdown */}
@@ -163,21 +176,30 @@ export default function CandidateProfileModal({
         </div>
 
         {onUpdateStatus && (
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, borderTop: '1px solid #EAEEF2', paddingTop: 12 }}>
-            <button
-              type="button"
-              className="rc-btn sm danger"
-              onClick={() => { onUpdateStatus(candidate.id, 'Rejected'); onClose() }}
+          <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, borderTop: '1px solid #EAEEF2', paddingTop: 12 }}>
+            <Link
+              to={`${basePath}/messages?candidateId=${encodeURIComponent(candidate.id)}`}
+              className="rc-btn sm"
+              onClick={onClose}
             >
-              Reject
-            </button>
-            <button
-              type="button"
-              className="rc-btn sm ok"
-              onClick={() => { onUpdateStatus(candidate.id, 'Shortlisted'); onClose() }}
-            >
-              Shortlist Candidate
-            </button>
+              Message Candidate
+            </Link>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button
+                type="button"
+                className="rc-btn sm danger"
+                onClick={() => { onUpdateStatus(candidate.id, 'Rejected'); onClose() }}
+              >
+                Reject
+              </button>
+              <button
+                type="button"
+                className="rc-btn sm ok"
+                onClick={() => { onUpdateStatus(candidate.id, 'Shortlisted'); onClose() }}
+              >
+                Shortlist Candidate
+              </button>
+            </div>
           </div>
         )}
       </div>

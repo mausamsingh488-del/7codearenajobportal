@@ -1,0 +1,266 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { build } from 'esbuild'
+import React from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { MemoryRouter, Routes, Route, Outlet } from 'react-router-dom'
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
+const srcDir = path.resolve(__dirname, '../src')
+const tempDir = fs.mkdtempSync(path.join(__dirname, '.tmp-p5-fe-'))
+
+if (!globalThis.localStorage) {
+  const mem = new Map()
+  globalThis.localStorage = {
+    getItem: (k) => (mem.has(k) ? mem.get(k) : null),
+    setItem: (k, v) => mem.set(k, String(v)),
+    removeItem: (k) => mem.delete(k)
+  }
+}
+
+async function bundleAndImport(entryFile, stubAuthValue) {
+  const outFile = path.join(tempDir, path.basename(entryFile, path.extname(entryFile)) + '-' + Math.random().toString(36).slice(2) + '.mjs')
+  const plugins = []
+
+  if (stubAuthValue) {
+    plugins.push({
+      name: 'stub-auth-context',
+      setup(b) {
+        b.onResolve({ filter: /AuthContext\.jsx$/ }, () => ({
+          path: 'stub-auth',
+          namespace: 'stub-auth-ns'
+        }))
+        b.onLoad({ filter: /.*/, namespace: 'stub-auth-ns' }, () => ({
+          contents: `export function useAuth() { return ${JSON.stringify(stubAuthValue)}; }`,
+          loader: 'js'
+        }))
+      }
+    })
+  }
+
+  await build({
+    entryPoints: [entryFile],
+    outfile: outFile,
+    bundle: true,
+    platform: 'node',
+    format: 'esm',
+    jsx: 'automatic',
+    define: {
+      'import.meta.env': JSON.stringify({ VITE_API_URL: '' })
+    },
+    plugins,
+    external: ['react', 'react-dom', 'react-router-dom']
+  })
+
+  return import(pathToFileURL(outFile).href)
+}
+
+function renderWithOutlet(Component, ctx, initialEntry = '/') {
+  const Wrapper = () => React.createElement(Outlet, { context: ctx })
+  return renderToStaticMarkup(
+    React.createElement(
+      MemoryRouter,
+      { initialEntries: [initialEntry] },
+      React.createElement(
+        Routes,
+        null,
+        React.createElement(
+          Route,
+          { element: React.createElement(Wrapper) },
+          React.createElement(Route, { path: '*', element: React.createElement(Component) })
+        )
+      )
+    )
+  )
+}
+
+test.after(() => {
+  fs.rmSync(tempDir, { recursive: true, force: true })
+})
+
+test('Phase 5 Layout & SeekerShell render proper Guest Mode, Suspended alert, and preserve clean AI & PRACTICE navigation', async () => {
+  const guestAuth = {
+    currentUser: null,
+    userProfile: null,
+    role: 'user',
+    status: 'approved',
+    isRecruiter: false,
+    isAdmin: false,
+    isSuperAdmin: false,
+    loading: false
+  }
+  const suspendedAuth = {
+    currentUser: { uid: 'sk_susp', email: 'susp@campus.io', emailVerified: true },
+    userProfile: { name: 'Suspended User', role: 'user', status: 'suspended' },
+    role: 'user',
+    status: 'suspended',
+    isRecruiter: false,
+    isAdmin: false,
+    isSuperAdmin: false,
+    loading: false
+  }
+
+  const sampleShellCtx = {
+    jobs: [{ id: 101, title: 'Frontend React Engineer', company: 'Alpha Labs', loc: 'Remote', pay: '₹12 LPA', skills: ['React'] }],
+    apps: [],
+    apply: async () => 'APP-1',
+    profile: null
+  }
+  const layoutModGuest = await bundleAndImport(path.join(srcDir, 'components/Layout.jsx'), guestAuth)
+  const guestHtml = renderToStaticMarkup(
+    React.createElement(
+      MemoryRouter,
+      { initialEntries: ['/jobs'] },
+      React.createElement(
+        Routes,
+        null,
+        React.createElement(
+          Route,
+          { element: React.createElement(layoutModGuest.default, { ctx: sampleShellCtx }) },
+          React.createElement(Route, { path: '*', element: React.createElement('div', null, 'Public Jobs') })
+        )
+      )
+    )
+  )
+  assert.match(guestHtml, /Guest Mode/)
+  assert.match(guestHtml, /Sign In/)
+  assert.ok(!guestHtml.includes('Welcome back, Candidate'))
+  assert.ok(guestHtml.includes('Career Guidance'))
+  assert.ok(!guestHtml.includes('Learning Hub'))
+
+  const layoutModSuspended = await bundleAndImport(path.join(srcDir, 'components/Layout.jsx'), suspendedAuth)
+  const suspHtml = renderToStaticMarkup(
+    React.createElement(
+      MemoryRouter,
+      { initialEntries: ['/jobs'] },
+      React.createElement(
+        Routes,
+        null,
+        React.createElement(
+          Route,
+          { element: React.createElement(layoutModSuspended.default, { ctx: sampleShellCtx }) },
+          React.createElement(Route, { path: '*', element: React.createElement('div', null, 'Public Jobs') })
+        )
+      )
+    )
+  )
+  assert.match(suspHtml, /Account Suspended/)
+})
+
+test('Phase 5 Job Seeker pages render signed-out / empty / masked Aadhaar / assessment runner & wired controls cleanly', async () => {
+  const seekerAuth = {
+    currentUser: { uid: 'sk_1', email: 'priya@campus.io', emailVerified: true },
+    userProfile: { name: 'Priya Sharma', role: 'user', status: 'approved' },
+    role: 'user',
+    status: 'approved',
+    isRecruiter: false,
+    isAdmin: false,
+    isSuperAdmin: false,
+    loading: false
+  }
+
+  const sampleCtx = {
+    jobs: [
+      { id: 101, title: 'Frontend React Engineer', company: 'Alpha Labs', loc: 'Bengaluru', mode: 'Remote', pay: '₹12 LPA', status: 'Active', effectiveStatus: 'Active', skills: ['React', 'JavaScript'], verified: true }
+    ],
+    apps: [
+      { id: 'APP-501', jobId: 101, role: 'Frontend React Engineer', company: 'Alpha Labs', status: 'Applied', applied: 'Today', next: 'Under review' }
+    ],
+    saved: [101],
+    interviews: [],
+    profile: { name: 'Priya Sharma', email: 'priya@campus.io', skills: ['React'], education: { college: 'NIT Durgapur', degree: 'B.Tech' }, aadhaarMasked: 'XXXX-XXXX-4321' },
+    unread: 0,
+    setUnread: () => {},
+    apply: async () => 'APP-502',
+    withdrawApplication: async () => ({}),
+    deleteApplication: async () => {},
+    toggleSave: async () => {}
+  }
+
+  const [
+    dashMod,
+    profMod,
+    resumeMod,
+    jobsMod,
+    alertsMod,
+    appsMod,
+    hiringMod,
+    msgMod,
+    libMod,
+    refMod,
+    moreMod,
+    salMod,
+    smartMod
+  ] = await Promise.all([
+    bundleAndImport(path.join(srcDir, 'pages/Dashboard.jsx'), seekerAuth),
+    bundleAndImport(path.join(srcDir, 'pages/Profile.jsx'), seekerAuth),
+    bundleAndImport(path.join(srcDir, 'pages/ResumeStudio.jsx'), seekerAuth),
+    bundleAndImport(path.join(srcDir, 'pages/Jobs.jsx'), seekerAuth),
+    bundleAndImport(path.join(srcDir, 'pages/JobAlerts.jsx'), seekerAuth),
+    bundleAndImport(path.join(srcDir, 'pages/Applications.jsx'), seekerAuth),
+    bundleAndImport(path.join(srcDir, 'pages/Hiring.jsx'), seekerAuth),
+    bundleAndImport(path.join(srcDir, 'pages/Messages.jsx'), seekerAuth),
+    bundleAndImport(path.join(srcDir, 'pages/Library.jsx'), seekerAuth),
+    bundleAndImport(path.join(srcDir, 'pages/Referrals.jsx'), seekerAuth),
+    bundleAndImport(path.join(srcDir, 'pages/More.jsx'), seekerAuth),
+    bundleAndImport(path.join(srcDir, 'pages/SalaryAndReviews.jsx'), seekerAuth),
+    bundleAndImport(path.join(srcDir, 'pages/SmartMatches.jsx'), seekerAuth)
+  ])
+
+  const dashHtml = renderWithOutlet(dashMod.default, sampleCtx, '/')
+  assert.match(dashHtml, /Priya Sharma/)
+
+  const profHtml = renderWithOutlet(profMod.default, sampleCtx, '/profile')
+  assert.match(profHtml, /Profile Completeness/)
+  assert.match(profHtml, /Aadhaar KYC/)
+  assert.ok(!profHtml.includes('Aarav Mehta'))
+
+  const resumeHtml = renderWithOutlet(resumeMod.default, sampleCtx, '/resume-studio')
+  assert.match(resumeHtml, /AI Resume Builder/)
+
+  const savedHtml = renderWithOutlet(jobsMod.SavedJobs, sampleCtx, '/saved')
+  assert.match(savedHtml, /Search saved jobs/)
+  assert.match(savedHtml, /Frontend React Engineer/)
+
+  const alertsHtml = renderWithOutlet(alertsMod.default, sampleCtx, '/job-alerts')
+  assert.match(alertsHtml, /Create Job Alert/)
+  assert.match(alertsHtml, /Search alerts/)
+
+  const appsHtml = renderWithOutlet(appsMod.default, sampleCtx, '/applications')
+  assert.match(appsHtml, /Frontend React Engineer/)
+
+  const interviewsHtml = renderWithOutlet(hiringMod.Interviews, sampleCtx, '/interviews')
+  assert.match(interviewsHtml, /Search interviews|Sign in as a candidate/)
+
+  const msgHtml = renderWithOutlet(msgMod.default, sampleCtx, '/messages')
+  assert.match(msgHtml, /Messages and notifications/)
+
+  const docsHtml = renderWithOutlet(libMod.Documents, sampleCtx, '/documents')
+  assert.match(docsHtml, /Search uploaded documents|Sign in to upload/)
+
+  const certsHtml = renderWithOutlet(libMod.Certificates, sampleCtx, '/certificates')
+  assert.match(certsHtml, /Certificates &amp; Skill Assessments/)
+  assert.match(certsHtml, /My Results/)
+
+  const refHtml = renderWithOutlet(refMod.default, sampleCtx, '/referrals')
+  assert.match(refHtml, /Send Referral Recommendation/)
+
+  const guidanceHtml = renderWithOutlet(moreMod.Guidance, sampleCtx, '/guidance')
+  assert.match(guidanceHtml, /Verified Skill Assessments/)
+
+  const settingsHtml = renderWithOutlet(moreMod.Settings, sampleCtx, '/settings')
+  assert.match(settingsHtml, /Account details, privacy controls/)
+
+  const helpHtml = renderWithOutlet(moreMod.Help, sampleCtx, '/help')
+  assert.match(helpHtml, /Frequently asked questions/)
+  assert.match(helpHtml, /Search FAQs/)
+
+  const salHtml = renderWithOutlet(salMod.default, sampleCtx, '/salary-insights')
+  assert.match(salHtml, /Salary Insights/)
+
+  const smartHtml = renderWithOutlet(smartMod.default, sampleCtx, '/smart-matches')
+  assert.match(smartHtml, /Smart Job/)
+})

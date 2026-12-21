@@ -31,6 +31,8 @@ import aiRoutes from './routes/ai.js'
 import campusRoutes from './routes/campus.js'
 import seekerRoutes from './routes/seeker.js'
 import resumeStudioRoutes from './routes/resumeStudio.js'
+import referralsRoutes from './routes/referrals.js'
+import faqsRoutes from './routes/faqs.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -92,6 +94,8 @@ export function createApp() {
   app.use('/api/stats', statsRoutes)
   app.use('/api/ai', aiRoutes)
   app.use('/api/campus-drives', campusRoutes)
+  app.use('/api/referrals', referralsRoutes)
+  app.use('/api/faqs', faqsRoutes)
   app.use('/api', seekerRoutes)
   app.use('/api', resumeStudioRoutes)
 

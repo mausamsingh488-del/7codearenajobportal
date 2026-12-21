@@ -45,6 +45,7 @@ export const api = {
   // Auth & Profile
   setAuthToken,
   getAuthToken,
+  getPlatformStatus: () => request('/platform-status'),
   registerProfile: (data) => request('/auth/register-profile', {
     method: 'POST',
     body: JSON.stringify(data)
@@ -106,6 +107,42 @@ export const api = {
     body: JSON.stringify(payload)
   }),
   getAdminAnalytics: () => request('/admin/analytics'),
+  getAdminTickets: (params = {}) => {
+    const query = new URLSearchParams(params).toString()
+    return request(`/admin/tickets${query ? `?${query}` : ''}`)
+  },
+  updateAdminTicket: (ticketId, payload) => request(`/admin/tickets/${ticketId}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload)
+  }),
+  getAdminReports: (params = {}) => {
+    const query = new URLSearchParams(params).toString()
+    return request(`/admin/reports${query ? `?${query}` : ''}`)
+  },
+  getAdminSettings: () => request('/admin/settings'),
+  updateAdminSettings: (payload) => request('/admin/settings', {
+    method: 'PUT',
+    body: JSON.stringify(payload)
+  }),
+  getAdminSubscriptions: (params = {}) => {
+    const query = new URLSearchParams(params).toString()
+    return request(`/admin/subscriptions${query ? `?${query}` : ''}`)
+  },
+  getFaqs: (params = {}) => {
+    const query = new URLSearchParams(params).toString()
+    return request(`/faqs${query ? `?${query}` : ''}`)
+  },
+  createFaq: (payload) => request('/faqs', {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  }),
+  updateFaq: (id, payload) => request(`/faqs/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload)
+  }),
+  deleteFaq: (id) => request(`/faqs/${id}`, {
+    method: 'DELETE'
+  }),
   // Main 7CodeArena Platform /superadmin endpoints
   getSuperAdminDashboard: () => request('/superadmin/dashboard'),
   getSuperAdminAdmins: () => request('/superadmin/admins'),
@@ -127,7 +164,11 @@ export const api = {
     const query = new URLSearchParams(params).toString()
     return request(`/jobs${query ? `?${query}` : ''}`)
   },
-  getAdminJobsMain: () => request('/job/admin/getalljobs'),
+  getAdminJobsMain: (params = {}) => {
+    const query = new URLSearchParams(params).toString()
+    return request(`/job/admin/getalljobs${query ? `?${query}` : ''}`)
+  },
+  getExpiringJobs: (days = 7) => request(`/jobs/expiring?days=${days}`),
   getJob: (id) => request(`/jobs/${id}`),
   getJobFilters: () => request('/jobs/filters'),
   getJobMetadata: () => request('/jobs/metadata'),
@@ -151,6 +192,18 @@ export const api = {
     method: 'PUT',
     body: JSON.stringify(updates)
   }),
+  renewJob: (id, data = { expiryDurationDays: 30 }) => request(`/jobs/${id}/renew`, {
+    method: 'POST',
+    body: JSON.stringify(data)
+  }),
+  updateJobStatus: (id, status, reason = '') => request(`/jobs/${id}/status`, {
+    method: 'PATCH',
+    body: JSON.stringify({ status, reason })
+  }),
+  runAdminExpirySweep: () => request('/admin/jobs/run-expiry-sweep', {
+    method: 'POST'
+  }),
+  getAdminSchedulerStatus: () => request('/admin/jobs/scheduler-status'),
   deleteJobMain: (jobId) => request(`/job/delete/${jobId}`, {
     method: 'DELETE'
   }),
@@ -173,6 +226,10 @@ export const api = {
   getJobApplicationById: (applicationId) => request(`/job/application/${applicationId}`),
   deleteMyApplication: (applicationId) => request(`/job/application/${applicationId}`, {
     method: 'DELETE'
+  }),
+  withdrawApplication: (applicationId, reason = '') => request(`/job/application/${applicationId}/withdraw`, {
+    method: 'PATCH',
+    body: JSON.stringify({ reason })
   }),
   getJobApplicationsByJob: (jobId) => request(`/job/application/job/${jobId}`),
   updateJobApplicationStatus: (applicationId, status, extra = {}) => {
@@ -221,15 +278,33 @@ export const api = {
   }),
 
   // Assessments
-  getAssessments: () => request('/assessments'),
+  getAssessments: (params = {}) => {
+    const query = new URLSearchParams(params).toString()
+    return request(`/assessments${query ? `?${query}` : ''}`)
+  },
+  getAssessmentQuestions: (params = {}) => {
+    const query = new URLSearchParams(params).toString()
+    return request(`/assessments/questions${query ? `?${query}` : ''}`)
+  },
   createAssessment: (data) => request('/assessments', {
     method: 'POST',
     body: JSON.stringify(data)
   }),
   getSubmissions: () => request('/assessments/submissions'),
+  getMySubmissions: (params = {}) => {
+    const query = new URLSearchParams(params).toString()
+    return request(`/assessments/my-submissions${query ? `?${query}` : ''}`)
+  },
+  submitAssessment: (payload) => request('/assessments/submit', {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  }),
 
   // Interviews
-  getInterviews: () => request('/interviews'),
+  getInterviews: (params = {}) => {
+    const query = new URLSearchParams(params).toString()
+    return request(`/interviews${query ? `?${query}` : ''}`)
+  },
   scheduleInterview: (data) => request('/interviews', {
     method: 'POST',
     body: JSON.stringify(data)
@@ -255,17 +330,34 @@ export const api = {
   }),
 
   // Messages & Notifications
-  getMessages: (candidateId = 1) => request(`/messages?candidateId=${candidateId}`),
-  sendMessage: (text, candidateId = 1, sender = 'seeker', senderName) => request('/messages', {
+  getMessages: (candidateId = 1, applicationId = null) => {
+    const qs = new URLSearchParams()
+    if (candidateId != null && candidateId !== '') qs.set('candidateId', candidateId)
+    if (applicationId != null && applicationId !== '') qs.set('applicationId', applicationId)
+    return request(`/messages${qs.toString() ? `?${qs.toString()}` : ''}`)
+  },
+  sendMessage: (text, candidateId = 1, sender = 'seeker', senderName, applicationId = null) => request('/messages', {
     method: 'POST',
-    body: JSON.stringify({ sender, senderName, candidateId, text })
+    body: JSON.stringify({
+      sender,
+      senderName,
+      text,
+      ...(candidateId != null ? { candidateId } : {}),
+      ...(applicationId != null ? { applicationId } : {})
+    })
   }),
-  getNotifications: () => request('/notifications'),
+  getNotifications: (params = {}) => {
+    const query = new URLSearchParams(params).toString()
+    return request(`/notifications${query ? `?${query}` : ''}`)
+  },
   toggleNotification: (id) => request(`/notifications/${id}/toggle`, {
     method: 'POST'
   }),
   markAllNotificationsRead: () => request('/notifications/read-all', {
     method: 'POST'
+  }),
+  deleteNotification: (id) => request(`/notifications/${id}`, {
+    method: 'DELETE'
   }),
 
   // Profile & Company
@@ -282,6 +374,33 @@ export const api = {
   }),
   submitCompanyVerification: (data) => request('/company/verify', {
     method: 'POST',
+    body: JSON.stringify(data)
+  }),
+  getCompanyTeam: () => request('/company/team'),
+  inviteTeamMember: (data) => request('/company/team', {
+    method: 'POST',
+    body: JSON.stringify(data)
+  }),
+  updateTeamMember: (id, data) => request(`/company/team/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify(data)
+  }),
+  deleteTeamMember: (id) => request(`/company/team/${id}`, {
+    method: 'DELETE'
+  }),
+  getCompanySettings: () => request('/company/settings'),
+  updateCompanySettings: (data) => request('/company/settings', {
+    method: 'PUT',
+    body: JSON.stringify(data)
+  }),
+  getCompanySubscription: () => request('/company/subscription'),
+  updateCompanySubscription: (data) => request('/company/subscription', {
+    method: 'PUT',
+    body: JSON.stringify(data)
+  }),
+  getPreferences: () => request('/auth/preferences'),
+  updatePreferences: (data) => request('/auth/preferences', {
+    method: 'PATCH',
     body: JSON.stringify(data)
   }),
 
@@ -338,7 +457,10 @@ export const api = {
   getRecruiterOverview: () => request('/stats/recruiter-overview'),
 
   // Job Alerts, Reviews, Salary Insights & Job Reports
-  getJobAlerts: () => request('/job-alerts'),
+  getJobAlerts: (params = {}) => {
+    const query = new URLSearchParams(params).toString()
+    return request(`/job-alerts${query ? `?${query}` : ''}`)
+  },
   createJobAlert: (data) => request('/job-alerts', {
     method: 'POST',
     body: JSON.stringify(data)
@@ -350,7 +472,13 @@ export const api = {
   deleteJobAlert: (id) => request(`/job-alerts/${id}`, {
     method: 'DELETE'
   }),
-  getReviews: (company = 'All') => request(`/reviews${company && company !== 'All' ? `?company=${encodeURIComponent(company)}` : ''}`),
+  getReviews: (companyOrParams = 'All') => {
+    if (companyOrParams && typeof companyOrParams === 'object') {
+      const query = new URLSearchParams(companyOrParams).toString()
+      return request(`/reviews${query ? `?${query}` : ''}`)
+    }
+    return request(`/reviews${companyOrParams && companyOrParams !== 'All' ? `?company=${encodeURIComponent(companyOrParams)}` : ''}`)
+  },
   createReview: (data) => request('/reviews', {
     method: 'POST',
     body: JSON.stringify(data)
@@ -361,6 +489,19 @@ export const api = {
     body: JSON.stringify(data)
   }),
   getJobReports: () => request('/job-reports'),
+
+  // Referrals
+  getReferrals: (params = {}) => {
+    const query = new URLSearchParams(params).toString()
+    return request(`/referrals${query ? `?${query}` : ''}`)
+  },
+  createReferral: (data) => request('/referrals', {
+    method: 'POST',
+    body: JSON.stringify(data)
+  }),
+  deleteReferral: (id) => request(`/referrals/${id}`, {
+    method: 'DELETE'
+  }),
 
   askHiringAssistant: (prompt) => request('/ai/hiring-assistant', {
     method: 'POST',

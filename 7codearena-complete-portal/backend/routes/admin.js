@@ -6,6 +6,8 @@ import {
   getPendingCompanies,
   getAdminJobs,
   moderateJob,
+  triggerJobExpirySweep,
+  getExpirySchedulerHealth,
   getAdminRecruiters,
   getAdminJobSeekers,
   moderateApplication,
@@ -39,6 +41,8 @@ router.get('/audit-logs', getAdminAuditLogs)
 router.get('/users', listUsers)
 router.get('/pending-companies', getPendingCompanies)
 router.get('/jobs', getAdminJobs)
+router.get('/jobs/scheduler-status', getExpirySchedulerHealth)
+router.post('/jobs/run-expiry-sweep', triggerJobExpirySweep)
 router.patch('/jobs/:jobId/moderate', validateBody(moderateJobSchema), moderateJob)
 router.get('/recruiters', getAdminRecruiters)
 router.get('/job-seekers', getAdminJobSeekers)

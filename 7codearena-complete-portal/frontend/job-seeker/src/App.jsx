@@ -220,6 +220,7 @@ export default function App() {
         <Route path="portfolio" element={<PublicProfile />} />
         <Route path="u/:slug" element={<PublicProfile />} />
         <Route path="jobs" element={<FindJobs />} />
+        <Route path="jobs/:jobId" element={<FindJobs />} />
         <Route path="smart-matches" element={<SmartMatches />} />
         <Route path="job-alerts" element={<JobAlerts />} />
         <Route path="salary-insights" element={<SalaryAndReviews />} />

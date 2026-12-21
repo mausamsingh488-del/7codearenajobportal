@@ -154,17 +154,27 @@ export const Table = ({ cols, rows }) => (
   </div>
 )
 
-export const Toggle = ({ label, on = false }) => {
-  const [checked, setChecked] = useState(on)
+export const Toggle = ({ label, on = false, checked: controlledChecked, onChange, disabled = false }) => {
+  const [internalChecked, setInternalChecked] = useState(on)
+  const isControlled = controlledChecked !== undefined
+  const isChecked = isControlled ? Boolean(controlledChecked) : internalChecked
+
+  const handleToggle = () => {
+    if (disabled) return
+    const next = !isChecked
+    if (!isControlled) setInternalChecked(next)
+    if (onChange) onChange(next)
+  }
 
   return (
-    <label className="toggle">
+    <label className="toggle" style={disabled ? { opacity: 0.65, cursor: 'not-allowed' } : undefined}>
       <span>{label}</span>
       <input
         type="checkbox"
         role="switch"
-        checked={checked}
-        onChange={() => setChecked(!checked)}
+        disabled={disabled}
+        checked={isChecked}
+        onChange={handleToggle}
       />
     </label>
   )

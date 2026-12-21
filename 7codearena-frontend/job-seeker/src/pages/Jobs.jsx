@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from 'react'
-import { useOutletContext } from 'react-router-dom'
+import { useOutletContext, useParams, useSearchParams } from 'react-router-dom'
 import { Card, PageHead, Btn, Status, Modal, Field, Empty } from '../components/UI.jsx'
 import { api, getAuthToken } from '../utils/api.js'
 
@@ -107,12 +107,31 @@ export function JobModal({ job, onClose }) {
     joinedWhatsappChannel: false
   })
   const [serverCheckedApplied, setServerCheckedApplied] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
+  const [applyError, setApplyError] = useState('')
   const [toastMsg, setToastMsg] = useState('')
   const [reportOpen, setReportOpen] = useState(false)
   const [reportReason, setReportReason] = useState('Suspicious / Scam listing')
   const [reportDetails, setReportDetails] = useState('')
   const done = serverCheckedApplied || apps.some((a) => a.jobId === job.id)
   const isSaved = saved.includes(job.id)
+
+  useEffect(() => {
+    if (!profile) return
+    setExtraProfile(prev => ({
+      ...prev,
+      phone: prev.phone || profile.phone || profile.mobile || '',
+      currentLocation: prev.currentLocation || profile.city || '',
+      college: prev.college || profile.education?.college || '',
+      course: prev.course || profile.education?.degree || '',
+      branch: prev.branch || profile.education?.branch || '',
+      graduationYear: prev.graduationYear || String(profile.education?.gradYear || '2026'),
+      cgpa: prev.cgpa || String(profile.education?.cgpa || ''),
+      github: prev.github || profile.links?.github || '',
+      linkedin: prev.linkedin || profile.links?.linkedin || '',
+      portfolio: prev.portfolio || profile.links?.portfolio || ''
+    }))
+  }, [profile])
 
   useEffect(() => {
     let active = true
@@ -312,7 +331,13 @@ export function JobModal({ job, onClose }) {
                 </svg>
                 Share
               </Btn>
-              <Btn v="sm" onClick={() => toggleSave(job.id)} aria-pressed={isSaved}>
+              <Btn v="sm" onClick={async () => {
+                try {
+                  await toggleSave(job.id)
+                } catch (err) {
+                  showToast(err.message || 'Sign in to save jobs.')
+                }
+              }} aria-pressed={isSaved}>
                 <svg width="14" height="14" viewBox="0 0 24 24" fill={isSaved ? '#3A0F34' : 'none'} stroke="currentColor" strokeWidth="2" style={{ marginRight: 4 }}>
                   <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
                 </svg>
@@ -325,11 +350,17 @@ export function JobModal({ job, onClose }) {
 
             <Btn
               v="primary"
-              disabled={done || job.status === 'Closed'}
+              disabled={done || (job.effectiveStatus || job.status || 'Active') !== 'Active'}
               onClick={() => setStep(1)}
               style={{ minWidth: 140 }}
             >
-              {done ? '✓ Already Applied' : job.status === 'Closed' ? 'Position Closed' : 'Apply Now →'}
+              {done
+                ? '✓ Already Applied'
+                : (job.effectiveStatus || job.status) === 'Expired'
+                  ? 'Job Expired'
+                  : (job.effectiveStatus || job.status || 'Active') !== 'Active'
+                    ? `Position ${job.effectiveStatus || job.status}`
+                    : 'Apply Now →'}
             </Btn>
           </div>
 
@@ -363,7 +394,7 @@ export function JobModal({ job, onClose }) {
             <input
               type="text"
               readOnly
-              value={`${profile?.name || 'Aarav Mehta'} (${profile?.email || 'aarav.mehta@example.com'})`}
+              value={profile?.name ? `${profile.name}${profile?.email ? ` (${profile.email})` : ''}` : 'Signed-in Candidate'}
               style={{ background: '#f8fafc', color: '#475569' }}
             />
           </Field>
@@ -512,31 +543,45 @@ export function JobModal({ job, onClose }) {
           <h3 style={{ fontSize: 16 }}>Step 2: Review Your Application</h3>
           <div className="review-box">
             <p><strong>Applying for:</strong> {job.title} at {job.company}</p>
-            <p><strong>Applicant Name:</strong> {profile?.name || 'Aarav Mehta'}</p>
-            <p><strong>Applicant Email:</strong> {profile?.email || 'aarav.mehta@example.com'}</p>
-            <p><strong>Applicant Phone:</strong> {profile?.phone || '+91 98765 43210'}</p>
+            <p><strong>Applicant Name:</strong> {profile?.name || extraProfile.fullName || 'Candidate'}</p>
+            <p><strong>Applicant Email:</strong> {profile?.email || extraProfile.email || 'Account email'}</p>
+            <p><strong>Applicant Phone:</strong> {extraProfile.phone || profile?.phone || profile?.mobile || 'Not provided'}</p>
             <p><strong>Selected Resume:</strong> {resumeFile?.name || selectedResume || 'Master_Resume.pdf'}</p>
             {currentPhotoFile && <p><strong>Current Photo:</strong> {currentPhotoFile.name}</p>}
             <p><strong>Cover Note:</strong> {ans || 'No note added (standard profile summary attached)'}</p>
           </div>
+          {applyError && (
+            <div className="rc-badge bad" role="alert" style={{ padding: '8px 12px' }}>
+              {applyError}
+            </div>
+          )}
           <div className="row end" style={{ gap: 8, marginTop: 10 }}>
-            <Btn onClick={() => setStep(1)}>Edit</Btn>
+            <Btn disabled={submitting} onClick={() => setStep(1)}>Edit</Btn>
             <Btn
               v="primary"
-              onClick={() => {
-                const newId = apply(job, {
-                  resume: selectedResume,
-                  resumeFile,
-                  currentPhotoFile,
-                  eligibilityCode: eligibilityCode.trim() || undefined,
-                  ...extraProfile,
-                  answer: ans
-                })
-                setId(newId)
-                setStep(3)
+              disabled={submitting}
+              onClick={async () => {
+                setApplyError('')
+                setSubmitting(true)
+                try {
+                  const newId = await apply(job, {
+                    resume: selectedResume,
+                    resumeFile,
+                    currentPhotoFile,
+                    eligibilityCode: eligibilityCode.trim() || undefined,
+                    ...extraProfile,
+                    answer: ans
+                  })
+                  setId(newId)
+                  setStep(3)
+                } catch (err) {
+                  setApplyError(err.message || 'Could not submit application. Please check your login and job status.')
+                } finally {
+                  setSubmitting(false)
+                }
               }}
             >
-              Confirm & Submit Application
+              {submitting ? 'Submitting...' : 'Confirm & Submit Application'}
             </Btn>
           </div>
         </div>
@@ -867,8 +912,42 @@ export function FindJobs() {
   const [sort, setSort] = useState('match')
   const [viewMode, setViewMode] = useState('grid') // 'grid' | 'compact'
   const [selectedJob, setSelectedJob] = useState(null)
+  const [expiredNoticeJob, setExpiredNoticeJob] = useState(null)
+  const [searchParams, setSearchParams] = useSearchParams()
+  const { jobId: paramJobId } = useParams()
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false)
   const [toastMsg, setToastMsg] = useState('')
+
+  useEffect(() => {
+    const targetId = paramJobId || searchParams.get('job')
+    if (!targetId) return
+    const existing = jobs.find((j) => String(j.id) === String(targetId) || String(j._id) === String(targetId))
+    if (existing) {
+      if ((existing.effectiveStatus || existing.status || 'Active') === 'Expired') {
+        setExpiredNoticeJob(existing)
+      } else {
+        setSelectedJob(existing)
+      }
+      return
+    }
+    api.getJob(targetId)
+      .then((res) => {
+        if (res) setSelectedJob(res)
+      })
+      .catch((err) => {
+        if (err?.status === 410 || err?.data?.details?.expired || err?.data?.details?.unavailable) {
+          setExpiredNoticeJob(
+            err.data?.details?.job || {
+              id: targetId,
+              title: 'Job Opportunity',
+              company: '7CodeArena Employer',
+              status: err.data?.details?.status || 'Expired',
+              expiryDate: err.data?.details?.expiryDate || null
+            }
+          )
+        }
+      })
+  }, [paramJobId, searchParams, jobs])
 
   // Search input and autocomplete state
   const [keywordInput, setKeywordInput] = useState('')
@@ -2389,6 +2468,48 @@ export function FindJobs() {
       {selectedJob && (
         <JobModal job={selectedJob} onClose={() => setSelectedJob(null)} />
       )}
+
+      {/* EXPIRED / UNAVAILABLE DIRECT LINK NOTICE */}
+      {expiredNoticeJob && (
+        <Modal
+          title="Job Posting No Longer Active"
+          onClose={() => {
+            setExpiredNoticeJob(null)
+            if (searchParams.get('job')) {
+              searchParams.delete('job')
+              setSearchParams(searchParams)
+            }
+          }}
+        >
+          <div className="stack" style={{ gap: 12 }}>
+            <span className="rc-badge bad" style={{ alignSelf: 'flex-start' }}>
+              {expiredNoticeJob.status || 'Expired'}
+            </span>
+            <h3 style={{ margin: 0 }}>{expiredNoticeJob.title}</h3>
+            <p className="muted" style={{ margin: 0 }}>
+              {expiredNoticeJob.company}
+              {expiredNoticeJob.expiryDate ? ` · Expired on ${String(expiredNoticeJob.expiryDate).slice(0, 10)}` : ''}
+            </p>
+            <p style={{ fontSize: 13.5, color: '#344054', lineHeight: 1.55 }}>
+              This job posting has expired and is no longer accepting new applications. Historical applications you already submitted remain saved in My Applications.
+            </p>
+            <div className="row end">
+              <Btn
+                v="primary"
+                onClick={() => {
+                  setExpiredNoticeJob(null)
+                  if (searchParams.get('job')) {
+                    searchParams.delete('job')
+                    setSearchParams(searchParams)
+                  }
+                }}
+              >
+                Browse Active Opportunities
+              </Btn>
+            </div>
+          </div>
+        </Modal>
+      )}
     </div>
   )
 }
@@ -2399,33 +2520,91 @@ export function FindJobs() {
 export function SavedJobs() {
   const { jobs, saved, toggleSave } = useOutletContext()
   const [sel, setSel] = useState(null)
-  const list = jobs.filter((j) => saved.includes(j.id))
+  const [searchQ, setSearchQ] = useState('')
+  const [modeFilter, setModeFilter] = useState('All')
+  const [page, setPage] = useState(1)
+  const [saveError, setSaveError] = useState('')
+  const PAGE_SIZE = 6
+
+  const savedJobs = jobs.filter((j) => saved.includes(j.id))
+  const list = savedJobs.filter((j) => {
+    const q = searchQ.trim().toLowerCase()
+    if (q && !`${j.title || ''} ${j.company || ''} ${j.loc || ''} ${(j.skills || []).join(' ')}`.toLowerCase().includes(q)) return false
+    if (modeFilter !== 'All' && String(j.mode || '').toLowerCase() !== modeFilter.toLowerCase()) return false
+    return true
+  })
+  const totalPages = Math.max(1, Math.ceil(list.length / PAGE_SIZE))
+  const safePage = Math.min(page, totalPages)
+  const pagedList = list.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE)
 
   return (
     <>
-      <PageHead title="Saved jobs" sub="Jobs and internships you bookmarked to apply later" />
-      {list.length ? (
-        <div className="grid2">
-          {list.map((j) => (
-            <Card key={j.id}>
-              <div className="row between items-center">
-                <h3 style={{ fontSize: 16 }}>{j.title}</h3>
-                <Status s={j.status} />
-              </div>
-              <p className="muted" style={{ margin: '6px 0' }}>
-                <strong>{j.company}</strong> {j.verified && ' · Verified'} · {j.loc} · {j.pay}
-              </p>
-              <p style={{ fontSize: 13, marginBottom: 12 }}>Deadline: {j.deadline}</p>
-              <div className="row wrap" style={{ gap: 8 }}>
-                <Btn v="sm primary" onClick={() => setSel(j)}>Apply now</Btn>
-                <Btn v="sm" onClick={() => setSel(j)}>View details</Btn>
-                <Btn v="sm" onClick={() => toggleSave(j.id)}>Remove Bookmark</Btn>
-              </div>
-            </Card>
-          ))}
+      <PageHead title="Saved jobs" sub="Jobs and internships you bookmarked to apply later">
+        <div className="row wrap" style={{ gap: 8 }}>
+          <input
+            type="search"
+            value={searchQ}
+            onChange={(e) => { setSearchQ(e.target.value); setPage(1) }}
+            placeholder="Search saved jobs..."
+            aria-label="Search saved jobs"
+            style={{ padding: '6px 10px', borderRadius: 8, border: '1px solid #D0D5DD', fontSize: 12.5 }}
+          />
+          <select
+            value={modeFilter}
+            onChange={(e) => { setModeFilter(e.target.value); setPage(1) }}
+            aria-label="Filter saved jobs by work mode"
+            style={{ padding: '6px 10px', borderRadius: 8, border: '1px solid #D0D5DD', fontSize: 12.5 }}
+          >
+            <option value="All">All Modes</option>
+            <option value="Remote">Remote</option>
+            <option value="Hybrid">Hybrid</option>
+            <option value="On-site">On-site</option>
+          </select>
         </div>
-      ) : (
+      </PageHead>
+      {saveError && <div className="rc-badge bad" role="alert" style={{ marginBottom: 10 }}>{saveError}</div>}
+      {savedJobs.length === 0 ? (
         <Empty>You have no saved jobs. Bookmark an opening from Find Jobs to review and apply later.</Empty>
+      ) : list.length === 0 ? (
+        <Empty>No saved jobs match your current search or filter.</Empty>
+      ) : (
+        <>
+          <div className="grid2">
+            {pagedList.map((j) => (
+              <Card key={j.id}>
+                <div className="row between items-center">
+                  <h3 style={{ fontSize: 16 }}>{j.title}</h3>
+                  <Status s={j.effectiveStatus || j.status} />
+                </div>
+                <p className="muted" style={{ margin: '6px 0' }}>
+                  <strong>{j.company}</strong> {j.verified && ' · Verified'} · {j.loc} · {j.mode} · {j.pay}
+                </p>
+                <p style={{ fontSize: 13, marginBottom: 12 }}>Deadline: {j.deadline}</p>
+                <div className="row wrap" style={{ gap: 8 }}>
+                  <Btn v="sm primary" onClick={() => setSel(j)}>Apply now</Btn>
+                  <Btn v="sm" onClick={() => setSel(j)}>View details</Btn>
+                  <Btn v="sm" onClick={async () => {
+                    setSaveError('')
+                    try {
+                      await toggleSave(j.id)
+                    } catch (err) {
+                      setSaveError(err.message || 'Could not update bookmark.')
+                    }
+                  }}>Remove Bookmark</Btn>
+                </div>
+              </Card>
+            ))}
+          </div>
+          {totalPages > 1 && (
+            <div className="row between items-center" style={{ marginTop: 14, fontSize: 12.5 }}>
+              <span className="muted">Page {safePage} of {totalPages} ({list.length} saved)</span>
+              <div className="row" style={{ gap: 6 }}>
+                <Btn v="sm" disabled={safePage <= 1} onClick={() => setPage(p => Math.max(1, p - 1))}>Prev</Btn>
+                <Btn v="sm" disabled={safePage >= totalPages} onClick={() => setPage(p => Math.min(totalPages, p + 1))}>Next</Btn>
+              </div>
+            </div>
+          )}
+        </>
       )}
       {sel && <JobModal job={sel} onClose={() => setSel(null)} />}
     </>

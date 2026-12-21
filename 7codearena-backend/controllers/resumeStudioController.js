@@ -27,7 +27,7 @@ export const updateResumeProfile = wrap(async (req, res) => {
 
 // DELETE /api/resume-profiles/:id
 export const deleteResumeProfile = wrap(async (req, res) => {
-  return res.json(await deleteResumeProfileRecord(req.params.id))
+  return res.json(await deleteResumeProfileRecord(req.params.id, req.user))
 })
 
 // POST /api/resume-profiles/ai-generate
@@ -42,5 +42,5 @@ export const analyzeAtsResume = wrap(async (req, res) => {
 
 // GET /api/public-profile/:slug
 export const getPublicProfile = wrap(async (req, res) => {
-  return res.json(await getPublicDeveloperProfile(req.params.slug))
+  return res.json(await getPublicDeveloperProfile(req.params.slug, req.user?.uid || null))
 })

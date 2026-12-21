@@ -1,5 +1,5 @@
 import { Router } from 'express'
-import { optionalAuth } from '../middlewares/authMiddleware.js'
+import userMiddleware from '../middlewares/userMiddleware.js'
 import recruiterMiddleware from '../middlewares/recruiterMiddleware.js'
 import {
   getJobseekerStats,
@@ -10,9 +10,9 @@ import {
 
 const router = Router()
 
-router.get('/jobseeker', optionalAuth, getJobseekerStats)
-router.get('/seeker-overview', optionalAuth, getSeekerOverview)
+router.get('/jobseeker', userMiddleware, getJobseekerStats)
+router.get('/seeker-overview', userMiddleware, getSeekerOverview)
 router.get('/recruiter', recruiterMiddleware, getRecruiterStats)
-router.get('/recruiter-overview', optionalAuth, getRecruiterOverview)
+router.get('/recruiter-overview', recruiterMiddleware, getRecruiterOverview)
 
 export default router

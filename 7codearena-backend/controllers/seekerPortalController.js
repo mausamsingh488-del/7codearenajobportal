@@ -1,4 +1,5 @@
 import { wrap } from '../utils/response.js'
+import { sendPaginatedOrArray } from '../utils/pagination.js'
 import {
   listJobAlerts,
   createJobAlertRecord,
@@ -13,7 +14,8 @@ import {
 
 // GET /api/job-alerts
 export const getJobAlerts = wrap(async (req, res) => {
-  return res.json(await listJobAlerts(req.user))
+  const list = await listJobAlerts(req.user, req.query || {})
+  return sendPaginatedOrArray(req, res, list, { itemKey: 'jobAlerts' })
 })
 
 // POST /api/job-alerts
@@ -24,18 +26,19 @@ export const createJobAlert = wrap(async (req, res) => {
 
 // PATCH /api/job-alerts/:id
 export const updateJobAlert = wrap(async (req, res) => {
-  const updated = await updateJobAlertRecord(req.params.id, req.body || {})
+  const updated = await updateJobAlertRecord(req.params.id, req.body || {}, req.user)
   return res.json(updated)
 })
 
 // DELETE /api/job-alerts/:id
 export const deleteJobAlert = wrap(async (req, res) => {
-  return res.json(await deleteJobAlertRecord(req.params.id))
+  return res.json(await deleteJobAlertRecord(req.params.id, req.user))
 })
 
 // GET /api/reviews
 export const getCompanyReviews = wrap(async (req, res) => {
-  return res.json(await listCompanyReviews(req.query.company || ''))
+  const list = await listCompanyReviews(req.query.company || '', req.query || {})
+  return sendPaginatedOrArray(req, res, list, { itemKey: 'reviews' })
 })
 
 // POST /api/reviews
@@ -56,6 +59,7 @@ export const createJobReport = wrap(async (req, res) => {
 })
 
 // GET /api/job-reports
-export const getJobReports = wrap(async (_req, res) => {
-  return res.json(await listJobReports())
+export const getJobReports = wrap(async (req, res) => {
+  const list = await listJobReports()
+  return sendPaginatedOrArray(req, res, list, { itemKey: 'jobReports' })
 })

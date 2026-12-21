@@ -36,6 +36,7 @@ router.get('/job/:jobId', recruiterMiddleware, requirePermission(PERMISSIONS.APP
 router.put('/:applicationId/status', recruiterMiddleware, requirePermission(PERMISSIONS.APPLICATION_UPDATE), validateBody(updateApplicationStatusSchema), jobApplicationController.updateApplicationStatus)
 
 // Single Application Operations (Owner or Recruiter/Admin)
+router.patch('/:applicationId/withdraw', userMiddleware, jobApplicationController.withdrawApplication)
 router.get('/:applicationId', userMiddleware, jobApplicationController.getApplicationById)
 router.delete('/:applicationId', userMiddleware, jobApplicationController.deleteApplication)
 

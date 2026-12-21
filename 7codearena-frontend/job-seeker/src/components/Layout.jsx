@@ -1,11 +1,12 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { Outlet, useNavigate, useLocation, Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext.jsx'
 import AuthModal from './AuthModal.jsx'
+import { api } from '../utils/api.js'
 import RecruiterShell from './recruiter/RecruiterShell.jsx'
 import SeekerShell from './seeker/SeekerShell.jsx'
 
-export default function Layout({ ctx }) {
+export default function Layout({ ctx = {} }) {
   const navigate = useNavigate()
   const location = useLocation()
   const {
@@ -26,6 +27,15 @@ export default function Layout({ ctx }) {
   const [authModalMode, setAuthModalMode] = useState('login')
   const [authModalDefaultRole, setAuthModalDefaultRole] = useState('user')
   const [resendStatus, setResendStatus] = useState('')
+  const [maintenanceBanner, setMaintenanceBanner] = useState('')
+
+  useEffect(() => {
+    api.getPlatformStatus()
+      .then((res) => {
+        if (res?.maintenanceBanner) setMaintenanceBanner(res.maintenanceBanner)
+      })
+      .catch(() => {})
+  }, [])
 
   const inRecruiterArea = location.pathname.startsWith('/recruiter')
   const canAccessRecruiter = Boolean(currentUser && hasRecruiterRole)
@@ -36,6 +46,15 @@ export default function Layout({ ctx }) {
     setAuthModalDefaultRole(defaultRole)
     setAuthModalOpen(true)
   }
+
+  useEffect(() => {
+    const onOpenAuthEvent = (e) => {
+      const detail = e?.detail || {}
+      openAuth(detail.mode || 'login', detail.defaultRole || 'user')
+    }
+    window.addEventListener('7ca-open-auth', onOpenAuthEvent)
+    return () => window.removeEventListener('7ca-open-auth', onOpenAuthEvent)
+  }, [])
 
   const handleResendVerification = async () => {
     try {
@@ -156,13 +175,13 @@ export default function Layout({ ctx }) {
     </div>
   ) : (
     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-      <Link to="/profile" className="user-profile-badge" style={{ textDecoration: 'none' }}>
-        <div className="user-avatar-circle">AM</div>
+      <div className="user-profile-badge" style={{ opacity: 0.9 }}>
+        <div className="user-avatar-circle" style={{ background: '#EAEEF2', color: '#475467' }}>?</div>
         <div className="user-meta hide-s" style={{ textAlign: 'left' }}>
-          <span className="user-name">Welcome back, Candidate</span>
-          <span className="user-role">Software Engineer</span>
+          <span className="user-name">Guest Mode</span>
+          <span className="user-role">Sign in for full access</span>
         </div>
-      </Link>
+      </div>
       <button type="button" onClick={() => openAuth('login')} className="rc-btn primary sm" title="Sign In or Create Account">
         Sign In
       </button>
@@ -171,6 +190,16 @@ export default function Layout({ ctx }) {
 
   const statusBanners = (
     <>
+      {maintenanceBanner && (
+        <div role="status" style={{ background: '#F0F9FF', borderBottom: '1px solid #B9E6FE', padding: '8px 20px', fontSize: 12.5, color: '#026AA2', fontWeight: 500 }}>
+          {maintenanceBanner}
+        </div>
+      )}
+      {currentUser && (status === 'suspended' || userProfile?.status === 'suspended') && (
+        <div role="alert" style={{ background: '#FEF3F2', borderBottom: '1px solid #FECDCA', padding: '8px 20px', fontSize: 12.5, color: '#B42318', fontWeight: 600 }}>
+          Account Suspended: Your account is currently suspended. Contact support in Help Center for review; submissions and profile changes are restricted.
+        </div>
+      )}
       {currentUser && !currentUser.emailVerified && (
         <div style={{ background: '#FFFAEB', borderBottom: '1px solid #FEDF89', padding: '8px 20px', fontSize: 12, color: '#B54708', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
           <span>Your email is not verified yet. Please check your inbox at <strong>{currentUser.email}</strong>.</span>

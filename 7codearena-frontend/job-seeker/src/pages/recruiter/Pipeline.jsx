@@ -1,7 +1,7 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { useOutletContext, useSearchParams } from 'react-router-dom'
 import { Card, Tabs, Table, Badge, Btn, Field, PageHead, Modal, Empty } from '../../components/UI.jsx'
-import { api } from '../../utils/api.js'
+import { api, getAuthToken } from '../../utils/api.js'
 
 const STAGES = ['Shortlisted', 'Interview Scheduled', 'Selected', 'Hired']
 const EVALUATION_CRITERIA = ['Problem solving', 'Code quality', 'Communication', 'System design']
@@ -9,31 +9,60 @@ const EVALUATION_CRITERIA = ['Problem solving', 'Code quality', 'Communication',
 export function Shortlisted() {
   const { candidates = [], setCandidates } = useOutletContext() || {}
   const [stageTab, setStageTab] = useState('All')
+  const [search, setSearch] = useState('')
+  const [page, setPage] = useState(1)
+  const PAGE_SIZE = 8
   const [selectedIds, setSelectedIds] = useState([])
   const [compareOpen, setCompareOpen] = useState(false)
+  const [feedback, setFeedback] = useState('')
+  const [errorMsg, setErrorMsg] = useState('')
 
-  const pipelineList = candidates.filter((c) =>
+  const pipelineList = useMemo(() => candidates.filter((c) =>
     STAGES.includes(c.status) || Number(c.ai || 0) >= 70
-  )
+  ), [candidates])
 
   const toggleSelect = (id) => {
     setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
   }
 
-  const moveStage = (candidate, direction) => {
+  const moveStage = async (candidate, direction) => {
+    setErrorMsg('')
+    setFeedback('')
     const currentIdx = STAGES.indexOf(candidate.status)
     const nextIdx = direction === 'up'
       ? Math.min(STAGES.length - 1, currentIdx < 0 ? 1 : currentIdx + 1)
       : Math.max(0, currentIdx <= 0 ? 0 : currentIdx - 1)
     const nextStatus = STAGES[nextIdx]
+    const prevCandidates = candidates
     if (setCandidates) {
       setCandidates((prev) => prev.map((c) => (c.id === candidate.id ? { ...c, status: nextStatus } : c)))
     }
+    try {
+      await api.updateCandidateStatus(candidate.id, nextStatus)
+      setFeedback(`Moved ${candidate.name} to ${nextStatus}.`)
+      setTimeout(() => setFeedback(''), 3000)
+    } catch (err) {
+      if (setCandidates) setCandidates(prevCandidates)
+      setErrorMsg(err.message || `Could not move ${candidate.name} to ${nextStatus}.`)
+    }
   }
 
-  const filtered = pipelineList.filter((c) => stageTab === 'All' || c.status === stageTab)
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    return pipelineList.filter((c) => {
+      const matchesStage = stageTab === 'All' || c.status === stageTab
+      const matchesQ = !q || `${c.name} ${c.role} ${c.college || ''}`.toLowerCase().includes(q)
+      return matchesStage && matchesQ
+    })
+  }, [pipelineList, stageTab, search])
 
-  const candidateRows = filtered.map((candidate) => [
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
+  const safePage = Math.min(page, totalPages)
+  const paged = filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE)
+
+  useEffect(() => { setPage(1) }, [stageTab, search])
+
+  const candidateRows = paged.map((candidate) => [
     <input
       key={'cb-' + candidate.id}
       type="checkbox"
@@ -58,14 +87,36 @@ export function Shortlisted() {
   return (
     <>
       <PageHead title="Shortlisted & Hiring Pipeline" sub="Candidates moving through your evaluation rounds">
-        <Btn disabled={selectedIds.length < 2} onClick={() => setCompareOpen(true)}>
-          Compare selected ({selectedIds.length})
-        </Btn>
+        <div className="row wrap" style={{ gap: 8 }}>
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search candidate, role..."
+            aria-label="Search pipeline candidates"
+          />
+          <Btn disabled={selectedIds.length < 2} onClick={() => setCompareOpen(true)}>
+            Compare selected ({selectedIds.length})
+          </Btn>
+        </div>
       </PageHead>
+      {errorMsg && <p className="rc-badge bad" role="alert" style={{ marginBottom: 12, padding: '8px 12px', borderRadius: 8 }}>{errorMsg}</p>}
+      {feedback && <p className="toast" role="status" style={{ marginBottom: 12 }}>{feedback}</p>}
       <Card>
         <Tabs items={['All', ...STAGES]} value={stageTab} onChange={setStageTab} />
         {candidateRows.length ? (
-          <Table cols={['', 'Candidate', 'Role', 'AI match', 'Stage', 'Actions']} rows={candidateRows} />
+          <>
+            <Table cols={['', 'Candidate', 'Role', 'AI match', 'Stage', 'Actions']} rows={candidateRows} />
+            {totalPages > 1 && (
+              <div className="row between" style={{ marginTop: 12 }}>
+                <span className="muted" style={{ fontSize: 12 }}>Page {safePage} of {totalPages} ({filtered.length} total)</span>
+                <div className="row" style={{ gap: 6 }}>
+                  <Btn v="sm" disabled={safePage <= 1} onClick={() => setPage(p => Math.max(1, p - 1))}>Prev</Btn>
+                  <Btn v="sm" disabled={safePage >= totalPages} onClick={() => setPage(p => Math.min(totalPages, p + 1))}>Next</Btn>
+                </div>
+              </div>
+            )}
+          </>
         ) : (
           <Empty>No shortlisted candidates in this stage yet.</Empty>
         )}
@@ -90,15 +141,26 @@ export function Shortlisted() {
 }
 
 export function Interviews() {
+  const { candidates = [] } = useOutletContext() || {}
   const [searchParams] = useSearchParams()
   const [interviews, setInterviews] = useState([])
+  const [applicantOptions, setApplicantOptions] = useState([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
+  const [search, setSearch] = useState('')
+  const [statusFilter, setStatusFilter] = useState('All')
+  const [page, setPage] = useState(1)
+  const PAGE_SIZE = 8
   const [selectedId, setSelectedId] = useState(null)
   const [score, setScore] = useState({})
   const [feedbackNotes, setFeedbackNotes] = useState('')
   const [result, setResult] = useState('')
+  const [resultTone, setResultTone] = useState('ok')
   const [showSchedule, setShowSchedule] = useState(searchParams.get('schedule') === 'true')
   const [schedForm, setSchedForm] = useState({
+    targetKey: '',
+    candidateId: null,
+    applicationId: null,
     name: '',
     role: 'Software Engineer',
     time: '04:00 PM IST',
@@ -108,14 +170,21 @@ export function Interviews() {
   })
 
   const loadInterviews = async () => {
+    setLoading(true)
+    setLoadError('')
     try {
       const data = await api.getInterviews()
       if (Array.isArray(data)) {
         setInterviews(data)
         if (!selectedId && data.length) setSelectedId(data[0].id)
       }
+      if (getAuthToken() && api.getAdminApplications) {
+        api.getAdminApplications({ limit: 100 }).then((res) => {
+          if (res && Array.isArray(res.applications)) setApplicantOptions(res.applications)
+        }).catch(() => {})
+      }
     } catch (err) {
-      console.warn('Interviews load error:', err)
+      setLoadError(err.message || 'Unable to load interviews.')
     } finally {
       setLoading(false)
     }
@@ -125,24 +194,88 @@ export function Interviews() {
     loadInterviews()
   }, [])
 
-  const activeInterview = interviews.find((i) => i.id === selectedId) || interviews[0] || null
+  const targetChoices = useMemo(() => {
+    const list = []
+    applicantOptions.forEach((a) => {
+      list.push({
+        key: `app:${a.id || a._id}`,
+        applicationId: a.id || a._id,
+        candidateId: a.candidateId || null,
+        name: a.fullName || a.candidateName || 'Applicant',
+        role: a.role || 'Candidate'
+      })
+    })
+    candidates.forEach((c) => {
+      list.push({
+        key: `cand:${c.id}`,
+        applicationId: null,
+        candidateId: c.id,
+        name: c.name || 'Candidate',
+        role: c.role || 'Software Engineer'
+      })
+    })
+    return list
+  }, [applicantOptions, candidates])
+
+  const filteredInterviews = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    return interviews.filter((i) => {
+      const matchesStatus = statusFilter === 'All' || (i.status || 'Scheduled') === statusFilter
+      const matchesQ = !q || `${i.name} ${i.role} ${i.round}`.toLowerCase().includes(q)
+      return matchesStatus && matchesQ
+    })
+  }, [interviews, search, statusFilter])
+
+  const totalPages = Math.max(1, Math.ceil(filteredInterviews.length / PAGE_SIZE))
+  const safePage = Math.min(page, totalPages)
+  const pagedInterviews = filteredInterviews.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE)
+
+  useEffect(() => { setPage(1) }, [search, statusFilter])
+
+  const activeInterview = filteredInterviews.find((i) => i.id === selectedId) || pagedInterviews[0] || null
+  const isTerminal = activeInterview && ['Completed', 'Cancelled'].includes(activeInterview.status)
+
+  useEffect(() => {
+    if (activeInterview) {
+      setScore(activeInterview.score && typeof activeInterview.score === 'object' ? activeInterview.score : {})
+      setFeedbackNotes(activeInterview.notes || '')
+    }
+  }, [activeInterview?.id])
 
   const handleSchedule = async (e) => {
     e.preventDefault()
-    if (!schedForm.name.trim()) return
+    setResult('')
+    if (!schedForm.name.trim()) {
+      setResultTone('bad')
+      setResult('Candidate name is required to schedule an interview.')
+      return
+    }
     try {
-      const newInterview = await api.scheduleInterview(schedForm)
+      const payload = {
+        name: schedForm.name.trim(),
+        role: schedForm.role.trim() || 'Candidate',
+        jobTitle: schedForm.role.trim() || 'Candidate',
+        time: schedForm.time,
+        date: schedForm.date,
+        round: schedForm.round,
+        mode: schedForm.mode,
+        ...(schedForm.candidateId ? { candidateId: schedForm.candidateId } : {}),
+        ...(schedForm.applicationId ? { applicationId: schedForm.applicationId } : {})
+      }
+      const newInterview = await api.scheduleInterview(payload)
       setInterviews((prev) => [newInterview, ...prev])
       setSelectedId(newInterview.id)
       setShowSchedule(false)
-      setResult('Interview scheduled and invitation sent to ' + schedForm.name)
+      setResultTone('ok')
+      setResult('Interview scheduled and invitation sent to ' + payload.name)
     } catch (err) {
+      setResultTone('bad')
       setResult(err.message || 'Could not schedule interview.')
     }
   }
 
   const submitEval = async (decision) => {
-    if (!activeInterview?.id) return
+    if (!activeInterview?.id || isTerminal) return
     const nextStatus = decision === 'Pass' ? 'Completed' : 'Cancelled'
     try {
       await api.updateInterview(activeInterview.id, {
@@ -151,9 +284,13 @@ export function Interviews() {
         notes: feedbackNotes,
         decision
       })
-      setInterviews((prev) => prev.map((i) => (i.id === activeInterview.id ? { ...i, status: nextStatus } : i)))
+      setInterviews((prev) => prev.map((i) => (
+        i.id === activeInterview.id ? { ...i, status: nextStatus, score, notes: feedbackNotes, decision } : i
+      )))
+      setResultTone('ok')
       setResult(`Evaluation saved for ${activeInterview.name}: ${decision}`)
     } catch (err) {
+      setResultTone('bad')
       setResult(err.message || 'Could not save evaluation.')
     }
   }
@@ -161,34 +298,61 @@ export function Interviews() {
   return (
     <>
       <PageHead title="Interviews" sub="Schedule, run and score every live interview round">
-        <Btn v="primary" onClick={() => setShowSchedule(true)}>Schedule interview</Btn>
+        <div className="row wrap" style={{ gap: 8 }}>
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search candidate, round..."
+            aria-label="Search interviews"
+          />
+          <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} aria-label="Filter interview status">
+            <option value="All">All Statuses</option>
+            <option value="Scheduled">Scheduled</option>
+            <option value="Completed">Completed</option>
+            <option value="Cancelled">Cancelled</option>
+          </select>
+          <Btn v="primary" onClick={() => setShowSchedule(true)}>Schedule interview</Btn>
+        </div>
       </PageHead>
+      {loadError && <p className="rc-badge warn" role="alert" style={{ marginBottom: 12, padding: '8px 12px', borderRadius: 8 }}>{loadError}</p>}
       <div className="split">
-        <Card title="Scheduled Rounds" action={<span className="muted">{interviews.length} total</span>}>
+        <Card title="Scheduled Rounds" action={<span className="muted">{filteredInterviews.length} total</span>}>
           {loading ? (
             <p className="muted">Loading interviews...</p>
-          ) : interviews.length === 0 ? (
-            <Empty>No interviews scheduled yet. Click &quot;Schedule interview&quot; to add one.</Empty>
+          ) : pagedInterviews.length === 0 ? (
+            <Empty>No interviews scheduled matching this filter. Click &quot;Schedule interview&quot; to add one.</Empty>
           ) : (
-            interviews.map((interview) => (
-              <div
-                className={'li' + (activeInterview?.id === interview.id ? ' on' : '')}
-                key={interview.id}
-                onClick={() => setSelectedId(interview.id)}
-                style={{ cursor: 'pointer' }}
-              >
-                <b className="time">{interview.time}</b>
-                <div className="grow">
-                  <b>{interview.name}</b>
-                  <div className="muted">
-                    {interview.round} · {interview.role} · {interview.date}
+            <>
+              {pagedInterviews.map((interview) => (
+                <div
+                  className={'li' + (activeInterview?.id === interview.id ? ' on' : '')}
+                  key={interview.id}
+                  onClick={() => setSelectedId(interview.id)}
+                  style={{ cursor: 'pointer' }}
+                >
+                  <b className="time">{interview.time}</b>
+                  <div className="grow">
+                    <b>{interview.name}</b>
+                    <div className="muted">
+                      {interview.round} · {interview.role} · {interview.date}
+                    </div>
+                  </div>
+                  <Badge tone={interview.status === 'Completed' ? 'ok' : interview.status === 'Cancelled' ? 'bad' : 'info'}>
+                    {interview.status || 'Scheduled'}
+                  </Badge>
+                </div>
+              ))}
+              {totalPages > 1 && (
+                <div className="row between" style={{ marginTop: 12 }}>
+                  <span className="muted" style={{ fontSize: 12 }}>Page {safePage} of {totalPages}</span>
+                  <div className="row" style={{ gap: 6 }}>
+                    <Btn v="sm" disabled={safePage <= 1} onClick={() => setPage(p => Math.max(1, p - 1))}>Prev</Btn>
+                    <Btn v="sm" disabled={safePage >= totalPages} onClick={() => setPage(p => Math.min(totalPages, p + 1))}>Next</Btn>
                   </div>
                 </div>
-                <Badge tone={interview.status === 'Completed' ? 'ok' : interview.status === 'Cancelled' ? 'bad' : 'info'}>
-                  {interview.status || 'Scheduled'}
-                </Badge>
-              </div>
-            ))
+              )}
+            </>
           )}
         </Card>
         <Card title={activeInterview ? `Evaluation · ${activeInterview.name}` : 'Interview Scorecard'}>
@@ -204,6 +368,7 @@ export function Interviews() {
                       <button
                         type="button"
                         key={rating}
+                        disabled={isTerminal}
                         aria-pressed={score[criterion] === rating}
                         className={'dot' + (score[criterion] === rating ? ' on' : '')}
                         onClick={() => setScore({ ...score, [criterion]: rating })}
@@ -217,15 +382,25 @@ export function Interviews() {
               <Field label="Feedback notes" wide>
                 <textarea
                   rows="3"
+                  disabled={isTerminal}
                   value={feedbackNotes}
                   onChange={(e) => setFeedbackNotes(e.target.value)}
                   placeholder="Record technical observations and hiring recommendation..."
                 />
               </Field>
-              {result && <p className="toast" role="status">{result}</p>}
+              {isTerminal && (
+                <p className="muted" style={{ fontSize: 12.5 }}>
+                  This interview is marked {activeInterview.status}. Finalized scorecards are read-only.
+                </p>
+              )}
+              {result && (
+                <p className={resultTone === 'bad' ? 'rc-badge bad' : 'toast'} role={resultTone === 'bad' ? 'alert' : 'status'}>
+                  {result}
+                </p>
+              )}
               <div className="row end" style={{ gap: 8 }}>
-                <Btn v="danger" onClick={() => submitEval('Fail')}>Fail</Btn>
-                <Btn v="primary" onClick={() => submitEval('Pass')}>Pass</Btn>
+                <Btn v="danger" disabled={isTerminal} onClick={() => submitEval('Fail')}>Fail</Btn>
+                <Btn v="primary" disabled={isTerminal} onClick={() => submitEval('Pass')}>Pass</Btn>
               </div>
             </>
           )}
@@ -235,16 +410,43 @@ export function Interviews() {
       {showSchedule && (
         <Modal title="Schedule an Interview" onClose={() => setShowSchedule(false)}>
           <form onSubmit={handleSchedule} className="form">
-            <Field label="Candidate Name">
+            {targetChoices.length > 0 && (
+              <Field label="Link Applicant / Candidate (Optional)" wide>
+                <select
+                  value={schedForm.targetKey}
+                  onChange={(e) => {
+                    const picked = targetChoices.find((t) => t.key === e.target.value)
+                    if (picked) {
+                      setSchedForm((p) => ({
+                        ...p,
+                        targetKey: picked.key,
+                        candidateId: picked.candidateId,
+                        applicationId: picked.applicationId,
+                        name: picked.name,
+                        role: picked.role
+                      }))
+                    } else {
+                      setSchedForm((p) => ({ ...p, targetKey: '', candidateId: null, applicationId: null }))
+                    }
+                  }}
+                >
+                  <option value="">-- Enter manually or select existing --</option>
+                  {targetChoices.map((t) => (
+                    <option key={t.key} value={t.key}>{t.name} ({t.role})</option>
+                  ))}
+                </select>
+              </Field>
+            )}
+            <Field label="Candidate Name *">
               <input value={schedForm.name} onChange={(e) => setSchedForm({ ...schedForm, name: e.target.value })} placeholder="Candidate full name" required />
             </Field>
-            <Field label="Role">
+            <Field label="Role *">
               <input value={schedForm.role} onChange={(e) => setSchedForm({ ...schedForm, role: e.target.value })} required />
             </Field>
-            <Field label="Date">
+            <Field label="Date *">
               <input type="date" value={schedForm.date} onChange={(e) => setSchedForm({ ...schedForm, date: e.target.value })} required />
             </Field>
-            <Field label="Time">
+            <Field label="Time *">
               <input value={schedForm.time} onChange={(e) => setSchedForm({ ...schedForm, time: e.target.value })} required />
             </Field>
             <Field label="Round Type">

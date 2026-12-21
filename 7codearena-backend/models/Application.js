@@ -10,6 +10,8 @@ const applicationSchema = new Schema({
   applicant: { type: Schema.Types.Mixed, index: true, default: null },
   job: { type: Schema.Types.Mixed, index: true, default: null },
   jobId: { type: Schema.Types.Mixed, index: true },
+  companyId: { type: Schema.Types.Mixed, index: true, default: null },
+  companyOwnerUid: { type: String, index: true, default: null },
   candidateId: { type: Schema.Types.Mixed, index: true },
 
   // Personal Information (aligned with main platform JobApplication)
@@ -21,8 +23,11 @@ const applicationSchema = new Schema({
   dateOfBirth: { type: Schema.Types.Mixed, default: null },
   currentLocation: { type: String, default: '', trim: true },
 
-  // Identity Information
+  // Identity Information (stored masked; raw digits encrypted in aadhaarEncrypted)
   aadhaarNumber: { type: String, default: '', trim: true },
+  aadhaarMasked: { type: String, default: '', trim: true },
+  aadhaarEncrypted: { type: String, default: '', select: false },
+  hasAadhaar: { type: Boolean, default: false },
   isAppearingStudent: { type: String, default: 'no' },
 
   // Education
@@ -83,10 +88,16 @@ const applicationSchema = new Schema({
   flaggedReason: { type: String, default: '', trim: true },
   reviewedBy: { type: String, default: '', trim: true },
   interviewDate: { type: Schema.Types.Mixed, default: null },
-  appliedAt: { type: Date, default: Date.now, index: true }
+  appliedAt: { type: Date, default: Date.now, index: true },
+  isOrphaned: { type: Boolean, default: false, index: true },
+  jobDeleted: { type: Boolean, default: false },
+  jobDeletedAt: { type: Schema.Types.Mixed, default: null }
 }, buildSchemaOptions('applications'))
 
 applicationSchema.index({ job: 1, status: 1, appliedAt: -1 })
+applicationSchema.index({ jobId: 1, status: 1, createdAt: -1 })
+applicationSchema.index({ userId: 1, createdAt: -1 })
+applicationSchema.index({ companyId: 1, status: 1, createdAt: -1 })
 applicationSchema.index({ applicant: 1, appliedAt: -1 })
 
 const Application = mongoose.models.Application || mongoose.model('Application', applicationSchema)

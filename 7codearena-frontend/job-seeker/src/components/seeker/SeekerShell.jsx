@@ -70,27 +70,58 @@ export default function SeekerShell({
   const [searchFocused, setSearchFocused] = useState(false)
   const [notifOpen, setNotifOpen] = useState(false)
   const [notifications, setNotifications] = useState([])
+  const [notifError, setNotifError] = useState('')
+  const hasAuthToken = Boolean(api.getAuthToken?.())
 
   useEffect(() => {
     localStorage.setItem('7ca_seeker_collapsed', String(collapsed))
   }, [collapsed])
 
   useEffect(() => {
+    if (!api.getAuthToken?.()) {
+      setNotifications([])
+      return
+    }
     api.getNotifications().then(data => {
-      if (Array.isArray(data)) setNotifications(data)
-    }).catch(() => {})
-  }, [])
+      const list = Array.isArray(data) ? data : (data?.notifications || [])
+      setNotifications(list)
+      setNotifError('')
+    }).catch(() => {
+      setNotifError('Could not load alerts.')
+    })
+  }, [hasAuthToken])
 
   const unreadCount = notifications.filter(n => !n.read).length
 
   const toggleNotif = async (id) => {
+    const prevList = notifications
     setNotifications(prev => prev.map(n => (n.id === id ? { ...n, read: !n.read } : n)))
-    try { await api.toggleNotification(id) } catch {}
+    try {
+      await api.toggleNotification(id)
+    } catch {
+      setNotifications(prevList)
+    }
   }
 
   const markAllRead = async () => {
+    const prevList = notifications
     setNotifications(prev => prev.map(n => ({ ...n, read: true })))
-    try { await api.markAllNotificationsRead() } catch {}
+    try {
+      await api.markAllNotificationsRead()
+    } catch {
+      setNotifications(prevList)
+    }
+  }
+
+  const deleteNotif = async (e, id) => {
+    e.stopPropagation()
+    const prevList = notifications
+    setNotifications(prev => prev.filter(n => n.id !== id))
+    try {
+      await api.deleteNotification(id)
+    } catch {
+      setNotifications(prevList)
+    }
   }
 
   const matchedJobs = useMemo(() => {
@@ -240,26 +271,48 @@ export default function SeekerShell({
                     </div>
                   </div>
                   <div className="rc-popover-body">
-                    {notifications.length === 0 ? (
+                    {!api.getAuthToken?.() ? (
+                      <div style={{ padding: 16, textAlign: 'center', fontSize: 12.5, color: '#667085' }}>
+                        Sign in to view your personalized notifications.
+                      </div>
+                    ) : notifError ? (
+                      <div style={{ padding: 16, textAlign: 'center', fontSize: 12.5, color: '#B42318' }}>
+                        {notifError}
+                      </div>
+                    ) : notifications.length === 0 ? (
                       <div style={{ padding: 16, textAlign: 'center', fontSize: 12.5, color: '#667085' }}>
                         No new alerts!
                       </div>
                     ) : (
                       notifications.slice(0, 6).map(n => (
-                        <button
+                        <div
                           key={n.id}
-                          type="button"
+                          role="button"
+                          tabIndex={0}
                           className="rc-notif-item"
+                          style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}
                           onClick={() => toggleNotif(n.id)}
+                          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') toggleNotif(n.id) }}
                         >
-                          <span className={`rc-notif-dot ${n.read ? 'read' : ''}`} />
-                          <div>
-                            <div style={{ fontSize: 12.5, fontWeight: n.read ? 500 : 700, color: '#101828' }}>
-                              {n.title}
+                          <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start', textAlign: 'left' }}>
+                            <span className={`rc-notif-dot ${n.read ? 'read' : ''}`} />
+                            <div>
+                              <div style={{ fontSize: 12.5, fontWeight: n.read ? 500 : 700, color: '#101828' }}>
+                                {n.title}
+                              </div>
+                              <div style={{ fontSize: 11, color: '#667085' }}>{n.time}</div>
                             </div>
-                            <div style={{ fontSize: 11, color: '#667085' }}>{n.time}</div>
                           </div>
-                        </button>
+                          <button
+                            type="button"
+                            aria-label={`Delete alert ${n.id}`}
+                            title="Dismiss"
+                            onClick={(e) => deleteNotif(e, n.id)}
+                            style={{ background: 'none', border: 0, cursor: 'pointer', color: '#98A2B3', fontSize: 12, padding: '0 4px' }}
+                          >
+                            ✕
+                          </button>
+                        </div>
                       ))
                     )}
                   </div>

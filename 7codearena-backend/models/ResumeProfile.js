@@ -58,6 +58,8 @@ const resumeProfileSchema = new Schema({
   updatedAt: { type: Schema.Types.Mixed }
 }, buildSchemaOptions('resumeProfiles'))
 
+resumeProfileSchema.index({ userId: 1, isDefault: -1, updatedAt: -1 })
+
 const ResumeProfile = mongoose.models.ResumeProfile || mongoose.model('ResumeProfile', resumeProfileSchema)
 
 export default ResumeProfile

@@ -70,3 +70,172 @@ export const createJobReportSchema = z.object({
 export const aiPromptSchema = z.object({
   prompt: z.string().trim().min(1, 'Prompt is required').max(2000)
 })
+
+export const createTicketSchema = z.object({
+  category: z.string().trim().min(1).max(80).optional().default('General'),
+  subject: z.string().trim().min(3, 'Ticket subject must be at least 3 characters').max(200),
+  desc: z.string().trim().max(3000).optional(),
+  details: z.string().trim().max(3000).optional(),
+  relatedId: z.string().trim().max(100).optional()
+}).passthrough()
+
+export const updateProfileSchema = z.object({
+  name: z.string().trim().min(1, 'Name cannot be empty').max(120).optional(),
+  email: z.string().trim().email('Invalid email address').optional().or(z.literal('')),
+  headline: z.string().trim().max(180).optional(),
+  city: z.string().trim().max(120).optional(),
+  mobile: z.string().trim().max(30).optional(),
+  phone: z.string().trim().max(30).optional(),
+  about: z.string().trim().max(3000).optional(),
+  skills: z.array(z.string().trim().max(80)).max(100).optional(),
+  education: z.record(z.string(), z.any()).optional(),
+  links: z.record(z.string(), z.any()).optional(),
+  projects: z.array(z.record(z.string(), z.any())).max(50).optional(),
+  experience: z.array(z.record(z.string(), z.any())).max(50).optional()
+}).passthrough()
+
+export const updateCompanySchema = z.object({
+  name: z.string().trim().min(2, 'Company name must be at least 2 characters').max(160).optional(),
+  website: z.string().trim().max(300).optional(),
+  industry: z.string().trim().max(120).optional(),
+  size: z.string().trim().max(60).optional(),
+  about: z.string().trim().max(4000).optional(),
+  hrEmail: z.string().trim().email('Invalid HR email').optional().or(z.literal('')),
+  office: z.string().trim().max(240).optional()
+}).passthrough()
+
+export const verifyCompanySchema = z.object({
+  name: z.string().trim().min(2, 'Company name is required').max(160).optional(),
+  website: z.string().trim().max(300).optional(),
+  hrEmail: z.string().trim().email('Valid HR email is required').optional().or(z.literal('')),
+  registrationNumber: z.string().trim().max(80).optional(),
+  gstin: z.string().trim().max(40).optional(),
+  linkedin: z.string().trim().max(300).optional(),
+  notes: z.string().trim().max(2000).optional(),
+  documentName: z.string().trim().max(260).optional()
+}).passthrough()
+
+export const updateCompanySettingsSchema = z.object({
+  workspaceName: z.string().trim().min(2).max(160).optional(),
+  autoShortlistThreshold: z.coerce.number().min(0).max(100).optional(),
+  defaultExpiryDays: z.coerce.number().refine((v) => [15, 30, 45, 60].includes(v), {
+    message: 'defaultExpiryDays must be 15, 30, 45, or 60'
+  }).optional(),
+  notifyOnApply: z.boolean().optional(),
+  notifyOnExpiry: z.boolean().optional(),
+  timezone: z.string().trim().max(80).optional()
+}).passthrough()
+
+export const updateSubscriptionSchema = z.object({
+  plan: z.enum(['Starter', 'Growth', 'Enterprise']),
+  ownerUid: z.string().trim().min(1).optional(),
+  companyOwnerUid: z.string().trim().min(1).optional()
+}).passthrough()
+
+export const createTeamMemberSchema = z.object({
+  name: z.string().trim().min(2, 'Member name must be at least 2 characters').max(120),
+  email: z.string().trim().email('Valid member email is required'),
+  role: z.enum(['Admin', 'Recruiter', 'Interviewer', 'Reviewer']).optional().default('Reviewer'),
+  access: z.string().trim().max(160).optional()
+}).passthrough()
+
+export const updateTeamMemberSchema = z.object({
+  role: z.enum(['Admin', 'Recruiter', 'Interviewer', 'Reviewer']).optional(),
+  access: z.string().trim().max(160).optional(),
+  inviteStatus: z.enum(['Pending', 'Active', 'Revoked']).optional()
+}).passthrough()
+
+export const updateInterviewSchema = z.object({
+  date: z.string().trim().max(80).optional(),
+  time: z.string().trim().max(80).optional(),
+  round: z.string().trim().max(120).optional(),
+  mode: z.string().trim().max(60).optional(),
+  duration: z.string().trim().max(60).optional(),
+  link: z.string().trim().max(400).optional(),
+  notes: z.string().trim().max(2000).optional(),
+  status: z.enum(['Scheduled', 'Confirmed', 'Reschedule requested', 'Completed', 'Cancelled']).optional(),
+  override: z.boolean().optional()
+}).passthrough()
+
+export const respondInterviewSchema = z.object({
+  status: z.enum(['Confirmed', 'Reschedule requested', 'Scheduled']),
+  candidateNote: z.string().trim().max(500).optional()
+}).passthrough()
+
+export const submitAssessmentSchema = z.object({
+  testId: z.union([z.string().min(1), z.number()], { message: 'testId is required' }),
+  answers: z.record(z.string(), z.any()).optional().default({}),
+  tabSwitches: z.coerce.number().min(0).max(500).optional().default(0)
+}).passthrough()
+
+export const updateJobAlertSchema = z.object({
+  title: z.string().trim().min(1).max(140).optional(),
+  keyword: z.string().trim().max(120).optional(),
+  location: z.string().trim().max(120).optional(),
+  jobType: z.string().trim().max(60).optional(),
+  workMode: z.string().trim().max(60).optional(),
+  minSalary: z.coerce.number().min(0).optional(),
+  frequency: z.enum(['instant', 'daily', 'weekly']).optional(),
+  channels: z.array(z.string()).optional(),
+  active: z.boolean().optional()
+}).passthrough()
+
+export const toggleSavedJobSchema = z.object({
+  jobId: z.union([z.string().min(1), z.number()], { message: 'Valid jobId is required' })
+})
+
+export const updateCandidateSchema = z.object({
+  status: z.string().trim().min(1).max(60).optional(),
+  notes: z.string().trim().max(2000).optional(),
+  ai: z.coerce.number().min(0).max(100).optional()
+}).passthrough()
+
+export const updatePreferencesSchema = z.object({
+  emailAlerts: z.boolean().optional(),
+  inAppUpdates: z.boolean().optional(),
+  interviewReminders: z.boolean().optional(),
+  publicPortfolioVisible: z.boolean().optional(),
+  allowRecruiterInvites: z.boolean().optional()
+}).passthrough()
+
+export const createReferralSchema = z.object({
+  candidateName: z.string().trim().min(2, 'Candidate name is required').max(120).optional(),
+  name: z.string().trim().min(2, 'Candidate name is required').max(120).optional(),
+  candidateEmail: z.string().trim().email('Valid email is required').optional(),
+  email: z.string().trim().email('Valid email is required').optional(),
+  role: z.string().trim().min(2, 'Target role is required').max(120),
+  jobId: z.union([z.string(), z.number()]).optional().nullable(),
+  company: z.string().trim().max(160).optional()
+}).passthrough().refine((d) => Boolean(d.candidateName || d.name), {
+  message: 'Candidate name is required'
+}).refine((d) => Boolean(d.candidateEmail || d.email), {
+  message: 'Candidate email is required'
+})
+
+export const createFaqSchema = z.object({
+  category: z.string().trim().min(1).max(80).optional().default('General'),
+  question: z.string().trim().min(5, 'FAQ question is required').max(300),
+  answer: z.string().trim().min(5, 'FAQ answer is required').max(2000),
+  audience: z.enum(['all', 'seeker', 'recruiter']).optional().default('all'),
+  order: z.coerce.number().int().min(0).optional().default(0)
+}).passthrough()
+
+export const updateFaqSchema = z.object({
+  category: z.string().trim().min(1).max(80).optional(),
+  question: z.string().trim().min(5).max(300).optional(),
+  answer: z.string().trim().min(5).max(2000).optional(),
+  audience: z.enum(['all', 'seeker', 'recruiter']).optional(),
+  order: z.coerce.number().int().min(0).optional(),
+  isActive: z.boolean().optional()
+}).passthrough()
+
+export const updateCampusDriveSchema = z.object({
+  title: z.string().trim().min(2).max(180).optional(),
+  colleges: z.union([z.array(z.string()), z.string()]).optional(),
+  targetRoles: z.union([z.array(z.string()), z.string()]).optional(),
+  minCgpa: z.union([z.string(), z.number()]).optional(),
+  maxBacklogs: z.union([z.string(), z.number()]).optional(),
+  driveDate: z.string().optional(),
+  mode: z.string().optional(),
+  status: z.string().optional()
+}).passthrough()

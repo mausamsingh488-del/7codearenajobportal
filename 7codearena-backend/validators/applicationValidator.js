@@ -33,5 +33,6 @@ export const updateApplicationStatusSchema = z.object({
   next: z.string().max(500).optional(),
   adminNotes: z.string().max(2000).optional(),
   rejectionReason: z.string().max(1000).optional(),
-  interviewDate: z.union([z.string(), z.date()]).optional().nullable()
+  interviewDate: z.union([z.string(), z.date()]).optional().nullable(),
+  override: z.boolean().optional()
 }).passthrough()

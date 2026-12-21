@@ -14,8 +14,16 @@ import {
   changeUserRole,
   updateAdminOrRecruiterPermissions,
   updateUserApprovalStatus,
-  removeUserAccount
+  removeUserAccount,
+  listAdminTickets,
+  updateAdminTicket,
+  listAdminReports,
+  getPlatformSettings,
+  updatePlatformSettings,
+  listAdminSubscriptions
 } from '../services/adminService.js'
+import { getSchedulerStatus, runJobExpirySweep } from '../services/jobExpiryScheduler.js'
+import { logAdminAction } from '../utils/auditLogger.js'
 
 // GET /api/admin/dashboard
 export const getAdminDashboard = wrap(async (_req, res) => {
@@ -27,6 +35,9 @@ export const getAdminDashboard = wrap(async (_req, res) => {
 export const getAdminAuditLogs = wrap(async (req, res) => {
   const { page, limit, action, search } = req.query
   const result = await fetchAuditLogs({ page, limit, action, search })
+  res.setHeader('X-Total-Count', String(result.pagination?.total ?? 0))
+  res.setHeader('X-Page', String(result.pagination?.page ?? 1))
+  res.setHeader('X-Total-Pages', String(result.pagination?.pages ?? 1))
   return res.json({ success: true, ...result })
 })
 
@@ -34,11 +45,13 @@ export const getAdminAuditLogs = wrap(async (req, res) => {
 export const listUsers = wrap(async (req, res) => {
   const { search, role, status, page, limit } = req.query
   const result = await listAllUsers({ search, role, status, page, limit })
+  res.setHeader('X-Total-Count', String(result.total ?? 0))
+  res.setHeader('X-Page', String(result.page ?? 1))
+  res.setHeader('X-Limit', String(result.limit ?? 20))
+  res.setHeader('X-Total-Pages', String(result.totalPages ?? 1))
   return res.json({
     success: true,
-    ...result,
-    page: parseInt(page || '1', 10),
-    limit: parseInt(limit || '50', 10)
+    ...result
   })
 })
 
@@ -51,6 +64,10 @@ export const getPendingCompanies = wrap(async (_req, res) => {
 // GET /api/admin/jobs
 export const getAdminJobs = wrap(async (req, res) => {
   const result = await listAdminJobs(req.query)
+  res.setHeader('X-Total-Count', String(result.total ?? 0))
+  res.setHeader('X-Page', String(result.page ?? 1))
+  res.setHeader('X-Limit', String(result.limit ?? 10))
+  res.setHeader('X-Total-Pages', String(result.totalPages ?? 1))
   return res.json({ success: true, ...result })
 })
 
@@ -63,12 +80,20 @@ export const moderateJob = wrap(async (req, res) => {
 // GET /api/admin/recruiters
 export const getAdminRecruiters = wrap(async (req, res) => {
   const result = await listAdminRecruiters(req.query)
+  res.setHeader('X-Total-Count', String(result.total ?? 0))
+  res.setHeader('X-Page', String(result.page ?? 1))
+  res.setHeader('X-Limit', String(result.limit ?? 10))
+  res.setHeader('X-Total-Pages', String(result.totalPages ?? 1))
   return res.json({ success: true, ...result })
 })
 
 // GET /api/admin/job-seekers
 export const getAdminJobSeekers = wrap(async (req, res) => {
   const result = await listAdminJobSeekers(req.query)
+  res.setHeader('X-Total-Count', String(result.total ?? 0))
+  res.setHeader('X-Page', String(result.page ?? 1))
+  res.setHeader('X-Limit', String(result.limit ?? 10))
+  res.setHeader('X-Total-Pages', String(result.totalPages ?? 1))
   return res.json({ success: true, ...result })
 })
 
@@ -129,4 +154,73 @@ export const deleteUser = wrap(async (req, res) => {
   const { uid } = req.params
   await removeUserAccount(uid, req.user, req)
   return res.json({ success: true, message: 'User deleted permanently' })
+})
+
+// POST /api/admin/jobs/run-expiry-sweep
+export const triggerJobExpirySweep = wrap(async (req, res) => {
+  const summary = await runJobExpirySweep()
+  await logAdminAction({
+    action: 'JOB_EXPIRY_SWEEP',
+    req,
+    metadata: summary
+  }).catch(() => {})
+  return res.json({ success: true, summary, schedulerStatus: getSchedulerStatus() })
+})
+
+// GET /api/admin/jobs/scheduler-status
+export const getExpirySchedulerHealth = wrap(async (_req, res) => {
+  return res.json({ success: true, schedulerStatus: getSchedulerStatus() })
+})
+
+// GET /api/admin/tickets
+export const getAdminTickets = wrap(async (req, res) => {
+  const result = await listAdminTickets(req.query)
+  res.setHeader('X-Total-Count', String(result.total ?? 0))
+  res.setHeader('X-Page', String(result.page ?? 1))
+  res.setHeader('X-Limit', String(result.limit ?? 20))
+  res.setHeader('X-Total-Pages', String(result.totalPages ?? 1))
+  return res.json({ success: true, ...result })
+})
+
+// PATCH /api/admin/tickets/:ticketId
+export const updateTicketAdmin = wrap(async (req, res) => {
+  const ticket = await updateAdminTicket(
+    req.params.ticketId,
+    req.validatedBody || req.body || {},
+    req.user,
+    req
+  )
+  return res.json({ success: true, message: `Ticket updated to ${ticket.status}`, ticket })
+})
+
+// GET /api/admin/reports
+export const getAdminReports = wrap(async (req, res) => {
+  const result = await listAdminReports(req.query)
+  res.setHeader('X-Total-Count', String(result.total ?? 0))
+  res.setHeader('X-Page', String(result.page ?? 1))
+  res.setHeader('X-Limit', String(result.limit ?? 20))
+  res.setHeader('X-Total-Pages', String(result.totalPages ?? 1))
+  return res.json({ success: true, ...result })
+})
+
+// GET /api/admin/settings
+export const getAdminPlatformSettings = wrap(async (_req, res) => {
+  const settings = await getPlatformSettings()
+  return res.json({ success: true, settings })
+})
+
+// PUT /api/admin/settings (Super Admin only)
+export const updateAdminPlatformSettings = wrap(async (req, res) => {
+  const settings = await updatePlatformSettings(req.validatedBody || req.body || {}, req.user, req)
+  return res.json({ success: true, message: 'Platform settings updated', settings })
+})
+
+// GET /api/admin/subscriptions
+export const getAdminSubscriptions = wrap(async (req, res) => {
+  const result = await listAdminSubscriptions(req.query)
+  res.setHeader('X-Total-Count', String(result.total ?? 0))
+  res.setHeader('X-Page', String(result.page ?? 1))
+  res.setHeader('X-Limit', String(result.limit ?? 20))
+  res.setHeader('X-Total-Pages', String(result.totalPages ?? 1))
+  return res.json({ success: true, ...result })
 })

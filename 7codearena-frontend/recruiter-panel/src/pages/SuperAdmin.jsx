@@ -1,26 +1,39 @@
 import { useState, useEffect, useCallback } from 'react'
+import { Link } from 'react-router-dom'
 import { Card, Tabs, Btn, PageHead, Badge } from '../components/UI.jsx'
+import { useAuth } from '../context/AuthContext.jsx'
 import { api } from '../utils/api.js'
 import { ConfirmDialog } from '../components/admin/AdminControls.jsx'
 import AdminOverviewTab from '../components/admin/AdminOverviewTab.jsx'
+import AdminUsersTab from '../components/admin/AdminUsersTab.jsx'
 import AdminJobsTab from '../components/admin/AdminJobsTab.jsx'
 import AdminRecruitersTab from '../components/admin/AdminRecruitersTab.jsx'
 import AdminJobSeekersTab from '../components/admin/AdminJobSeekersTab.jsx'
 import AdminApplicationsTab from '../components/admin/AdminApplicationsTab.jsx'
+import AdminSupportTab from '../components/admin/AdminSupportTab.jsx'
 import AdminAnalyticsTab from '../components/admin/AdminAnalyticsTab.jsx'
+import AdminSettingsTab from '../components/admin/AdminSettingsTab.jsx'
 import AdminGovernanceTab from '../components/admin/AdminGovernanceTab.jsx'
 
 const ADMIN_TABS = [
   'Overview',
+  'Users',
   'Jobs',
   'Recruiters',
   'Job Seekers',
   'Applications',
+  'Support & FAQs',
   'Analytics',
+  'Platform Settings',
   'Activity & Governance'
 ]
 
 export default function SuperAdmin() {
+  const { currentUser, role, isSuperAdmin } = useAuth()
+  const isAuthorized = Boolean(
+    currentUser && (isSuperAdmin || ['admin', 'superadmin', 'super_admin'].includes(role))
+  )
+
   const [activeTab, setActiveTab] = useState('Overview')
   const [dashboard, setDashboard] = useState(null)
   const [loadingDash, setLoadingDash] = useState(true)
@@ -34,6 +47,10 @@ export default function SuperAdmin() {
   }, [])
 
   const loadDashboard = useCallback(async () => {
+    if (!isAuthorized) {
+      setLoadingDash(false)
+      return
+    }
     setLoadingDash(true)
     setDashError('')
     try {
@@ -44,11 +61,25 @@ export default function SuperAdmin() {
     } finally {
       setLoadingDash(false)
     }
-  }, [])
+  }, [isAuthorized])
 
   useEffect(() => {
     loadDashboard()
   }, [loadDashboard])
+
+  if (!isAuthorized) {
+    return (
+      <>
+        <PageHead title="Job Management Admin Panel" sub="Restricted to Seven Code Arena Administrators & Super Admins" />
+        <Card title="Access Restricted (403)">
+          <p className="muted" style={{ marginBottom: 14 }}>
+            Please sign in with an authorized <strong>Admin</strong> or <strong>Super Admin</strong> account to access admin governance tools.
+          </p>
+          <Link to="/" className="rc-btn primary">Return to Recruiter Workspace</Link>
+        </Card>
+      </>
+    )
+  }
 
   return (
     <>
@@ -57,7 +88,9 @@ export default function SuperAdmin() {
         sub="Centralized 7CodeArena governance for jobs, recruiters, candidates, applications, analytics & audit logs"
         crumb="Admin Panel"
       >
-        <Badge tone="info">Governance</Badge>
+        <Badge tone={isSuperAdmin ? 'ok' : 'info'}>
+          {isSuperAdmin ? 'Super Admin' : 'Admin'}
+        </Badge>
         <Btn onClick={loadDashboard} disabled={loadingDash}>
           {loadingDash ? 'Refreshing...' : 'Refresh Overview'}
         </Btn>
@@ -85,6 +118,15 @@ export default function SuperAdmin() {
           />
         )}
 
+        {activeTab === 'Users' && (
+          <AdminUsersTab
+            isSuperAdmin={isSuperAdmin}
+            onNotify={notify}
+            onRequestConfirm={setConfirmDialog}
+            onRefreshDashboard={loadDashboard}
+          />
+        )}
+
         {activeTab === 'Jobs' && (
           <AdminJobsTab
             onNotify={notify}
@@ -106,7 +148,7 @@ export default function SuperAdmin() {
             onNotify={notify}
             onRequestConfirm={setConfirmDialog}
             onRefreshDashboard={loadDashboard}
-            canDelete
+            canDelete={isSuperAdmin}
           />
         )}
 
@@ -118,11 +160,26 @@ export default function SuperAdmin() {
           />
         )}
 
+        {activeTab === 'Support & FAQs' && (
+          <AdminSupportTab
+            onNotify={notify}
+            onRequestConfirm={setConfirmDialog}
+            onRefreshDashboard={loadDashboard}
+          />
+        )}
+
         {activeTab === 'Analytics' && <AdminAnalyticsTab />}
+
+        {activeTab === 'Platform Settings' && (
+          <AdminSettingsTab
+            isSuperAdmin={isSuperAdmin}
+            onNotify={notify}
+          />
+        )}
 
         {activeTab === 'Activity & Governance' && (
           <AdminGovernanceTab
-            isSuperAdmin
+            isSuperAdmin={isSuperAdmin}
             onNotify={notify}
             onRequestConfirm={setConfirmDialog}
             onRefreshDashboard={loadDashboard}

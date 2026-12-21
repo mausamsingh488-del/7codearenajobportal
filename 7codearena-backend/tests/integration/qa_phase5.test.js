@@ -199,7 +199,7 @@ test('Phase 5 QA: Complete Admin approval/rejection workflow and Recruiter-to-Jo
   const msgRes = await fetch(`${baseUrl}/api/messages`, {
     method: 'POST',
     headers: { Authorization: RECRUITER_TOKEN, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ sender: 'recruiter', candidateId: 1, text: 'Looking forward to meeting you!' })
+    body: JSON.stringify({ sender: 'recruiter', applicationId: appDoc.id, text: 'Looking forward to meeting you!' })
   })
   assert.equal(msgRes.status, 201)
 

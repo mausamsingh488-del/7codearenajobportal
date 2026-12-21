@@ -14,13 +14,23 @@ export default function FindCandidates({ basePath = '' }) {
   const [minAi, setMinAi] = useState('0')
   const [statusFilter, setStatusFilter] = useState('All')
   const [submissions, setSubmissions] = useState([])
+  const [loadingSubs, setLoadingSubs] = useState(true)
+  const [loadError, setLoadError] = useState('')
   const [inspectCand, setInspectCand] = useState(null)
   const [notice, setNotice] = useState('')
+  const [noticeTone, setNoticeTone] = useState('ok')
+  const [page, setPage] = useState(1)
+  const PAGE_SIZE = 6
 
   useEffect(() => {
-    api.getSubmissions().then(data => {
-      if (Array.isArray(data)) setSubmissions(data)
-    }).catch(() => {})
+    setLoadingSubs(true)
+    api.getSubmissions()
+      .then(data => {
+        if (Array.isArray(data)) setSubmissions(data)
+        setLoadError('')
+      })
+      .catch(err => setLoadError(err.message || 'Could not load submissions.'))
+      .finally(() => setLoadingSubs(false))
   }, [])
 
   const allSkills = useMemo(() => {
@@ -50,15 +60,28 @@ export default function FindCandidates({ basePath = '' }) {
     })
   }, [candidates, query, skillFilter, minCgpa, minAi, statusFilter])
 
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
+  const safePage = Math.min(page, totalPages)
+  const paged = filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE)
+
+  useEffect(() => { setPage(1) }, [query, skillFilter, minCgpa, minAi, statusFilter])
+
   const updateStatus = async (id, status) => {
+    const previous = candidates
     if (setCandidates) {
       setCandidates(prev => prev.map(c => (c.id === id ? { ...c, status } : c)))
     }
     try {
       await api.updateCandidateStatus(id, status)
+      setNoticeTone('ok')
       setNotice(`Candidate status updated to "${status}".`)
       setTimeout(() => setNotice(''), 3000)
-    } catch {}
+    } catch (err) {
+      if (setCandidates) setCandidates(previous)
+      setNoticeTone('bad')
+      setNotice(err.message || 'Could not update candidate status.')
+      setTimeout(() => setNotice(''), 4000)
+    }
   }
 
   return (
@@ -74,7 +97,12 @@ export default function FindCandidates({ basePath = '' }) {
         </button>
       </div>
 
-      {notice && <div className="rc-badge ok" style={{ alignSelf: 'flex-start', padding: '6px 12px' }}>{notice}</div>}
+      {notice && (
+        <div className={`rc-badge ${noticeTone === 'bad' ? 'bad' : 'ok'}`} role={noticeTone === 'bad' ? 'alert' : 'status'} style={{ alignSelf: 'flex-start', padding: '6px 12px' }}>
+          {notice}
+        </div>
+      )}
+      {loadError && <div className="rc-badge warn" role="alert" style={{ alignSelf: 'flex-start', padding: '6px 12px' }}>{loadError}</div>}
 
       <section className="rc-card">
         <div className="form">
@@ -126,8 +154,9 @@ export default function FindCandidates({ basePath = '' }) {
         </div>
       </section>
 
-      <div style={{ fontSize: 13, color: '#667085', fontWeight: 600 }}>
-        Showing {filtered.length} of {candidates.length} candidate(s)
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 13, color: '#667085', fontWeight: 600 }}>
+        <span>Showing {paged.length} of {filtered.length} matching candidate(s) ({candidates.length} total){loadingSubs ? ' · Syncing assessments...' : ''}</span>
+        {totalPages > 1 && <span>Page {safePage} of {totalPages}</span>}
       </div>
 
       {filtered.length === 0 ? (
@@ -135,8 +164,9 @@ export default function FindCandidates({ basePath = '' }) {
           <p className="muted">No candidates match those filters. Try widening skill or CGPA criteria.</p>
         </section>
       ) : (
-        <div className="rc-grid-2">
-          {filtered.map(c => {
+        <>
+          <div className="rc-grid-2">
+            {paged.map(c => {
             const skillPairs = Array.isArray(c.skills)
               ? c.skills.map(s => [s, null])
               : Object.entries(c.skills || {})
@@ -184,13 +214,24 @@ export default function FindCandidates({ basePath = '' }) {
               </article>
             )
           })}
-        </div>
+          </div>
+          {totalPages > 1 && (
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 12 }}>
+              <span className="muted" style={{ fontSize: 12.5 }}>Page {safePage} of {totalPages}</span>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button type="button" className="rc-btn sm" disabled={safePage <= 1} onClick={() => setPage(p => Math.max(1, p - 1))}>Prev</button>
+                <button type="button" className="rc-btn sm" disabled={safePage >= totalPages} onClick={() => setPage(p => Math.min(totalPages, p + 1))}>Next</button>
+              </div>
+            </div>
+          )}
+        </>
       )}
 
       <CandidateProfileModal
         candidate={inspectCand}
         submissions={submissions}
         profileFallback={profile}
+        basePath={basePath}
         onClose={() => setInspectCand(null)}
         onUpdateStatus={updateStatus}
       />

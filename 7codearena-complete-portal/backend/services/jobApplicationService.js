@@ -5,6 +5,7 @@ import { AppError } from '../utils/errors.js'
 import { clean, cleanAll, NEWEST_FIRST, getLocalCollection, saveLocalCollection, stripId } from '../utils/helpers.js'
 import { consumeEligibilityCode } from './jobEligibilityCodeService.js'
 import { buildAnyIdFilter, normalizeIdValue, sameId } from './storageService.js'
+import { normalizeJobStatus, resolveEffectiveJobStatus } from '../utils/jobExpiry.js'
 
 const STATUS_NEXT_STEP = {
   Applied: 'Wait for the employer to review',
@@ -135,9 +136,33 @@ export async function submitJobApplication({ body = {}, files = {}, user = null,
     throw new AppError('Job not found.', 404)
   }
 
-  const isClosed = job.isActive === false || ['closed', 'expired'].includes(String(job.status || '').toLowerCase())
-  if (isClosed) {
-    throw new AppError('This job is no longer accepting applications.', 400)
+  const effectiveStatus = resolveEffectiveJobStatus(job)
+  if (effectiveStatus === 'Expired') {
+    if (normalizeJobStatus(job.status, 'Active') !== 'Expired') {
+      const expiredIso = new Date().toISOString()
+      if (isConnected) {
+        await Job.updateOne(
+          buildAnyIdFilter(job.id ?? job._id),
+          { $set: { status: 'Expired', isActive: false, expiredAt: expiredIso } },
+          { strict: false }
+        ).catch(() => {})
+      } else {
+        const jobs = getLocalCollection('jobs')
+        const idx = jobs.findIndex((item) => sameId(item.id, job.id ?? job._id))
+        if (idx !== -1) {
+          jobs[idx] = { ...jobs[idx], status: 'Expired', isActive: false, expiredAt: expiredIso }
+          saveLocalCollection('jobs', jobs)
+        }
+      }
+    }
+    throw new AppError('This job posting has expired and is no longer accepting applications.', 400, {
+      expired: true,
+      status: 'Expired'
+    })
+  }
+
+  if (effectiveStatus !== 'Active' || job.isActive === false) {
+    throw new AppError(`This job is currently ${effectiveStatus.toLowerCase()} and no longer accepting applications.`, 400)
   }
 
   if (strictDuplicateCheck && user) {

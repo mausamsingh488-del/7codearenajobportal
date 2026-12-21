@@ -15,6 +15,9 @@ const jobReportSchema = new Schema({
   createdAt: { type: Schema.Types.Mixed }
 }, buildSchemaOptions('jobReports'))
 
+jobReportSchema.index({ jobId: 1, status: 1 })
+jobReportSchema.index({ status: 1, createdAt: -1 })
+
 const JobReport = mongoose.models.JobReport || mongoose.model('JobReport', jobReportSchema)
 
 export default JobReport

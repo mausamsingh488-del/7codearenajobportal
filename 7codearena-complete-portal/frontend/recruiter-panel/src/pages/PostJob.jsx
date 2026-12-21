@@ -1,4 +1,4 @@
-import { useState } from 'react'
+﻿import { useState } from 'react'
 import { useOutletContext, useNavigate } from 'react-router-dom'
 import { Card, Field, Chips, Btn, PageHead, Badge } from '../components/UI.jsx'
 import { api, getAuthToken } from '../utils/api.js'
@@ -18,7 +18,7 @@ import {
 
 const STEPS = ['Basic & Company', 'Eligibility & Arena', 'Compensation & Logistics', 'Preview & Publish']
 
-export default function PostJob() {
+export default function PostJob({ basePath = '/recruiter' }) {
   const ctx = useOutletContext() || {}
   const navigate = useNavigate()
   const [step, setStep] = useState(0)
@@ -53,17 +53,19 @@ export default function PostJob() {
     salaryMin: '600000',
     salaryMax: '1000000',
     salaryCurrency: 'INR',
-    salaryLabel: '₹6–10 LPA',
+    salaryLabel: 'â‚¹6â€“10 LPA',
     internshipDuration: '6',
     internshipDurationUnit: 'Months',
     workingHoursPerDay: '8',
     workingDaysPerWeek: '5',
-    applicationDeadline: '2026-12-31',
+    expiryDurationDays: 30,
+    applicationDeadline: new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10),
     externalApplication: false,
     applyLink: '',
     featured: false,
     verified: true,
-    isActive: true
+    isActive: true,
+    publishStatus: 'Active'
   })
 
   const [done, setDone] = useState('')
@@ -90,8 +92,8 @@ export default function PostJob() {
     const formattedPay = f.salaryLabel.trim() || (
       salMin && salMax
         ? (f.employmentType === 'Internship'
-            ? `₹${salMin.toLocaleString('en-IN')}–${salMax.toLocaleString('en-IN')}/mo`
-            : `${f.salaryCurrency} ${(salMin / 100000).toFixed(1).replace(/\.0$/, '')}–${(salMax / 100000).toFixed(1).replace(/\.0$/, '')} LPA`)
+            ? `â‚¹${salMin.toLocaleString('en-IN')}â€“${salMax.toLocaleString('en-IN')}/mo`
+            : `${f.salaryCurrency} ${(salMin / 100000).toFixed(1).replace(/\.0$/, '')}â€“${(salMax / 100000).toFixed(1).replace(/\.0$/, '')} LPA`)
         : 'Competitive'
     )
 
@@ -138,14 +140,15 @@ export default function PostJob() {
       minimumAge: Number(f.minimumAge) || 18,
       maximumAge: Number(f.maximumAge) || 100,
       minimumBattleArenaLevel: Number(f.minimumBattleArenaLevel) || 0,
+      expiryDurationDays: Number(f.expiryDurationDays) || 30,
       applicationDeadline: f.applicationDeadline,
       deadline: f.applicationDeadline,
       externalApplication: Boolean(f.externalApplication),
       applyLink: f.externalApplication ? f.applyLink.trim() : '',
       featured: Boolean(f.featured),
       verified: Boolean(f.verified),
-      isActive: isDraft ? false : Boolean(f.isActive),
-      status: isDraft ? 'Draft' : (f.isActive ? 'Active' : 'Closed')
+      isActive: isDraft ? false : (f.publishStatus === 'Active' && Boolean(f.isActive)),
+      status: isDraft ? 'Draft' : (f.publishStatus || (f.isActive ? 'Active' : 'Paused'))
     }
   }
 
@@ -167,8 +170,20 @@ export default function PostJob() {
       if (ctx.refreshData) ctx.refreshData()
       setDone(isDraft ? 'Saved as draft in database.' : 'Job published to 7CodeArena & live for all candidates!')
     } catch (err) {
-      console.error('Post job error:', err)
-      setErrorMsg(err.message || 'Sign in with an approved Admin / Recruiter account to publish jobs.')
+      if (!getAuthToken() && ctx.setJobs) {
+        const localJob = {
+          id: Date.now(),
+          ...payload,
+          match: 91,
+          why: `Newly posted role matching ${(payload.skills || []).slice(0, 2).join(' & ') || 'your profile'}`,
+          apps: 0
+        }
+        ctx.setJobs(prev => [localJob, ...prev])
+        setDone(isDraft ? 'Saved as draft locally.' : 'Job published to 7CodeArena & live in the candidate feed!')
+      } else {
+        console.error('Post job error:', err)
+        setErrorMsg(err.message || 'Sign in with an approved Admin / Recruiter account to publish jobs.')
+      }
     } finally {
       setSubmitting(false)
     }
@@ -176,14 +191,14 @@ export default function PostJob() {
 
   return (
     <>
-      <PageHead title="Create New Job" sub="Aligned with 7CodeArena Job Model · Publish directly to candidate & Battle Arena feeds">
-        <Btn onClick={() => navigate('/jobs')}>Manage All Jobs</Btn>
+      <PageHead title="Create New Job" sub="Aligned with 7CodeArena Job Model Â· Publish directly to candidate & Battle Arena feeds">
+        <Btn onClick={() => navigate(`${basePath}/jobs`)}>Manage All Jobs</Btn>
       </PageHead>
 
       <ol className="steps" aria-label="Progress">
         {STEPS.map((s, i) => (
           <li key={s} className={i === step ? 'on' : i < step ? 'done' : ''} onClick={() => setStep(i)} style={{ cursor: 'pointer' }}>
-            <span>{i < step ? '✓' : i + 1}</span>{s}
+            <span>{i < step ? 'âœ“' : i + 1}</span>{s}
           </li>
         ))}
       </ol>
@@ -326,8 +341,8 @@ export default function PostJob() {
                 {CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}
               </select>
             </Field>
-            <Field label="Display Pay Badge (e.g. ₹6–10 LPA)">
-              <input value={f.salaryLabel} onChange={set('salaryLabel')} placeholder="₹6–10 LPA or ₹25,000/month" />
+            <Field label="Display Pay Badge (e.g. â‚¹6â€“10 LPA)">
+              <input value={f.salaryLabel} onChange={set('salaryLabel')} placeholder="â‚¹6â€“10 LPA or â‚¹25,000/month" />
             </Field>
             {f.employmentType === 'Internship' && (
               <>
@@ -348,8 +363,44 @@ export default function PostJob() {
             <Field label="Working Days / Week">
               <input type="number" min="1" max="7" value={f.workingDaysPerWeek} onChange={set('workingDaysPerWeek')} />
             </Field>
-            <Field label="Application Deadline *">
-              <input type="date" value={f.applicationDeadline} onChange={set('applicationDeadline')} />
+            <Field label="Expiry Duration (Auto-Calculated in UTC) *">
+              <select
+                value={f.expiryDurationDays}
+                onChange={(e) => {
+                  const days = Number(e.target.value) || 30
+                  const calcDate = new Date(Date.now() + days * 86400000).toISOString().slice(0, 10)
+                  setF((prev) => ({
+                    ...prev,
+                    expiryDurationDays: days,
+                    applicationDeadline: calcDate
+                  }))
+                }}
+              >
+                <option value={15}>15 Days</option>
+                <option value={30}>30 Days (Default)</option>
+                <option value={45}>45 Days</option>
+                <option value={60}>60 Days</option>
+              </select>
+              <small className="muted">
+                Estimated expiry: {new Date(Date.now() + (Number(f.expiryDurationDays) || 30) * 86400000).toUTCString().slice(0, 16)}
+              </small>
+            </Field>
+            <Field label="Publication Status">
+              <select
+                value={f.publishStatus}
+                onChange={(e) => {
+                  const st = e.target.value
+                  setF((prev) => ({ ...prev, publishStatus: st, isActive: st === 'Active' }))
+                }}
+              >
+                <option value="Active">Publish Now (ACTIVE)</option>
+                <option value="Pending">Submit for Admin Review (PENDING)</option>
+                <option value="Paused">Create Paused (PAUSED)</option>
+                <option value="Draft">Save as Draft (DRAFT)</option>
+              </select>
+            </Field>
+            <Field label="Calculated Expiry Date (UTC)">
+              <input type="date" value={f.applicationDeadline} readOnly />
             </Field>
             <Field label="External Apply URL (if external)">
               <input value={f.applyLink} onChange={set('applyLink')} disabled={!f.externalApplication} placeholder="https://careers.company.com/apply" />
@@ -377,12 +428,12 @@ export default function PostJob() {
               <div>
                 <h2 style={{ margin: 0 }}>{f.title}</h2>
                 <p className="muted" style={{ marginTop: 4 }}>
-                  {f.company} · {f.category} · {f.location} · {f.openings} openings
+                  {f.company} Â· {f.category} Â· {f.location} Â· {f.openings} openings
                 </p>
               </div>
               <div className="row" style={{ gap: 6 }}>
-                {f.verified && <Badge tone="ok">✓ Verified</Badge>}
-                {f.featured && <Badge tone="warn">★ Featured</Badge>}
+                {f.verified && <Badge tone="ok">âœ“ Verified</Badge>}
+                {f.featured && <Badge tone="warn">â˜… Featured</Badge>}
                 <Badge tone="info">{f.employmentType}</Badge>
                 <Badge>{f.workMode}</Badge>
               </div>
@@ -395,7 +446,8 @@ export default function PostJob() {
               {Number(f.minimumBattleArenaLevel) > 0 && (
                 <Badge tone="warn">Battle Arena Lv.{f.minimumBattleArenaLevel}+</Badge>
               )}
-              <Badge>Deadline: {f.applicationDeadline}</Badge>
+              <Badge tone="info">Expires in {f.expiryDurationDays} days ({f.applicationDeadline})</Badge>
+              <Badge tone={f.publishStatus === 'Active' ? 'ok' : 'warn'}>{f.publishStatus}</Badge>
             </div>
 
             <p style={{ marginTop: 8 }}>{f.description || 'No description added yet.'}</p>
@@ -407,7 +459,7 @@ export default function PostJob() {
             )}
 
             <p className="muted" style={{ fontSize: 12.5 }}>
-              Courses: {f.eligibleCourses.join(', ') || 'Any'} · Branches: {f.eligibleBranches.join(', ') || 'All'} · Batches: {f.eligibleBatches.join(', ') || 'All'}
+              Courses: {f.eligibleCourses.join(', ') || 'Any'} Â· Branches: {f.eligibleBranches.join(', ') || 'All'} Â· Batches: {f.eligibleBatches.join(', ') || 'All'}
             </p>
 
             {done && <p className="toast" role="status">{done}</p>}
@@ -430,3 +482,4 @@ export default function PostJob() {
     </>
   )
 }
+

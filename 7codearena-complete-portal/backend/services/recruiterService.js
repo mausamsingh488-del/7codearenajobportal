@@ -29,14 +29,8 @@ import {
   setSetting,
   stripId
 } from '../utils/helpers.js'
-import {
-  createInCollection,
-  deleteByAnyId,
-  findByAnyId,
-  listCollection,
-  sameId,
-  updateByAnyId
-} from './storageService.js'
+import { createInCollection, findByAnyId, listCollection, sameId, updateByAnyId, deleteByAnyId } from './storageService.js'
+import { isJobPubliclyVisible, withExpiryMetadata } from '../utils/jobExpiry.js'
 
 const DEFAULT_DRIVES = [
   {
@@ -573,7 +567,9 @@ export async function buildRecruiterOverview() {
       listCampusDrives()
     ])
 
-  const activeJobsList = jobs.filter((j) => j.status === 'Active' || j.status === 'Open')
+  const enrichedJobs = jobs.map((j) => withExpiryMetadata(j))
+  const activeJobsList = enrichedJobs.filter((j) => j.effectiveStatus === 'Active')
+  const expiringSoonJobs = enrichedJobs.filter((j) => Boolean(j.expiringSoon))
   const shortlistedList = candidates.filter((c) => c.status === 'Shortlisted')
   const hiredList = candidates.filter((c) => c.status === 'Hired' || c.status === 'Selected')
   const pendingReviewList = candidates.filter((c) =>
@@ -609,10 +605,12 @@ export async function buildRecruiterOverview() {
 
   const statusBreakdown = {
     active: activeJobsList.length,
-    paused: jobs.filter((j) => j.status === 'Paused').length,
-    draft: jobs.filter((j) => j.status === 'Draft').length,
-    expired: jobs.filter((j) => j.status === 'Expired').length,
-    closed: jobs.filter((j) => j.status === 'Closed').length
+    expiringSoon: expiringSoonJobs.length,
+    paused: enrichedJobs.filter((j) => j.effectiveStatus === 'Paused').length,
+    draft: enrichedJobs.filter((j) => j.effectiveStatus === 'Draft').length,
+    pending: enrichedJobs.filter((j) => j.effectiveStatus === 'Pending').length,
+    expired: enrichedJobs.filter((j) => j.effectiveStatus === 'Expired').length,
+    closed: enrichedJobs.filter((j) => j.effectiveStatus === 'Closed').length
   }
 
   const topJobs = [...jobs]
@@ -756,7 +754,7 @@ export async function buildSeekerOverview(user = null) {
     .map((s) => s.trim())
     .filter(Boolean)
 
-  const activeJobs = jobs.filter((j) => !j.status || ['active', 'open'].includes(j.status.toLowerCase()))
+  const activeJobs = jobs.map((j) => withExpiryMetadata(j)).filter((j) => isJobPubliclyVisible(j))
   const recommendedJobs = activeJobs
     .map((j) => {
       const jobSkills = (j.skills || []).map((s) => String(s).toLowerCase())

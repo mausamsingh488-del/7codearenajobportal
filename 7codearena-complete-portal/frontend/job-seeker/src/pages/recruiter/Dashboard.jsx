@@ -27,7 +27,7 @@ export default function Dashboard({ basePath = '/recruiter' }) {
     try {
       const [ovRes, jobsRes, intRes, subRes, cdRes] = await Promise.allSettled([
         api.getRecruiterOverview(),
-        api.getJobs(),
+        api.getJobs({ scope: 'recruiter' }),
         api.getInterviews(),
         api.getSubmissions(),
         api.getCampusDrives()

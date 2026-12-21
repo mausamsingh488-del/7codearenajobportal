@@ -1,9 +1,23 @@
 import mongoose from 'mongoose'
-import { Application, Job, Setting } from '../models/index.js'
+import { Application, Job, Notification, Setting } from '../models/index.js'
 import { isConnected } from '../config/db.js'
-import { isAdminRole, isSuperAdminRole } from '../config/roles.js'
+import { isAdminRole, isRecruiterOrAdminRole, isSuperAdminRole } from '../config/roles.js'
 import { AppError } from '../utils/errors.js'
 import { getAnnualSalaryNumber } from '../utils/salaryHelper.js'
+import {
+  ALLOWED_RECRUITER_TRANSITIONS,
+  calculateExpiryDate,
+  formatUtcDateOnly,
+  isJobExpired,
+  isJobPubliclyVisible,
+  normalizeExpiryDuration,
+  normalizeJobStatus,
+  resolveEffectiveJobStatus,
+  validateStatusTransition,
+  withExpiryMetadata
+} from '../utils/jobExpiry.js'
+import { logAdminAction } from '../utils/auditLogger.js'
+import { getPlatformSettings } from './adminService.js'
 import {
   clean,
   cleanAll,
@@ -14,7 +28,9 @@ import {
   setSetting,
   stripId
 } from '../utils/helpers.js'
-import { buildAnyIdFilter, listCollection, normalizeIdValue, sameId } from './storageService.js'
+import { doesJobBelongToRecruiter, isPrivilegedAdmin } from '../utils/ownership.js'
+import { buildAnyIdFilter, createInCollection, listCollection, normalizeIdValue, sameId } from './storageService.js'
+import { markOrphansForDeletedJob } from './integrityService.js'
 
 const DEFAULT_JOB_FILTERS = {
   categories: ['Engineering', 'Data & AI', 'Product', 'Design', 'QA & Testing', 'DevOps & Cloud'],
@@ -26,11 +42,15 @@ const DEFAULT_JOB_FILTERS = {
 }
 
 export async function loadAllJobs() {
-  return listCollection(Job, 'jobs', { newest: true })
+  const rows = await listCollection(Job, 'jobs', { newest: true })
+  return rows.map((job) => withExpiryMetadata(job))
 }
 
-export function filterAndSortJobs(rawJobs, query = {}) {
-  let jobs = [...(rawJobs || [])]
+export function filterAndSortJobs(rawJobs, query = {}, { includeInactive = false } = {}) {
+  let jobs = [...(rawJobs || [])].map((job) => withExpiryMetadata(job))
+  if (!includeInactive) {
+    jobs = jobs.filter((job) => isJobPubliclyVisible(job))
+  }
   const {
     q,
     title,
@@ -167,7 +187,12 @@ export function filterAndSortJobs(rawJobs, query = {}) {
     jobs = jobs.filter((job) => (job.companyType || '').toLowerCase() === normalizedType)
   }
   if (status && status !== 'All') {
-    jobs = jobs.filter((job) => (job.status || '').toLowerCase() === status.toLowerCase())
+    const normalizedStatus = String(status).trim().toLowerCase()
+    if (normalizedStatus === 'expiring_soon' || normalizedStatus === 'expiring soon') {
+      jobs = jobs.filter((job) => Boolean(job.expiringSoon))
+    } else {
+      jobs = jobs.filter((job) => (job.effectiveStatus || job.status || '').toLowerCase() === normalizedStatus)
+    }
   }
 
   const sortBy = sort || 'match'
@@ -190,33 +215,115 @@ export function filterAndSortJobs(rawJobs, query = {}) {
   return jobs
 }
 
-export async function getJobByIdAndIncrementViews(rawId) {
+export async function getJobByIdAndIncrementViews(rawId, { user = null } = {}) {
   const filter = buildAnyIdFilter(rawId)
+  let foundJob = null
   if (isConnected) {
     try {
-      const job = await Job.findOneAndUpdate(
-        filter,
-        { $inc: { views: 1, totalViews: 1 } },
-        { new: true, strict: false }
-      ).lean()
-      if (job) return clean(job)
+      const doc = await Job.findOne(filter).lean()
+      if (doc) foundJob = clean(doc)
     } catch {}
   }
 
   const localJobs = getLocalCollection('jobs')
-  const index = localJobs.findIndex((job) => sameId(job.id, rawId) || sameId(job._id, rawId))
-  if (index === -1) throw new AppError('Job not found', 404)
+  if (!foundJob) {
+    foundJob = localJobs.find((job) => sameId(job.id, rawId) || sameId(job._id, rawId)) || null
+  }
+  if (!foundJob) throw new AppError('Job not found', 404)
 
-  const nextViews = (Number(localJobs[index].views ?? localJobs[index].totalViews) || 0) + 1
-  localJobs[index] = { ...localJobs[index], views: nextViews, totalViews: nextViews }
-  saveLocalCollection('jobs', localJobs)
-  return localJobs[index]
+  const effectiveStatus = resolveEffectiveJobStatus(foundJob)
+  const isOwnerOrAdmin = Boolean(
+    user &&
+      (isAdminRole(user.role) ||
+        isSuperAdminRole(user.role) ||
+        (foundJob.createdBy && String(foundJob.createdBy) === String(user.uid || user._id)))
+  )
+
+  if (effectiveStatus === 'Expired' && normalizeJobStatus(foundJob.status, 'Active') !== 'Expired') {
+    const expiredIso = new Date().toISOString()
+    foundJob = await updateJobRecord(rawId, { status: 'Expired', isActive: false, expiredAt: expiredIso }, null).catch(() => ({
+      ...foundJob,
+      status: 'Expired',
+      isActive: false,
+      expiredAt: expiredIso
+    }))
+  }
+
+  const enriched = withExpiryMetadata(foundJob)
+
+  if (!isOwnerOrAdmin && effectiveStatus === 'Expired') {
+    throw new AppError('This job posting has expired and is no longer active.', 410, {
+      expired: true,
+      status: 'Expired',
+      expiryDate: enriched.expiryDate,
+      expiredAt: enriched.expiredAt || new Date().toISOString(),
+      job: {
+        id: enriched.id ?? enriched._id,
+        title: enriched.title,
+        company: enriched.company,
+        loc: enriched.loc || enriched.location,
+        pay: enriched.pay,
+        status: 'Expired',
+        expiryDate: enriched.expiryDate
+      }
+    })
+  }
+
+  if (!isOwnerOrAdmin && !isJobPubliclyVisible(enriched)) {
+    throw new AppError(`This job posting is ${effectiveStatus.toLowerCase()} and unavailable.`, 410, {
+      unavailable: true,
+      status: effectiveStatus,
+      job: {
+        id: enriched.id ?? enriched._id,
+        title: enriched.title,
+        company: enriched.company,
+        status: effectiveStatus
+      }
+    })
+  }
+
+  if (isConnected) {
+    try {
+      const updated = await Job.findOneAndUpdate(
+        filter,
+        { $inc: { views: 1, totalViews: 1 } },
+        { new: true, strict: false }
+      ).lean()
+      if (updated) return withExpiryMetadata(clean(updated))
+    } catch {}
+  }
+
+  const idx = localJobs.findIndex((job) => sameId(job.id, rawId) || sameId(job._id, rawId))
+  if (idx !== -1) {
+    const nextViews = (Number(localJobs[idx].views ?? localJobs[idx].totalViews) || 0) + 1
+    localJobs[idx] = { ...localJobs[idx], views: nextViews, totalViews: nextViews }
+    saveLocalCollection('jobs', localJobs)
+    return withExpiryMetadata(localJobs[idx])
+  }
+  return enriched
+}
+
+async function assertRecruiterActiveJobQuota(user, platformSettings, excludeJobId = null) {
+  if (!user || isPrivilegedAdmin(user)) return
+  const maxAllowed = Math.max(1, Number(platformSettings?.maxActiveJobsPerRecruiter) || 25)
+  const uid = String(user._id || user.uid || '')
+  if (!uid) return
+  const allJobs = await loadAllJobs()
+  const activeCount = allJobs.filter((j) => {
+    if (excludeJobId !== null && (sameId(j.id, excludeJobId) || sameId(j._id, excludeJobId))) return false
+    if (String(j.createdBy || j.ownerUid || '') !== uid) return false
+    return resolveEffectiveJobStatus(j) === 'Active'
+  }).length
+  if (activeCount >= maxAllowed) {
+    throw new AppError(`Active job quota reached (${maxAllowed} max active jobs per recruiter). Close or pause an existing job before publishing another.`, 400)
+  }
 }
 
 export async function createJobRecord(body = {}, user = null) {
   const localJobs = getLocalCollection('jobs')
   const maxId = localJobs.reduce((max, job) => Math.max(max, Number(job.id) || 0), 0)
   const company = isConnected ? await getSetting(Setting, 'company', {}) : {}
+  const platformSettings = await getPlatformSettings()
 
   const creatorUid = user ? (user._id || user.uid) : 'seed_company_uid'
   const creatorCompany = (user && user.companyName) || body.company || company.name || '7CodeArena Partner'
@@ -226,7 +333,38 @@ export async function createJobRecord(body = {}, user = null) {
   const description = body.description || body.desc || ''
   const experienceLevel = body.experienceLevel || body.expLevel || body.exp || 'Fresher'
   const minCgpa = Number(body.minimumCGPA ?? body.cgpa ?? 7.0) || 0
-  const deadlineRaw = body.applicationDeadline || body.deadline || '2026-12-31'
+
+  const defaultExpiryDays = normalizeExpiryDuration(platformSettings.defaultJobExpiryDays)
+  const rawExpiry = body.expiryDurationDays ?? body.expiryDays
+  const expiryDurationDays = normalizeExpiryDuration(
+    rawExpiry !== undefined ? rawExpiry : defaultExpiryDays,
+    { strict: rawExpiry !== undefined }
+  )
+
+  let targetStatus = normalizeJobStatus(
+    body.status || (body.isActive === false ? 'Closed' : 'Active'),
+    'Active'
+  )
+
+  if (platformSettings.requireJobApproval && !isPrivilegedAdmin(user) && targetStatus === 'Active') {
+    targetStatus = 'Pending'
+  }
+  if (targetStatus === 'Active') {
+    await assertRecruiterActiveJobQuota(user, platformSettings)
+  }
+
+  const nowUtc = new Date()
+  const isPublishingNow = targetStatus === 'Active'
+  const publishedAt = isPublishingNow ? nowUtc.toISOString() : null
+  const calculatedExpiry = isPublishingNow
+    ? (body.expiryDate ? new Date(body.expiryDate) : calculateExpiryDate(nowUtc, expiryDurationDays))
+    : null
+  const expiryDateIso = calculatedExpiry && !Number.isNaN(calculatedExpiry.getTime())
+    ? calculatedExpiry.toISOString()
+    : null
+  const fallbackDeadlineRaw = expiryDateIso
+    ? formatUtcDateOnly(expiryDateIso)
+    : (body.applicationDeadline || body.deadline || formatUtcDateOnly(calculateExpiryDate(nowUtc, expiryDurationDays)))
 
   const newJob = {
     id: maxId + 1,
@@ -236,6 +374,8 @@ export async function createJobRecord(body = {}, user = null) {
     companyWebsite: body.companyWebsite || '',
     companyDescription: body.companyDescription || '',
     createdBy: creatorUid,
+    ownerUid: creatorUid,
+    companyId: user?.companyId || null,
     dept: body.dept || 'Engineering',
     category: body.category || 'Software Development',
     loc: location,
@@ -268,14 +408,23 @@ export async function createJobRecord(body = {}, user = null) {
     internshipDurationUnit: body.internshipDurationUnit || 'Months',
     workingHoursPerDay: Number(body.workingHoursPerDay || 8),
     workingDaysPerWeek: Number(body.workingDaysPerWeek || 5),
-    deadline: typeof deadlineRaw === 'string' ? deadlineRaw : new Date(deadlineRaw).toISOString().slice(0, 10),
-    applicationDeadline: deadlineRaw,
+    deadline: typeof fallbackDeadlineRaw === 'string' ? fallbackDeadlineRaw : formatUtcDateOnly(fallbackDeadlineRaw),
+    applicationDeadline: expiryDateIso || body.applicationDeadline || fallbackDeadlineRaw,
+    expiryDurationDays,
+    expiryDate: expiryDateIso,
+    expiredAt: null,
+    pausedAt: targetStatus === 'Paused' ? nowUtc.toISOString() : null,
+    closedAt: targetStatus === 'Closed' ? nowUtc.toISOString() : null,
+    renewalCount: 0,
+    renewalHistory: [],
+    expiryRemindersSent: { threeDayReminderAt: null, expiryDayReminderAt: null },
     applyLink: body.applyLink || '',
     externalApplication: Boolean(body.externalApplication),
-    posted: 'Just now',
+    posted: isPublishingNow ? 'Just now' : targetStatus,
     postedHours: 1,
-    status: body.status || (body.isActive === false ? 'Closed' : 'Active'),
-    isActive: body.isActive !== undefined ? Boolean(body.isActive) : true,
+    status: targetStatus,
+    approvalStatus: targetStatus === 'Pending' ? 'Pending' : targetStatus === 'Rejected' ? 'Rejected' : 'Approved',
+    isActive: targetStatus === 'Active',
     featured: Boolean(body.featured),
     match: Math.floor(75 + Math.random() * 20),
     why: 'Matches required technical criteria',
@@ -306,18 +455,18 @@ export async function createJobRecord(body = {}, user = null) {
     totalViews: 0,
     desc: description,
     description,
-    publishedAt: new Date()
+    publishedAt
   }
 
   if (isConnected) {
     try {
       const created = await Job.create(newJob)
-      return clean(created)
+      return withExpiryMetadata(clean(created))
     } catch {}
   }
 
   saveLocalCollection('jobs', [newJob, ...localJobs])
-  return newJob
+  return withExpiryMetadata(newJob)
 }
 
 function assertJobOwnership(existingJob, user) {
@@ -378,6 +527,7 @@ export async function deleteJobRecord(rawId, user = null) {
   if (isConnected) {
     try {
       await Job.deleteOne(filter)
+      await markOrphansForDeletedJob(existing)
       return true
     } catch {}
   }
@@ -386,11 +536,232 @@ export async function deleteJobRecord(rawId, user = null) {
     'jobs',
     localJobs.filter((job) => !sameId(job.id, rawId) && !sameId(job._id, rawId))
   )
+  await markOrphansForDeletedJob(existing)
   return true
 }
 
 export async function toggleJobActiveStatus(rawId, active, user = null) {
-  return updateJobRecord(rawId, { isActive: Boolean(active), status: active ? 'Active' : 'Closed' }, user)
+  return changeJobStatusRecord(rawId, { status: active ? 'Active' : 'Closed' }, user)
+}
+
+export async function changeJobStatusRecord(rawId, body = {}, user = null) {
+  const filter = buildAnyIdFilter(rawId)
+  let existing = null
+  if (isConnected) {
+    try {
+      existing = await Job.findOne(filter).lean()
+      if (existing) existing = clean(existing)
+    } catch {}
+  }
+  const localJobs = getLocalCollection('jobs')
+  if (!existing) {
+    existing = localJobs.find((job) => sameId(job.id, rawId) || sameId(job._id, rawId)) || null
+  }
+  if (!existing) throw new AppError('Job not found', 404)
+
+  assertJobOwnership(existing, user)
+
+  const currentStatus = resolveEffectiveJobStatus(existing)
+  const targetStatus = validateStatusTransition(currentStatus, body.status, user)
+  const platformSettings = await getPlatformSettings()
+  const isAdmin = Boolean(user && (isAdminRole(user.role) || isSuperAdminRole(user.role)))
+  if (targetStatus === 'Active' && currentStatus !== 'Active') {
+    await assertRecruiterActiveJobQuota(user, platformSettings, existing.id ?? existing._id ?? rawId)
+  }
+  const now = new Date()
+  const nowIso = now.toISOString()
+
+  const updates = { status: targetStatus }
+  if (targetStatus === 'Active') {
+    const fallbackExpiry = normalizeExpiryDuration(platformSettings.defaultJobExpiryDays)
+    const durationDays = normalizeExpiryDuration(body.expiryDurationDays ?? existing.expiryDurationDays ?? fallbackExpiry)
+    const shouldComputeExpiry = !existing.expiryDate || isJobExpired(existing, now) || currentStatus === 'Draft' || currentStatus === 'Pending'
+    updates.isActive = true
+    updates.approvalStatus = 'Approved'
+    updates.rejectionReason = ''
+    updates.expiredAt = null
+    updates.pausedAt = null
+    updates.closedAt = null
+    if (!existing.publishedAt || currentStatus === 'Draft' || currentStatus === 'Pending') {
+      updates.publishedAt = nowIso
+    }
+    if (shouldComputeExpiry) {
+      const newExp = calculateExpiryDate(now, durationDays)
+      updates.expiryDurationDays = durationDays
+      updates.expiryDate = newExp.toISOString()
+      updates.deadline = formatUtcDateOnly(newExp)
+      updates.applicationDeadline = updates.expiryDate
+      updates.expiryRemindersSent = { threeDayReminderAt: null, expiryDayReminderAt: null }
+    }
+  } else if (targetStatus === 'Paused') {
+    updates.isActive = false
+    updates.pausedAt = nowIso
+  } else if (targetStatus === 'Closed') {
+    updates.isActive = false
+    updates.closedAt = nowIso
+  } else if (targetStatus === 'Expired') {
+    updates.isActive = false
+    updates.expiredAt = existing.expiredAt || nowIso
+  } else if (targetStatus === 'Pending') {
+    updates.isActive = false
+    updates.approvalStatus = 'Pending'
+  } else if (targetStatus === 'Draft') {
+    updates.isActive = false
+  } else if (targetStatus === 'Rejected') {
+    updates.isActive = false
+    updates.approvalStatus = 'Rejected'
+    if (body.reason) updates.rejectionReason = body.reason
+  }
+
+  const updated = await updateJobRecord(rawId, updates, user)
+  if (isAdmin && currentStatus !== targetStatus && (!ALLOWED_RECRUITER_TRANSITIONS[currentStatus]?.has(targetStatus) || body.override)) {
+    await logAdminAction({
+      action: 'STATUS_TRANSITION_OVERRIDE',
+      user: user?.uid || user?._id,
+      emailId: user?.email || user?.emailId || '',
+      username: user?.name || user?.username || 'Admin',
+      reason: body.reason || 'Admin override of job status transition',
+      metadata: {
+        entityType: 'Job',
+        entityId: existing.id ?? existing._id ?? rawId,
+        fromStatus: currentStatus,
+        toStatus: targetStatus
+      }
+    }).catch(() => {})
+  }
+  return withExpiryMetadata(updated)
+}
+
+export async function renewJobRecord(rawId, body = {}, user = null) {
+  const filter = buildAnyIdFilter(rawId)
+  let existing = null
+  if (isConnected) {
+    try {
+      existing = await Job.findOne(filter).lean()
+      if (existing) existing = clean(existing)
+    } catch {}
+  }
+  const localJobs = getLocalCollection('jobs')
+  if (!existing) {
+    existing = localJobs.find((job) => sameId(job.id, rawId) || sameId(job._id, rawId)) || null
+  }
+  if (!existing) throw new AppError('Job not found', 404)
+
+  assertJobOwnership(existing, user)
+
+  const currentStatus = resolveEffectiveJobStatus(existing)
+  const isAdmin = Boolean(user && (isAdminRole(user.role) || isSuperAdminRole(user.role)))
+  if (currentStatus === 'Rejected' && !isAdmin) {
+    throw new AppError('Rejected jobs cannot be renewed directly without admin review.', 403)
+  }
+  if (['Draft', 'Pending'].includes(currentStatus)) {
+    throw new AppError(`Cannot renew a job in ${currentStatus} status. Publish or await approval first.`, 400)
+  }
+
+  const platformSettings = await getPlatformSettings()
+  const fallbackExpiry = normalizeExpiryDuration(platformSettings.defaultJobExpiryDays)
+  const durationDays = normalizeExpiryDuration(body.expiryDurationDays ?? existing.expiryDurationDays ?? fallbackExpiry, {
+    strict: body.expiryDurationDays !== undefined
+  })
+
+  const now = new Date()
+  const nowIso = now.toISOString()
+  const newExpiry = calculateExpiryDate(now, durationDays)
+  const newExpiryIso = newExpiry.toISOString()
+
+  const recruiterApproved = !user || isAdmin || user.status === 'approved' || user.recruiterStatus === 'approved'
+  const requiresReview = body.requireApproval === true || (!isAdmin && (!recruiterApproved || platformSettings.requireJobApproval)) || existing.approvalStatus === 'Pending'
+  const nextStatus = requiresReview ? 'Pending' : 'Active'
+  if (nextStatus === 'Active' && currentStatus !== 'Active') {
+    await assertRecruiterActiveJobQuota(user, platformSettings, existing.id ?? existing._id ?? rawId)
+  }
+
+  const historyEntry = {
+    renewedAt: nowIso,
+    renewedBy: user?.email || user?.name || 'Recruiter',
+    previousExpiryDate: existing.expiryDate || null,
+    newExpiryDate: nextStatus === 'Active' ? newExpiryIso : null,
+    durationDays,
+    previousStatus: currentStatus,
+    nextStatus,
+    notes: String(body.notes || '').trim().slice(0, 500)
+  }
+
+  const nextHistory = [...(Array.isArray(existing.renewalHistory) ? existing.renewalHistory : []), historyEntry]
+  const nextCount = Number(existing.renewalCount || 0) + 1
+
+  const updates = {
+    status: nextStatus,
+    isActive: nextStatus === 'Active',
+    approvalStatus: nextStatus === 'Active' ? 'Approved' : 'Pending',
+    publishedAt: nextStatus === 'Active' ? nowIso : existing.publishedAt || null,
+    expiryDurationDays: durationDays,
+    expiryDate: nextStatus === 'Active' ? newExpiryIso : null,
+    deadline: nextStatus === 'Active' ? formatUtcDateOnly(newExpiry) : existing.deadline,
+    applicationDeadline: nextStatus === 'Active' ? newExpiryIso : existing.applicationDeadline,
+    expiredAt: null,
+    pausedAt: null,
+    closedAt: null,
+    posted: nextStatus === 'Active' ? 'Renewed today' : 'Pending renewal approval',
+    renewalCount: nextCount,
+    renewalHistory: nextHistory,
+    expiryRemindersSent: { threeDayReminderAt: null, expiryDayReminderAt: null }
+  }
+
+  const updated = await updateJobRecord(rawId, updates, user)
+
+  try {
+    const existingNotifs = await listCollection(Notification, 'notifications', { newest: true })
+    const maxId = existingNotifs.reduce((m, n) => Math.max(m, Number(n.id) || 0), 0)
+    await createInCollection(
+      Notification,
+      'notifications',
+      {
+        id: maxId + 1,
+        type: 'job_renewed',
+        jobId: existing.id ?? existing._id,
+        recipientUid: existing.createdBy || null,
+        title: `Job Renewed: "${existing.title}" renewed for ${durationDays} days (Status: ${nextStatus}).`,
+        read: false,
+        time: 'Just now',
+        createdAt: nowIso
+      },
+      { prepend: true }
+    )
+  } catch {}
+
+  return withExpiryMetadata(updated)
+}
+
+export async function getExpiringJobsSummary(user = null, { days = 7 } = {}) {
+  const all = await loadAllJobs()
+  const isAdmin = !user || isAdminRole(user.role) || isSuperAdminRole(user.role)
+  const scoped = isAdmin
+    ? all
+    : all.filter((j) => !j.createdBy || String(j.createdBy) === String(user.uid || user._id))
+
+  const threshold = Math.max(1, Number(days) || 7)
+  const expiringSoon = scoped.filter(
+    (j) => j.effectiveStatus === 'Active' && j.remainingDays !== null && j.remainingDays >= 0 && j.remainingDays <= threshold
+  )
+  const expired = scoped.filter((j) => j.effectiveStatus === 'Expired')
+  const paused = scoped.filter((j) => j.effectiveStatus === 'Paused')
+  const closed = scoped.filter((j) => j.effectiveStatus === 'Closed')
+
+  return {
+    expiringSoon,
+    expired,
+    paused,
+    closed,
+    counts: {
+      total: scoped.length,
+      active: scoped.filter((j) => j.effectiveStatus === 'Active').length,
+      expiringSoon: expiringSoon.length,
+      expired: expired.length,
+      paused: paused.length,
+      closed: closed.length
+    }
+  }
 }
 
 export async function getJobFilterMetadata() {
@@ -404,11 +775,11 @@ export async function updateJobFilterMetadata(updates = {}) {
 
 export async function getFeaturedJobsList() {
   const jobs = await loadAllJobs()
-  return jobs.filter((job) => job.isActive !== false && (job.featured || (job.match || 0) >= 85)).slice(0, 12)
+  return jobs.filter((job) => isJobPubliclyVisible(job) && (job.featured || (job.match || 0) >= 85)).slice(0, 12)
 }
 
 export async function getRecommendedJobsList(user = null) {
-  const jobs = (await loadAllJobs()).filter((job) => job.isActive !== false)
+  const jobs = (await loadAllJobs()).filter((job) => isJobPubliclyVisible(job))
   const skills = Array.isArray(user?.skills) ? user.skills.map((item) => item.toLowerCase()) : []
   return jobs
     .map((job) => {
@@ -453,10 +824,13 @@ export async function validateBattleArenaEligibility(rawId, user = null) {
   }
 }
 
-export async function getJobAnalyticsById(rawId) {
+export async function getJobAnalyticsById(rawId, user = null) {
   const jobs = await loadAllJobs()
   const job = jobs.find((item) => sameId(item.id, rawId) || sameId(item._id, rawId))
   if (!job) throw new AppError('Job not found', 404)
+  if (user && !isPrivilegedAdmin(user) && !doesJobBelongToRecruiter(job, user)) {
+    throw new AppError('Access denied: job belongs to another company.', 403)
+  }
 
   const key = normalizeIdValue(job.id ?? job._id)
   let apps = []
@@ -489,8 +863,11 @@ export async function getJobAnalyticsById(rawId) {
   }
 }
 
-export async function getAllJobsAnalyticsSummary() {
-  const jobs = await loadAllJobs()
+export async function getAllJobsAnalyticsSummary(user = null) {
+  let jobs = await loadAllJobs()
+  if (user && !isPrivilegedAdmin(user)) {
+    jobs = jobs.filter((job) => doesJobBelongToRecruiter(job, user))
+  }
   const totalJobs = jobs.length
   const activeJobs = jobs.filter((job) => job.isActive !== false && (job.status || 'Active') !== 'Closed').length
   const totalViews = jobs.reduce((sum, job) => sum + Number(job.totalViews ?? job.views ?? 0), 0)

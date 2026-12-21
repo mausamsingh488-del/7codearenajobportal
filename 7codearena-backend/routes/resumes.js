@@ -5,14 +5,14 @@ import {
   setDefaultResume,
   deleteResume
 } from '../controllers/resumeController.js'
-import { optionalAuth } from '../middlewares/authMiddleware.js'
+import userMiddleware from '../middlewares/userMiddleware.js'
 import upload from '../middlewares/uploadMiddleware.js'
 
 const router = Router()
 
-router.get('/', optionalAuth, getResumes)
-router.post('/', optionalAuth, upload.fields([{ name: 'resume', maxCount: 1 }]), createResume)
-router.patch('/:id(\\d+)/default', optionalAuth, setDefaultResume)
-router.delete('/:id(\\d+)', optionalAuth, deleteResume)
+router.get('/', userMiddleware, getResumes)
+router.post('/', userMiddleware, upload.fields([{ name: 'resume', maxCount: 1 }]), createResume)
+router.patch('/:id(\\d+)/default', userMiddleware, setDefaultResume)
+router.delete('/:id(\\d+)', userMiddleware, deleteResume)
 
 export default router

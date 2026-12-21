@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from 'react'
-import { useOutletContext, useSearchParams } from 'react-router-dom'
-import { Card, Tabs, Badge, Avatar, Btn, Meter, PageHead } from '../components/UI.jsx'
+import { useOutletContext, useSearchParams, Link } from 'react-router-dom'
+import { Card, Tabs, Badge, Avatar, Btn, Meter, PageHead, Empty } from '../components/UI.jsx'
 import { api, API_ORIGIN, getAuthToken } from '../utils/api.js'
 import { tone } from '../utils/data.js'
 
@@ -15,7 +15,7 @@ const TABS = [
   'Rejected'
 ]
 
-export default function Applicants() {
+export default function Applicants({ basePath = '' }) {
   const { candidates = [], setCandidates, apps = [], jobs = [], refreshData } = useOutletContext()
   const [searchParams] = useSearchParams()
 
@@ -23,10 +23,14 @@ export default function Applicants() {
   const [tab, setTab] = useState(TABS.includes(initialStage) ? initialStage : 'All')
   const [jobFilter, setJobFilter] = useState('All')
   const [search, setSearch] = useState('')
+  const [page, setPage] = useState(1)
+  const PAGE_SIZE = 10
   const [adminApps, setAdminApps] = useState([])
+  const [loadingApps, setLoadingApps] = useState(true)
+  const [loadError, setLoadError] = useState('')
   const [selectedKey, setSelectedKey] = useState(null)
-  const [showAadhaar, setShowAadhaar] = useState(false)
   const [feedback, setFeedback] = useState('')
+  const [feedbackTone, setFeedbackTone] = useState('ok')
   const [appStats, setAppStats] = useState(null)
   const [adminNotes, setAdminNotes] = useState('')
   const [interviewDate, setInterviewDate] = useState('')
@@ -35,17 +39,30 @@ export default function Applicants() {
   const [interviewMode, setInterviewMode] = useState('Video')
   const [rejectionReason, setRejectionReason] = useState('')
 
+  const showToast = (msg, msgTone = 'ok') => {
+    setFeedbackTone(msgTone)
+    setFeedback(msg)
+    setTimeout(() => setFeedback(''), 4000)
+  }
+
   const loadAdminApplications = async () => {
+    setLoadingApps(true)
+    setLoadError('')
     try {
-      const res = await api.getAdminApplications({ limit: 100 }).catch(() => null)
+      const res = await api.getAdminApplications({ limit: 100 })
       if (res && Array.isArray(res.applications)) {
         setAdminApps(res.applications)
       } else if (Array.isArray(apps)) {
         setAdminApps(apps)
       }
       api.getApplicationStats().then(setAppStats).catch(() => {})
-    } catch {
+    } catch (err) {
+      if (getAuthToken()) {
+        setLoadError(err.message || 'Unable to load applications.')
+      }
       setAdminApps(Array.isArray(apps) ? apps : [])
+    } finally {
+      setLoadingApps(false)
     }
   }
 
@@ -144,7 +161,13 @@ export default function Applicants() {
     })
   }, [records, tab, jobFilter, search])
 
-  const activeItem = filtered.find((r) => r.key === selectedKey) || filtered[0] || null
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
+  const safePage = Math.min(page, totalPages)
+  const paged = filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE)
+
+  useEffect(() => { setPage(1) }, [tab, jobFilter, search])
+
+  const activeItem = paged.find((r) => r.key === selectedKey) || filtered.find((r) => r.key === selectedKey) || paged[0] || null
 
   useEffect(() => {
     if (activeItem) {
@@ -155,50 +178,55 @@ export default function Applicants() {
           ? activeItem.interviewDate.slice(0, 10)
           : ''
       )
-      setShowAadhaar(false)
     }
   }, [activeItem?.key])
 
   const act = async (status) => {
     if (!activeItem) return
     if (status === 'Rejected' && !window.confirm(`Reject application from ${activeItem.name}?`)) return
-    if (activeItem.applicationId) {
-      setAdminApps(prev => prev.map(a =>
-        (a.id || a._id) === activeItem.applicationId
-          ? { ...a, status, adminNotes, rejectionReason, interviewDate }
-          : a
-      ))
-      await api.updateJobApplicationStatus(activeItem.applicationId, status, {
-        ...(adminNotes ? { adminNotes } : {}),
-        ...(interviewDate ? { interviewDate } : {}),
-        ...(status === 'Rejected' && rejectionReason ? { rejectionReason } : {})
-      }).catch(() => {})
+    try {
+      if (activeItem.applicationId) {
+        await api.updateJobApplicationStatus(activeItem.applicationId, status, {
+          ...(adminNotes ? { adminNotes } : {}),
+          ...(interviewDate ? { interviewDate } : {}),
+          ...(status === 'Rejected' && rejectionReason ? { rejectionReason } : {})
+        })
+        setAdminApps(prev => prev.map(a =>
+          (a.id || a._id) === activeItem.applicationId
+            ? { ...a, status, adminNotes, rejectionReason, interviewDate }
+            : a
+        ))
+      } else if (activeItem.candidateId) {
+        await api.updateCandidateStatus(activeItem.candidateId, status)
+      }
+      if (status === 'Interview Scheduled') {
+        await api.scheduleInterview({
+          candidateId: activeItem.candidateId || undefined,
+          applicationId: activeItem.applicationId || undefined,
+          name: activeItem.name,
+          role: activeItem.role || 'Candidate',
+          jobTitle: activeItem.role || 'Candidate',
+          company: activeItem.company || '7CodeArena',
+          date: interviewDate || new Date(Date.now() + 86400000).toISOString().slice(0, 10),
+          time: interviewTime || '3:00 PM IST',
+          round: interviewRound || 'Technical Round 1',
+          mode: interviewMode || 'Video',
+          notes: adminNotes || ''
+        })
+      }
+      if (activeItem.candidateId && setCandidates) {
+        setCandidates(prev => prev.map(x => (x.id === activeItem.candidateId ? { ...x, status } : x)))
+      }
+      if (refreshData) refreshData()
+      showToast(
+        status === 'Interview Scheduled'
+          ? `Interview scheduled for ${activeItem.name} (${interviewRound}).`
+          : `${activeItem.name} status updated to "${status}".`,
+        'ok'
+      )
+    } catch (err) {
+      showToast(err.message || `Could not change status to "${status}".`, 'bad')
     }
-    if (status === 'Interview Scheduled') {
-      await api.scheduleInterview({
-        candidateId: activeItem.candidateId || 1,
-        applicationId: activeItem.applicationId || null,
-        name: activeItem.name,
-        role: activeItem.role || 'Candidate',
-        jobTitle: activeItem.role || 'Candidate',
-        company: activeItem.company || '7CodeArena',
-        date: interviewDate || new Date(Date.now() + 86400000).toISOString().slice(0, 10),
-        time: interviewTime || '3:00 PM IST',
-        round: interviewRound || 'Technical Round 1',
-        mode: interviewMode || 'Video',
-        notes: adminNotes || ''
-      }).catch(() => {})
-    }
-    if (activeItem.candidateId && setCandidates) {
-      setCandidates(prev => prev.map(x => (x.id === activeItem.candidateId ? { ...x, status } : x)))
-    }
-    if (refreshData) refreshData()
-    setFeedback(
-      status === 'Interview Scheduled'
-        ? `Interview scheduled for ${activeItem.name} (${interviewRound}).`
-        : `${activeItem.name} status updated to "${status}".`
-    )
-    setTimeout(() => setFeedback(''), 3500)
   }
 
   const handleDeleteApp = async () => {
@@ -208,10 +236,9 @@ export default function Applicants() {
       await api.deleteAdminApplication(activeItem.applicationId)
       setAdminApps(prev => prev.filter(a => (a.id || a._id) !== activeItem.applicationId))
       if (refreshData) refreshData()
-      setFeedback(`Deleted application ${activeItem.applicationId}.`)
-      setTimeout(() => setFeedback(''), 3500)
+      showToast(`Deleted application ${activeItem.applicationId}.`, 'ok')
     } catch (err) {
-      setFeedback(err.message || 'Could not delete application.')
+      showToast(err.message || 'Could not delete application.', 'bad')
     }
   }
 
@@ -221,8 +248,10 @@ export default function Applicants() {
 
   const maskAadhaar = (val) => {
     if (!val) return 'Not provided'
-    if (showAadhaar) return val
-    return `•••• •••• ${String(val).slice(-4)}`
+    const str = String(val).trim()
+    if (str.startsWith('XXXX-XXXX-') || str.startsWith('••••')) return str
+    const digits = str.replace(/\D/g, '')
+    return digits.length >= 4 ? `XXXX-XXXX-${digits.slice(-4)}` : 'XXXX-XXXX-XXXX'
   }
 
   return (
@@ -250,36 +279,59 @@ export default function Applicants() {
         </div>
       </PageHead>
 
-      {feedback && <p className="toast" role="status" style={{ marginBottom: 12 }}>{feedback}</p>}
+      {feedback && (
+        <p className={feedbackTone === 'bad' ? 'rc-badge bad' : 'toast'} role={feedbackTone === 'bad' ? 'alert' : 'status'} style={{ marginBottom: 12, padding: '8px 12px', borderRadius: 8 }}>
+          {feedback}
+        </p>
+      )}
+      {loadError && (
+        <div className="rc-badge warn" role="alert" style={{ marginBottom: 12, padding: '8px 12px', borderRadius: 8 }}>
+          {loadError}
+        </div>
+      )}
 
       <div className="split">
         <Card>
           <Tabs items={TABS} value={tab} onChange={setTab} />
           <div className="stack" style={{ marginTop: 8, maxHeight: '68vh', overflowY: 'auto' }}>
-            {filtered.map((x) => (
-              <button
-                key={x.key}
-                type="button"
-                className={'li pick' + (activeItem?.key === x.key ? ' on' : '')}
-                onClick={() => setSelectedKey(x.key)}
-              >
-                <Avatar name={x.name} />
-                <span className="grow" style={{ textAlign: 'left' }}>
-                  <b>{x.name}</b>
-                  <span className="muted block" style={{ fontSize: 12 }}>
-                    {x.role} {x.college ? `· ${x.college}` : ''}
+            {loadingApps ? (
+              <p className="muted" style={{ padding: 12 }}>Loading applications...</p>
+            ) : paged.length ? (
+              paged.map((x) => (
+                <button
+                  key={x.key}
+                  type="button"
+                  className={'li pick' + (activeItem?.key === x.key ? ' on' : '')}
+                  onClick={() => setSelectedKey(x.key)}
+                >
+                  <Avatar name={x.name} />
+                  <span className="grow" style={{ textAlign: 'left' }}>
+                    <b>{x.name}</b>
+                    <span className="muted block" style={{ fontSize: 12 }}>
+                      {x.role} {x.college ? `· ${x.college}` : ''}
+                    </span>
                   </span>
-                </span>
-                <div className="row" style={{ gap: 4 }}>
-                  {x.eligibilityCodeUsed && <Badge tone="info">Code</Badge>}
-                  <Badge tone={tone[x.status] || (x.status === 'Shortlisted' || x.status === 'Hired' || x.status === 'Selected' ? 'ok' : x.status === 'Rejected' ? 'bad' : 'info')}>
-                    {x.status}
-                  </Badge>
-                </div>
-              </button>
-            ))}
-            {!filtered.length && <p className="empty">No applications match this filter.</p>}
+                  <div className="row" style={{ gap: 4 }}>
+                    {x.eligibilityCodeUsed && <Badge tone="info">Code</Badge>}
+                    <Badge tone={tone[x.status] || (x.status === 'Shortlisted' || x.status === 'Hired' || x.status === 'Selected' ? 'ok' : x.status === 'Rejected' ? 'bad' : 'info')}>
+                      {x.status}
+                    </Badge>
+                  </div>
+                </button>
+              ))
+            ) : (
+              <Empty>No applications match this filter.</Empty>
+            )}
           </div>
+          {totalPages > 1 && (
+            <div className="row between" style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid #EAEEF2' }}>
+              <span className="muted" style={{ fontSize: 12 }}>Page {safePage} of {totalPages} ({filtered.length} total)</span>
+              <div className="row" style={{ gap: 6 }}>
+                <Btn v="sm" disabled={safePage <= 1} onClick={() => setPage(p => Math.max(1, p - 1))}>Prev</Btn>
+                <Btn v="sm" disabled={safePage >= totalPages} onClick={() => setPage(p => Math.min(totalPages, p + 1))}>Next</Btn>
+              </div>
+            </div>
+          )}
         </Card>
 
         {activeItem && (
@@ -322,11 +374,9 @@ export default function Applicants() {
                 <div className="lbl" style={{ marginBottom: 4 }}>Identity & 7CodeArena Verification</div>
                 <div style={{ fontSize: 12.5, lineHeight: 1.6 }}>
                   <div>
-                    <strong>Aadhaar:</strong> {maskAadhaar(activeItem.aadhaarNumber)}{' '}
-                    {activeItem.aadhaarNumber && (
-                      <button type="button" onClick={() => setShowAadhaar(v => !v)} style={{ border: 0, background: 'none', color: '#3A0F34', cursor: 'pointer', fontSize: 11, fontWeight: 600 }}>
-                        {showAadhaar ? 'Hide' : 'Show'}
-                      </button>
+                    <strong>Aadhaar:</strong> {maskAadhaar(activeItem.aadhaarMasked || activeItem.aadhaarNumber)}{' '}
+                    {activeItem.hasAadhaar && (
+                      <Badge tone="ok" style={{ fontSize: 10 }}>Masked</Badge>
                     )}
                   </div>
                   <div><strong>Location:</strong> {activeItem.currentLocation || '—'}</div>
@@ -365,13 +415,19 @@ export default function Applicants() {
                   View Resume ({activeItem.resume || 'PDF'})
                 </a>
               ) : (
-                <Btn v="sm">{activeItem.resume || 'Resume PDF'}</Btn>
+                <Badge>{activeItem.resume || 'No resume uploaded'}</Badge>
               )}
               {activeItem.currentPhotoUrl && (
                 <a className="rc-btn sm" href={`${API_ORIGIN}${activeItem.currentPhotoUrl}`} target="_blank" rel="noreferrer">
                   Current Photo
                 </a>
               )}
+              <Link
+                className="rc-btn sm"
+                to={`${basePath}/messages?${activeItem.applicationId ? `applicationId=${encodeURIComponent(activeItem.applicationId)}&` : ''}${activeItem.candidateId ? `candidateId=${encodeURIComponent(activeItem.candidateId)}` : ''}`}
+              >
+                Message Applicant
+              </Link>
             </div>
 
             <div className="stack" style={{ gap: 8, marginTop: 12 }}>

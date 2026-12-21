@@ -2,7 +2,8 @@ import { z } from 'zod'
 import { Job, Resume, ResumeProfile, Setting, Submission } from '../models/index.js'
 import { isConnected } from '../config/db.js'
 import { AppError } from '../utils/errors.js'
-import { clean, cleanAll, NEWEST_FIRST, getLocalCollection, saveLocalCollection, getSetting } from '../utils/helpers.js'
+import { clean, cleanAll, NEWEST_FIRST, getLocalCollection, saveLocalCollection, getSetting, readDbJson } from '../utils/helpers.js'
+import { isPrivilegedAdmin } from '../utils/ownership.js'
 
 const resumeProfileSchema = z.object({
   title: z.string().min(1, 'Resume profile title is required').max(120),
@@ -45,27 +46,23 @@ const resumeProfileSchema = z.object({
   isDefault: z.boolean().optional().default(false)
 })
 
-async function buildStarterResumeFromProfile() {
-  const prof = await getSetting(Setting, 'profile', {})
+async function buildStarterResumeFromProfile(uid, user = null) {
+  const prof = await getSetting(Setting, `profile_${uid}`, {})
+  const allProfiles = getLocalCollection('resumeProfiles')
+  const nextId = allProfiles.reduce((m, r) => Math.max(m, Number(r.id) || 0), 0) + 1
   return {
-    id: 1,
-    userId: 'default',
+    id: nextId,
+    userId: uid,
     title: `${prof.headline || 'Software Engineer'} – Master Resume`,
-    targetRole: prof.headline || 'Frontend Engineer',
+    targetRole: prof.headline || 'Software Engineer',
     template: 'modern',
-    fullName: prof.name || 'Aarav Mehta',
-    email: prof.email || 'aarav@example.com',
-    phone: prof.mobile || '+91 98765 43210',
-    location: prof.city || 'Kolkata, India',
-    summary: prof.about || 'Engineer focused on building accessible, high-performance web applications with React, JavaScript, and Node.js.',
-    skills: Array.isArray(prof.skills) ? prof.skills : ['React', 'JavaScript', 'SQL', 'CSS', 'Node.js'],
-    education: prof.education || {
-      college: 'IIT Kharagpur',
-      degree: 'B.Tech',
-      branch: 'Computer Science',
-      gradYear: '2026',
-      cgpa: '8.4'
-    },
+    fullName: prof.name || user?.name || '',
+    email: prof.email || user?.email || '',
+    phone: prof.mobile || prof.phone || '',
+    location: prof.city || user?.location || '',
+    summary: prof.about || '',
+    skills: Array.isArray(prof.skills) ? prof.skills : [],
+    education: prof.education || {},
     experience: Array.isArray(prof.experience) ? prof.experience : [],
     projects: Array.isArray(prof.projects) ? prof.projects : [],
     links: prof.links || {},
@@ -75,21 +72,22 @@ async function buildStarterResumeFromProfile() {
 }
 
 export async function loadResumeProfiles(uid = null) {
+  if (!uid) throw new AppError('Authentication required.', 401)
   let list = []
   if (isConnected) {
     try {
-      const q = uid ? { $or: [{ userId: uid }, { userId: 'default' }] } : {}
-      list = cleanAll(await ResumeProfile.find(q).sort(NEWEST_FIRST).lean())
+      list = cleanAll(await ResumeProfile.find({ userId: uid }).sort(NEWEST_FIRST).lean())
     } catch {
-      list = getLocalCollection('resumeProfiles')
+      list = getLocalCollection('resumeProfiles').filter((p) => String(p.userId) === String(uid))
     }
   } else {
-    list = getLocalCollection('resumeProfiles')
+    list = getLocalCollection('resumeProfiles').filter((p) => String(p.userId) === String(uid))
   }
 
   if (!list.length) {
-    const starter = await buildStarterResumeFromProfile()
-    saveLocalCollection('resumeProfiles', [starter])
+    const starter = await buildStarterResumeFromProfile(uid)
+    const allLocal = getLocalCollection('resumeProfiles')
+    saveLocalCollection('resumeProfiles', [starter, ...allLocal])
     if (isConnected) {
       try { await ResumeProfile.create(starter) } catch {}
     }
@@ -99,57 +97,78 @@ export async function loadResumeProfiles(uid = null) {
 }
 
 export async function createResumeProfileRecord(body = {}, user = null) {
+  if (!user?.uid) throw new AppError('Authentication required.', 401)
   const parsed = resumeProfileSchema.safeParse(body)
   if (!parsed.success) {
     throw new AppError('Invalid resume profile', 400, parsed.error.flatten().fieldErrors)
   }
 
-  const list = await loadResumeProfiles(user?.uid)
-  const maxId = list.reduce((m, r) => Math.max(m, Number(r.id) || 0), 0)
+  const allProfiles = getLocalCollection('resumeProfiles')
+  const userList = await loadResumeProfiles(user.uid)
+  const maxId = allProfiles.reduce((m, r) => Math.max(m, Number(r.id) || 0), 0)
   const item = {
     id: maxId + 1,
-    userId: user?.uid || 'default',
+    userId: user.uid,
     ...parsed.data,
     updatedAt: new Date().toISOString()
   }
 
   if (item.isDefault) {
     if (isConnected) {
-      try { await ResumeProfile.updateMany({}, { $set: { isDefault: false } }) } catch {}
+      try { await ResumeProfile.updateMany({ userId: user.uid }, { $set: { isDefault: false } }) } catch {}
     }
-    list.forEach((profileItem) => { profileItem.isDefault = false })
+    allProfiles.forEach((profileItem) => {
+      if (String(profileItem.userId) === String(user.uid)) profileItem.isDefault = false
+    })
   }
 
-  saveLocalCollection('resumeProfiles', [item, ...list])
+  saveLocalCollection('resumeProfiles', [item, ...allProfiles.filter((r) => String(r.id) !== String(item.id))])
   if (isConnected) {
     try { return clean(await ResumeProfile.create(item)) } catch {}
   }
-  return item
+  return item || userList[0]
 }
 
 export async function updateResumeProfileRecord(id, body = {}, user = null) {
+  if (!user?.uid) throw new AppError('Authentication required.', 401)
   const numericId = parseInt(id, 10)
   const parsed = resumeProfileSchema.partial().safeParse(body)
   if (!parsed.success) {
     throw new AppError('Invalid resume update', 400, parsed.error.flatten().fieldErrors)
   }
 
+  let existingDoc = null
+  if (isConnected) {
+    try {
+      existingDoc = clean(await ResumeProfile.findOne({ id: numericId }).lean())
+    } catch {}
+  }
+  const allLocal = getLocalCollection('resumeProfiles')
+  if (!existingDoc) {
+    existingDoc = allLocal.find((item) => item.id === numericId) || null
+  }
+  if (!existingDoc) throw new AppError('Resume profile not found', 404)
+  if (String(existingDoc.userId) !== String(user.uid) && !isPrivilegedAdmin(user)) {
+    throw new AppError('Access denied: you can only modify your own resume profile.', 403)
+  }
+
   const updates = { ...parsed.data, updatedAt: new Date().toISOString() }
-  const list = await loadResumeProfiles(user?.uid)
 
   if (updates.isDefault) {
     if (isConnected) {
-      try { await ResumeProfile.updateMany({}, { $set: { isDefault: false } }) } catch {}
+      try { await ResumeProfile.updateMany({ userId: existingDoc.userId }, { $set: { isDefault: false } }) } catch {}
     }
-    list.forEach((item) => { item.isDefault = false })
+    allLocal.forEach((item) => {
+      if (String(item.userId) === String(existingDoc.userId)) item.isDefault = false
+    })
   }
 
-  const idx = list.findIndex((item) => item.id === numericId)
-  if (idx === -1) throw new AppError('Resume profile not found', 404)
-
-  const updated = { ...list[idx], ...updates }
-  list[idx] = updated
-  saveLocalCollection('resumeProfiles', list)
+  const idx = allLocal.findIndex((item) => item.id === numericId)
+  const updated = { ...existingDoc, ...updates }
+  if (idx !== -1) {
+    allLocal[idx] = updated
+    saveLocalCollection('resumeProfiles', allLocal)
+  }
 
   if (isConnected) {
     try {
@@ -161,13 +180,28 @@ export async function updateResumeProfileRecord(id, body = {}, user = null) {
   return updated
 }
 
-export async function deleteResumeProfileRecord(id) {
+export async function deleteResumeProfileRecord(id, user = null) {
+  if (!user?.uid) throw new AppError('Authentication required.', 401)
   const numericId = parseInt(id, 10)
+  let existingDoc = null
+  if (isConnected) {
+    try {
+      existingDoc = clean(await ResumeProfile.findOne({ id: numericId }).lean())
+    } catch {}
+  }
+  const allLocal = getLocalCollection('resumeProfiles')
+  if (!existingDoc) {
+    existingDoc = allLocal.find((item) => item.id === numericId) || null
+  }
+  if (!existingDoc) throw new AppError('Resume profile not found', 404)
+  if (String(existingDoc.userId) !== String(user.uid) && !isPrivilegedAdmin(user)) {
+    throw new AppError('Access denied: you can only delete your own resume profile.', 403)
+  }
+
   if (isConnected) {
     try { await ResumeProfile.findOneAndDelete({ id: numericId }) } catch {}
   }
-  const list = getLocalCollection('resumeProfiles')
-  saveLocalCollection('resumeProfiles', list.filter((item) => item.id !== numericId))
+  saveLocalCollection('resumeProfiles', allLocal.filter((item) => item.id !== numericId))
   return { deleted: true, id: numericId }
 }
 
@@ -323,51 +357,103 @@ export async function analyzeAtsAgainstJob({ resumeProfileId, resumeText = '', j
   }
 }
 
-export async function getPublicDeveloperProfile(slug) {
+export async function getPublicDeveloperProfile(slug, requesterUid = null) {
   const requestedSlug = String(slug || '').trim().toLowerCase()
-  const profile = await getSetting(Setting, 'profile', {})
-  const currentSlug = (profile.publicSlug || String(profile.name || 'aarav-mehta').toLowerCase().replace(/[^a-z0-9]+/g, '-')).replace(/^-+|-+$/g, '')
+  let matchedProfile = null
 
-  if (requestedSlug && requestedSlug !== currentSlug && requestedSlug !== 'aarav-mehta' && requestedSlug !== 'me') {
+  if (requestedSlug === 'me' && requesterUid) {
+    matchedProfile = await getSetting(Setting, `profile_${requesterUid}`, null)
+  }
+
+  if (!matchedProfile && isConnected) {
+    try {
+      const profileDocs = await Setting.find({ key: /^profile_/ }).lean()
+      const found = profileDocs.find((doc) => {
+        const val = doc.value || {}
+        const candidateSlug = String(val.publicSlug || val.name || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
+        return requestedSlug && candidateSlug === requestedSlug
+      })
+      if (found) matchedProfile = found.value
+    } catch {}
+  }
+
+  if (!matchedProfile) {
+    const db = readDbJson()
+    const profileKeys = Object.keys(db).filter((k) => k.startsWith('profile_'))
+    for (const key of profileKeys) {
+      const val = db[key] || {}
+      const candidateSlug = String(val.publicSlug || val.name || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
+      if (requestedSlug && candidateSlug === requestedSlug) {
+        matchedProfile = val
+        break
+      }
+    }
+  }
+
+  if (!matchedProfile && requesterUid && requestedSlug) {
+    const mine = await getSetting(Setting, `profile_${requesterUid}`, null)
+    const mySlug = mine ? String(mine.publicSlug || mine.name || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') : ''
+    if (mine && mySlug === requestedSlug) {
+      matchedProfile = mine
+    }
+  }
+
+  if (!matchedProfile) {
+    const fallback = await getSetting(Setting, 'profile', {})
+    const fallbackSlug = String(fallback.publicSlug || fallback.name || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
+    if (fallback && (fallback.name || fallback.publicSlug) && (!requestedSlug || requestedSlug === fallbackSlug || requestedSlug === 'aarav-mehta' || requestedSlug === 'me')) {
+      matchedProfile = fallback
+    }
+  }
+
+  if (!matchedProfile) {
     throw new AppError('Public developer portfolio not found', 404)
   }
 
-  if (profile.links?.visibility === 'Private') {
+  const resolvedSlug = String(matchedProfile.publicSlug || matchedProfile.name || 'developer').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
+
+  if (matchedProfile.links?.visibility === 'Private') {
     return {
       private: true,
-      name: profile.name || '7CodeArena Member',
+      name: matchedProfile.name || '7CodeArena Member',
       message: 'This developer has set their public profile visibility to Private.'
     }
   }
 
+  const ownerUid = matchedProfile.ownerUid || null
   let submissions = []
   let resumes = []
   if (isConnected) {
     try {
-      submissions = cleanAll(await Submission.find({ candidateId: 1 }).lean())
-      resumes = cleanAll(await Resume.find().lean())
+      submissions = ownerUid
+        ? cleanAll(await Submission.find({ candidateUid: ownerUid }).lean())
+        : []
+      resumes = ownerUid
+        ? cleanAll(await Resume.find({ ownerUid }).lean())
+        : []
     } catch {
-      submissions = getLocalCollection('submissions').filter((s) => s.candidateId === 1)
-      resumes = getLocalCollection('resumes')
+      submissions = ownerUid ? getLocalCollection('submissions').filter((s) => String(s.candidateUid) === String(ownerUid)) : []
+      resumes = ownerUid ? getLocalCollection('resumes').filter((r) => String(r.ownerUid) === String(ownerUid)) : []
     }
   } else {
-    submissions = getLocalCollection('submissions').filter((s) => s.candidateId === 1)
-    resumes = getLocalCollection('resumes')
+    submissions = ownerUid ? getLocalCollection('submissions').filter((s) => String(s.candidateUid) === String(ownerUid)) : []
+    resumes = ownerUid ? getLocalCollection('resumes').filter((r) => String(r.ownerUid) === String(ownerUid)) : []
   }
 
+  // Strip sensitive personal contact/government ID fields from public responses
   return {
     private: false,
-    publicSlug: currentSlug,
-    name: profile.name || 'Aarav Mehta',
-    headline: profile.headline || 'Frontend Developer',
-    city: profile.city || 'Kolkata, India',
-    about: profile.about || '',
-    education: profile.education || {},
-    skills: profile.skills || [],
-    experience: profile.experience || [],
-    projects: profile.projects || [],
-    links: profile.links || {},
-    verifiedAssessments: submissions,
+    publicSlug: resolvedSlug,
+    name: matchedProfile.name || '7CodeArena Developer',
+    headline: matchedProfile.headline || '',
+    city: matchedProfile.city || '',
+    about: matchedProfile.about || '',
+    education: matchedProfile.education || {},
+    skills: Array.isArray(matchedProfile.skills) ? matchedProfile.skills : [],
+    experience: Array.isArray(matchedProfile.experience) ? matchedProfile.experience : [],
+    projects: Array.isArray(matchedProfile.projects) ? matchedProfile.projects : [],
+    links: matchedProfile.links || {},
+    verifiedAssessments: submissions.map(({ candidateEmail: _e, ...rest }) => rest),
     resumesCount: resumes.length
   }
 }

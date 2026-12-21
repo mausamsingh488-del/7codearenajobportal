@@ -19,8 +19,30 @@ const companySchema = new Schema({
     enum: ['Pending', 'Verification pending', 'Verified', 'Rejected'],
     default: 'Verification pending',
     index: true
+  },
+  registrationNumber: { type: String, default: '', trim: true },
+  gstin: { type: String, default: '', trim: true },
+  linkedin: { type: String, default: '', trim: true },
+  verificationDocName: { type: String, default: '', trim: true },
+  verificationNotes: { type: String, default: '', trim: true },
+  verificationSubmittedAt: { type: Schema.Types.Mixed, default: null },
+  subscription: {
+    plan: { type: String, enum: ['Starter', 'Growth', 'Enterprise'], default: 'Starter' },
+    status: { type: String, enum: ['Active', 'Trial', 'Cancelled'], default: 'Active' },
+    updatedAt: { type: Schema.Types.Mixed, default: null },
+    updatedByUid: { type: String, default: null }
+  },
+  settings: {
+    workspaceName: { type: String, default: '' },
+    autoShortlistThreshold: { type: Number, default: 75, min: 0, max: 100 },
+    defaultExpiryDays: { type: Number, enum: [15, 30, 45, 60], default: 30 },
+    notifyOnApply: { type: Boolean, default: true },
+    notifyOnExpiry: { type: Boolean, default: true },
+    timezone: { type: String, default: 'Asia/Kolkata' }
   }
 }, buildSchemaOptions('companies'))
+
+companySchema.index({ createdAt: -1 })
 
 const Company = mongoose.models.Company || mongoose.model('Company', companySchema)
 

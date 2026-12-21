@@ -18,25 +18,17 @@ import {
 import { loadAllJobs, updateJobRecord } from './jobService.js'
 import { listLegacyApplications, updateApplicationRecord } from './jobApplicationService.js'
 import { listCollection, sameId } from './storageService.js'
+import { getSchedulerStatus, runJobExpirySweep } from './jobExpiryScheduler.js'
+import {
+  calculateExpiryDate,
+  formatUtcDateOnly,
+  isJobExpired,
+  normalizeExpiryDuration,
+  resolveEffectiveJobStatus
+} from '../utils/jobExpiry.js'
 
 function isJobPastDeadline(job) {
-  const raw = job?.applicationDeadline || job?.deadline
-  if (!raw || raw === '—') return false
-  const parsed = new Date(raw)
-  if (Number.isNaN(parsed.getTime())) return false
-  const endOfDay = new Date(parsed)
-  endOfDay.setHours(23, 59, 59, 999)
-  return endOfDay.getTime() < Date.now()
-}
-
-function resolveEffectiveJobStatus(job) {
-  const rawStatus = String(job?.status || 'Active').trim()
-  const lower = rawStatus.toLowerCase()
-  if (lower === 'rejected' || job?.approvalStatus === 'Rejected') return 'Rejected'
-  if (lower === 'pending' || job?.approvalStatus === 'Pending') return 'Pending'
-  if (lower === 'expired' || (isJobPastDeadline(job) && (lower === 'active' || lower === 'open'))) return 'Expired'
-  if (lower === 'closed' || job?.isActive === false) return 'Closed'
-  return 'Active'
+  return isJobExpired(job)
 }
 
 export async function getSuperAdminDashboardStats() {
@@ -66,10 +58,13 @@ export async function getSuperAdminDashboardStats() {
 
   const normalizedJobs = jobs.map((j) => ({ ...j, effectiveStatus: resolveEffectiveJobStatus(j) }))
   const activeJobs = normalizedJobs.filter((j) => j.effectiveStatus === 'Active').length
+  const expiringSoonJobs = normalizedJobs.filter((j) => Boolean(j.expiringSoon)).length
+  const pausedJobs = normalizedJobs.filter((j) => j.effectiveStatus === 'Paused').length
   const pendingJobApprovals = normalizedJobs.filter((j) => j.effectiveStatus === 'Pending').length
   const rejectedJobs = normalizedJobs.filter((j) => j.effectiveStatus === 'Rejected').length
   const closedJobs = normalizedJobs.filter((j) => j.effectiveStatus === 'Closed').length
   const expiredJobs = normalizedJobs.filter((j) => j.effectiveStatus === 'Expired').length
+  const totalRenewals = normalizedJobs.reduce((sum, j) => sum + (Number(j.renewalCount) || 0), 0)
   const reportedApplicationsCount = applications.filter((a) => Boolean(a.reported)).length
   const reportedJobsCount = reports.filter((r) => String(r.status || 'Under Review') === 'Under Review').length
 
@@ -101,10 +96,14 @@ export async function getSuperAdminDashboardStats() {
     pendingCompanies,
     totalJobs: jobs.length,
     activeJobs,
+    expiringSoonJobs,
+    pausedJobs,
     pendingJobApprovals,
     rejectedJobs,
     closedJobs,
     expiredJobs,
+    totalRenewals,
+    schedulerStatus: getSchedulerStatus(),
     totalApplications: applications.length,
     reportedJobsCount,
     reportedApplicationsCount,
@@ -207,7 +206,11 @@ export async function listAdminJobs({
 
   if (status && status !== 'All') {
     const target = status.toLowerCase()
-    enriched = enriched.filter((j) => j.effectiveStatus.toLowerCase() === target)
+    if (target === 'expiring soon' || target === 'expiring_soon') {
+      enriched = enriched.filter((j) => Boolean(j.expiringSoon))
+    } else {
+      enriched = enriched.filter((j) => j.effectiveStatus.toLowerCase() === target)
+    }
   }
 
   if (category && category !== 'All') {
@@ -241,6 +244,8 @@ export async function moderateAdminJob(jobId, payload = {}, actor = null, req = 
   const ACTION_STATUS_MAP = {
     approve: 'Active',
     activate: 'Active',
+    pause: 'Paused',
+    resume: 'Active',
     reject: 'Rejected',
     deactivate: 'Closed',
     close: 'Closed',
@@ -248,21 +253,41 @@ export async function moderateAdminJob(jobId, payload = {}, actor = null, req = 
   }
   const effectiveStatus = payload.status || ACTION_STATUS_MAP[String(payload.action || '').toLowerCase()]
   const updates = {}
+  const now = new Date()
+  const nowIso = now.toISOString()
+
   if (effectiveStatus) {
     updates.status = effectiveStatus === 'Open' ? 'Active' : effectiveStatus
     if (updates.status === 'Active') {
+      const duration = normalizeExpiryDuration(payload.expiryDurationDays)
       updates.isActive = true
       updates.approvalStatus = 'Approved'
       updates.rejectionReason = ''
+      updates.expiredAt = null
+      updates.pausedAt = null
+      updates.closedAt = null
+      if (!payload.preserveExpiry) {
+        const expDate = calculateExpiryDate(now, duration)
+        updates.publishedAt = nowIso
+        updates.expiryDurationDays = duration
+        updates.expiryDate = expDate.toISOString()
+        updates.deadline = formatUtcDateOnly(expDate)
+        updates.applicationDeadline = updates.expiryDate
+      }
     } else if (updates.status === 'Pending') {
       updates.isActive = false
       updates.approvalStatus = 'Pending'
+    } else if (updates.status === 'Paused') {
+      updates.isActive = false
+      updates.pausedAt = nowIso
     } else if (updates.status === 'Rejected') {
       updates.isActive = false
       updates.approvalStatus = 'Rejected'
       if (payload.reason) updates.rejectionReason = payload.reason
     } else if (updates.status === 'Closed' || updates.status === 'Expired') {
       updates.isActive = false
+      if (updates.status === 'Expired') updates.expiredAt = nowIso
+      else updates.closedAt = nowIso
     }
   }
   if (payload.isActive !== undefined) {

@@ -3,7 +3,7 @@ import { Badge, Btn, Modal } from '../UI.jsx'
 export function statusTone(status = '') {
   const value = String(status).toLowerCase()
   if (['active', 'approved', 'verified', 'resolved', 'selected', 'hired', 'shortlisted'].includes(value)) return 'ok'
-  if (['pending', 'under review', 'screening', 'assessment'].includes(value)) return 'warn'
+  if (['pending', 'paused', 'expiring soon', 'under review', 'screening', 'assessment'].includes(value)) return 'warn'
   if (['rejected', 'suspended', 'expired', 'closed', 'dismissed'].includes(value)) return 'bad'
   return 'info'
 }

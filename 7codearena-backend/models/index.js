@@ -19,6 +19,9 @@ import JobReport from './JobReport.js'
 import JobEligibilityCode from './JobEligibilityCode.js'
 import ResumeProfile from './ResumeProfile.js'
 import Setting from './Setting.js'
+import TeamMember from './TeamMember.js'
+import Referral from './Referral.js'
+import FAQ from './FAQ.js'
 
 export {
   User,
@@ -41,5 +44,8 @@ export {
   JobReport,
   JobEligibilityCode,
   ResumeProfile,
-  Setting
+  Setting,
+  TeamMember,
+  Referral,
+  FAQ
 }

@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { Card, Table, Badge, Btn, Modal, Avatar } from '../UI.jsx'
 import { api } from '../../utils/api.js'
-import { AdminPagination, statusTone } from './AdminControls.jsx'
+import { AdminPagination, maskAadhaarClient, statusTone } from './AdminControls.jsx'
 
 export default function AdminJobSeekersTab({ onNotify, onRequestConfirm, onRefreshDashboard, canDelete = false }) {
   const [jobSeekers, setJobSeekers] = useState([])
@@ -169,9 +169,14 @@ export default function AdminJobSeekersTab({ onNotify, onRequestConfirm, onRefre
                   ) : (
                     <Btn v="sm primary" onClick={() => handleAccountStatus(seeker, 'approved')}>Reactivate</Btn>
                   )}
-                  {canDelete && (
-                    <Btn v="sm danger" onClick={() => handleDeleteCandidate(seeker)}>Delete</Btn>
-                  )}
+                  <Btn
+                    v="sm danger"
+                    disabled={!canDelete}
+                    title={!canDelete ? 'Super Admin access required to delete accounts' : 'Delete account permanently'}
+                    onClick={() => canDelete && handleDeleteCandidate(seeker)}
+                  >
+                    Delete
+                  </Btn>
                 </div>
               ]
             })}
@@ -233,6 +238,12 @@ export default function AdminJobSeekersTab({ onNotify, onRequestConfirm, onRefre
               <span className="muted">Battle Arena Level</span>
               <b>Level {selectedCandidate.battleArenaLevel || selectedCandidate.level || 1}</b>
             </div>
+            {(selectedCandidate.aadhaarMasked || selectedCandidate.aadhaarNumber) && (
+              <div className="li" style={{ justifyContent: 'space-between' }}>
+                <span className="muted">Aadhaar (Masked)</span>
+                <Badge tone="ok">{maskAadhaarClient(selectedCandidate.aadhaarMasked || selectedCandidate.aadhaarNumber)}</Badge>
+              </div>
+            )}
             {Array.isArray(selectedCandidate.skills) && selectedCandidate.skills.length > 0 && (
               <div>
                 <div className="muted" style={{ fontSize: 12, marginBottom: 6 }}>Verified Skills</div>

@@ -30,8 +30,15 @@ const userSchema = new Schema({
     default: 'none',
     index: true
   },
-  companyId: { type: Schema.Types.ObjectId, ref: 'Company', default: null },
+  companyId: { type: Schema.Types.ObjectId, ref: 'Company', default: null, index: true },
   companyName: { type: String, trim: true, default: null },
+  preferences: {
+    emailAlerts: { type: Boolean, default: true },
+    inAppUpdates: { type: Boolean, default: true },
+    interviewReminders: { type: Boolean, default: true },
+    publicPortfolioVisible: { type: Boolean, default: true },
+    allowRecruiterInvites: { type: Boolean, default: true }
+  },
   emailVerified: { type: Boolean, default: false },
   photoURL: { type: String, default: null },
   avatar: {
@@ -80,6 +87,9 @@ userSchema.pre('save', function (next) {
   }
   if (typeof next === 'function') next()
 })
+
+userSchema.index({ companyId: 1, role: 1 })
+userSchema.index({ createdAt: -1 })
 
 const User = mongoose.models.User || mongoose.model('User', userSchema)
 

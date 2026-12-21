@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
 import { api } from '../../utils/api.js'
+import { useAuth } from '../../context/AuthContext.jsx'
 import { RIcon } from '../../components/recruiter/RecruiterIcons.jsx'
 import AiHiringAssistant from '../../components/recruiter/AiHiringAssistant.jsx'
 import HiringFunnel from '../../components/recruiter/HiringFunnel.jsx'
@@ -13,6 +14,7 @@ import CandidateProfileModal from '../../components/recruiter/CandidateProfileMo
 export default function Dashboard({ basePath = '/recruiter' }) {
   const ctx = useOutletContext() || {}
   const { candidates = [], setCandidates, profile } = ctx
+  const { userProfile } = useAuth() || {}
 
   const [overview, setOverview] = useState(null)
   const [jobs, setJobs] = useState([])
@@ -21,13 +23,14 @@ export default function Dashboard({ basePath = '/recruiter' }) {
   const [campusDrives, setCampusDrives] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [actionError, setActionError] = useState('')
   const [inspectCandidate, setInspectCandidate] = useState(null)
 
   const loadCommandCenter = useCallback(async () => {
     try {
       const [ovRes, jobsRes, intRes, subRes, cdRes] = await Promise.allSettled([
         api.getRecruiterOverview(),
-        api.getJobs(),
+        api.getJobs({ scope: 'recruiter' }),
         api.getInterviews(),
         api.getSubmissions(),
         api.getCampusDrives()
@@ -53,6 +56,8 @@ export default function Dashboard({ basePath = '/recruiter' }) {
   }, [loadCommandCenter])
 
   const handleUpdateCandidateStatus = async (candId, newStatus) => {
+    setActionError('')
+    const previous = candidates
     if (setCandidates) {
       setCandidates(prev => prev.map(c => (c.id === candId ? { ...c, status: newStatus } : c)))
     }
@@ -60,7 +65,8 @@ export default function Dashboard({ basePath = '/recruiter' }) {
       await api.updateCandidateStatus(candId, newStatus)
       await loadCommandCenter()
     } catch (err) {
-      console.error('Status update error:', err)
+      if (setCandidates) setCandidates(previous)
+      setActionError(err.message || 'Could not update candidate status.')
     }
   }
 
@@ -170,9 +176,20 @@ export default function Dashboard({ basePath = '/recruiter' }) {
         </div>
       </section>
 
-      {error && (
+      {userProfile?.status && userProfile.status !== 'approved' && (
         <div className="rc-badge warn" role="alert" style={{ padding: '10px 14px', borderRadius: 10 }}>
-          {error}
+          Account Status: <strong>{userProfile.status.toUpperCase()}</strong> —{' '}
+          {userProfile.status === 'pending'
+            ? 'Pending admin verification before live job publishing is unlocked.'
+            : userProfile.status === 'suspended'
+            ? 'Your recruiter access is suspended. Contact platform administration.'
+            : 'Company verification requires updates before approval.'}
+        </div>
+      )}
+
+      {(error || actionError) && (
+        <div className="rc-badge warn" role="alert" style={{ padding: '10px 14px', borderRadius: 10 }}>
+          {error || actionError}
         </div>
       )}
 
@@ -254,6 +271,7 @@ export default function Dashboard({ basePath = '/recruiter' }) {
         candidate={inspectCandidate}
         submissions={submissions}
         profileFallback={profile}
+        basePath={basePath}
         onClose={() => setInspectCandidate(null)}
         onUpdateStatus={handleUpdateCandidateStatus}
       />

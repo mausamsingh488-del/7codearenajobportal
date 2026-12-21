@@ -17,13 +17,20 @@ const STATUS_BADGE = {
 export default function Dashboard() {
   const { jobs = [], apps = [], saved = [], toggleSave, profile, interviews: ctxInterviews = [] } = useOutletContext() || {}
   const [overview, setOverview] = useState(null)
-  const [loading, setLoading] = useState(true)
+  const [overviewError, setOverviewError] = useState('')
+  const [loading, setLoading] = useState(Boolean(api.getAuthToken?.()))
 
   const loadOverview = useCallback(async () => {
+    if (!api.getAuthToken?.()) {
+      setLoading(false)
+      return
+    }
     try {
       const data = await api.getSeekerOverview()
       if (data) setOverview(data)
+      setOverviewError('')
     } catch (err) {
+      setOverviewError(err.message || 'Could not refresh personalized overview.')
       console.warn('Seeker overview notice:', err.message)
     } finally {
       setLoading(false)
@@ -146,6 +153,16 @@ export default function Dashboard() {
 
   return (
     <div className="rc-animate-in" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+      {!api.getAuthToken?.() && (
+        <div className="rc-badge info" role="status" style={{ padding: '8px 14px', alignSelf: 'flex-start' }}>
+          You are viewing public openings in Guest Mode. Sign in to track applications, saved jobs, interviews, and AI recommendations.
+        </div>
+      )}
+      {overviewError && (
+        <div className="rc-badge warn" role="alert" style={{ padding: '8px 14px', alignSelf: 'flex-start' }}>
+          {overviewError}
+        </div>
+      )}
       {/* Welcome & Profile Completion Summary */}
       <section className="sk-welcome-grid" aria-label="Candidate Overview">
         <div>

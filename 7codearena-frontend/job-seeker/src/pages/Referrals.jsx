@@ -3,63 +3,104 @@ import { useOutletContext } from 'react-router-dom'
 import { Card, PageHead, Btn, Field, Status, Empty } from '../components/UI.jsx'
 import { api } from '../utils/api.js'
 
-const STORAGE_KEY = '7ca_referrals_list'
-
 export default function Referrals() {
   const { profile, jobs = [] } = useOutletContext() || {}
   const [copied, setCopied] = useState(false)
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [role, setRole] = useState('Frontend Engineer')
-  const [referrals, setReferrals] = useState(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]')
-      return Array.isArray(saved) ? saved : []
-    } catch {
-      return []
-    }
-  })
+  const [referrals, setReferrals] = useState([])
+  const [loading, setLoading] = useState(Boolean(api.getAuthToken?.()))
+  const [submitting, setSubmitting] = useState(false)
+  const [error, setError] = useState('')
   const [toast, setToast] = useState('')
+  const [searchQ, setSearchQ] = useState('')
+  const [statusFilter, setStatusFilter] = useState('All')
+  const [page, setPage] = useState(1)
+  const PAGE_SIZE = 6
+
+  const loadReferrals = async () => {
+    if (!api.getAuthToken?.()) {
+      setReferrals([])
+      setLoading(false)
+      return
+    }
+    setLoading(true)
+    try {
+      const res = await api.getReferrals({ page: 1, limit: 100 })
+      const list = Array.isArray(res) ? res : (res?.referrals || [])
+      setReferrals(list)
+      setError('')
+    } catch (err) {
+      setError(err.message || 'Could not load referrals.')
+    } finally {
+      setLoading(false)
+    }
+  }
 
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(referrals))
-    } catch {}
-  }, [referrals])
+    loadReferrals()
+  }, [])
 
   const slug = profile?.publicSlug || 'member'
-  const referralLink = `${window.location.origin}/u/${encodeURIComponent(slug)}?ref=7ca`
+  const referralLink = `${typeof window !== 'undefined' ? window.location.origin : ''}/u/${encodeURIComponent(slug)}?ref=7ca`
 
   const copyLink = () => {
-    navigator.clipboard?.writeText(referralLink)
+    if (typeof navigator !== 'undefined') navigator.clipboard?.writeText(referralLink)
     setCopied(true)
     setTimeout(() => setCopied(false), 2500)
   }
 
   const handleRefer = async (e) => {
     e.preventDefault()
-    if (!name.trim() || !email.trim()) return
-    const newRef = {
-      id: Date.now(),
-      name: name.trim(),
-      email: email.trim(),
-      role,
-      company: '7CodeArena Partner',
-      status: 'Applied',
-      reward: '₹5,000',
-      date: new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
+    if (!api.getAuthToken?.()) {
+      setError('Please sign in to submit referrals.')
+      return
     }
-    setReferrals((prev) => [newRef, ...prev])
-    await api.createTicket({
-      subject: `Candidate Referral: ${newRef.name} (${newRef.role})`,
-      category: 'Referrals',
-      desc: `Referred ${newRef.name} <${newRef.email}> for ${newRef.role}.`
-    }).catch(() => {})
-    setName('')
-    setEmail('')
-    setToast(`Referral invite sent for ${newRef.name}!`)
-    setTimeout(() => setToast(''), 4000)
+    if (!name.trim() || !email.trim()) return
+    setError('')
+    setSubmitting(true)
+    try {
+      const res = await api.createReferral({
+        candidateName: name.trim(),
+        candidateEmail: email.trim(),
+        role,
+        company: '7CodeArena Partner'
+      })
+      const created = res?.referral || res
+      setReferrals((prev) => [created, ...prev])
+      setName('')
+      setEmail('')
+      setToast(`Referral invite sent for ${created.candidateName || name.trim()}!`)
+      setTimeout(() => setToast(''), 4000)
+    } catch (err) {
+      setError(err.message || 'Could not send referral.')
+    } finally {
+      setSubmitting(false)
+    }
   }
+
+  const handleDeleteReferral = async (id) => {
+    setError('')
+    const prev = referrals
+    setReferrals((curr) => curr.filter((r) => r.id !== id))
+    try {
+      await api.deleteReferral(id)
+    } catch (err) {
+      setReferrals(prev)
+      setError(err.message || 'Could not withdraw referral.')
+    }
+  }
+
+  const filteredReferrals = referrals.filter((r) => {
+    if (statusFilter !== 'All' && String(r.status || '') !== statusFilter) return false
+    const q = searchQ.trim().toLowerCase()
+    if (q && !`${r.candidateName || r.name || ''} ${r.candidateEmail || r.email || ''} ${r.role || ''}`.toLowerCase().includes(q)) return false
+    return true
+  })
+  const totalPages = Math.max(1, Math.ceil(filteredReferrals.length / PAGE_SIZE))
+  const safePage = Math.min(page, totalPages)
+  const pagedReferrals = filteredReferrals.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE)
 
   const hiredCount = referrals.filter((r) => r.status === 'Hired').length
   const activeCount = referrals.filter((r) => r.status !== 'Hired' && r.status !== 'Rejected').length
@@ -78,6 +119,7 @@ export default function Referrals() {
         sub="Refer talented peers to verified 7CodeArena openings and track referral status"
       />
 
+      {error && <div className="rc-badge bad" role="alert" style={{ alignSelf: 'flex-start', padding: '7px 14px' }}>{error}</div>}
       {toast && <div className="toast" role="status">{toast}</div>}
 
       <Card style={{ background: '#3A0F34', color: '#FFFFFF', borderColor: '#3A0F34', padding: 24 }}>
@@ -164,43 +206,86 @@ export default function Referrals() {
                 ))}
               </select>
             </Field>
-            <Btn v="primary" type="submit">
-              Send Referral Recommendation
+            <Btn v="primary" type="submit" disabled={submitting}>
+              {submitting ? 'Sending...' : 'Send Referral Recommendation'}
             </Btn>
           </form>
         </Card>
 
-        <Card title="Track Your Referrals">
-          {referrals.length === 0 ? (
-            <Empty>No referrals submitted yet. Refer a peer using the form to start tracking rewards.</Empty>
+        <Card title={`Track Your Referrals (${filteredReferrals.length})`}>
+          <div className="row wrap" style={{ gap: 8, marginBottom: 12 }}>
+            <input
+              type="search"
+              value={searchQ}
+              onChange={(e) => { setSearchQ(e.target.value); setPage(1) }}
+              placeholder="Search referrals..."
+              aria-label="Search referrals"
+              style={{ flex: 1, minWidth: 150, padding: '6px 10px', borderRadius: 8, border: '1px solid #D0D5DD', fontSize: 12.5 }}
+            />
+            <select
+              value={statusFilter}
+              onChange={(e) => { setStatusFilter(e.target.value); setPage(1) }}
+              aria-label="Filter referral status"
+              style={{ padding: '6px 10px', borderRadius: 8, border: '1px solid #D0D5DD', fontSize: 12.5 }}
+            >
+              <option value="All">All Status</option>
+              <option value="Invited">Invited</option>
+              <option value="Shortlisted">Shortlisted</option>
+              <option value="Hired">Hired</option>
+            </select>
+          </div>
+          {!api.getAuthToken?.() ? (
+            <Empty>Sign in to submit and track peer referrals.</Empty>
+          ) : loading ? (
+            <p className="muted">Loading referrals...</p>
+          ) : filteredReferrals.length === 0 ? (
+            <Empty>No matching referrals yet. Refer a peer using the form to start tracking rewards.</Empty>
           ) : (
-            <div className="tw">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Candidate</th>
-                    <th>Target Role</th>
-                    <th>Status</th>
-                    <th>Bounty</th>
-                    <th>Referred On</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {referrals.map(r => (
-                    <tr key={r.id}>
-                      <td><strong>{r.name}</strong></td>
-                      <td>
-                        {r.role}
-                        <div className="muted" style={{ fontSize: 12 }}>{r.company}</div>
-                      </td>
-                      <td><Status s={r.status} /></td>
-                      <td><strong style={{ color: '#067647' }}>{r.reward}</strong></td>
-                      <td className="muted">{r.date}</td>
+            <>
+              <div className="tw">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Candidate</th>
+                      <th>Target Role</th>
+                      <th>Status</th>
+                      <th>Bounty</th>
+                      <th>Referred On</th>
+                      <th />
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody>
+                    {pagedReferrals.map(r => (
+                      <tr key={r.id}>
+                        <td>
+                          <strong>{r.candidateName || r.name}</strong>
+                          <div className="muted" style={{ fontSize: 11.5 }}>{r.candidateEmail || r.email}</div>
+                        </td>
+                        <td>
+                          {r.role}
+                          <div className="muted" style={{ fontSize: 12 }}>{r.company}</div>
+                        </td>
+                        <td><Status s={r.status} /></td>
+                        <td><strong style={{ color: '#067647' }}>{r.reward}</strong></td>
+                        <td className="muted">{r.date}</td>
+                        <td>
+                          <Btn v="sm danger" type="button" onClick={() => handleDeleteReferral(r.id)}>Withdraw</Btn>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {totalPages > 1 && (
+                <div className="row between items-center" style={{ marginTop: 10, fontSize: 12 }}>
+                  <span className="muted">Page {safePage} of {totalPages}</span>
+                  <div className="row" style={{ gap: 6 }}>
+                    <Btn v="sm" disabled={safePage <= 1} onClick={() => setPage(p => Math.max(1, p - 1))}>Prev</Btn>
+                    <Btn v="sm" disabled={safePage >= totalPages} onClick={() => setPage(p => Math.min(totalPages, p + 1))}>Next</Btn>
+                  </div>
+                </div>
+              )}
+            </>
           )}
         </Card>
       </div>

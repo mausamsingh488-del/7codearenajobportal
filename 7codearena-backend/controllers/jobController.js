@@ -1,4 +1,7 @@
 import { wrap } from '../utils/response.js'
+import { isAdminRole, isRecruiterOrAdminRole, isSuperAdminRole } from '../config/roles.js'
+import { doesJobBelongToRecruiter, isPrivilegedAdmin } from '../utils/ownership.js'
+import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, paginateItems, sendPaginatedOrArray } from '../utils/pagination.js'
 import {
   loadAllJobs,
   filterAndSortJobs,
@@ -7,6 +10,9 @@ import {
   updateJobRecord,
   deleteJobRecord,
   toggleJobActiveStatus,
+  changeJobStatusRecord,
+  renewJobRecord,
+  getExpiringJobsSummary,
   getJobFilterMetadata,
   updateJobFilterMetadata,
   getFeaturedJobsList,
@@ -22,12 +28,19 @@ import { sameId } from '../services/storageService.js'
 // GET /api/jobs
 export const getJobs = wrap(async (req, res) => {
   const allJobs = await loadAllJobs()
-  return res.json(filterAndSortJobs(allJobs, req.query))
+  const includeInactive =
+    req.query?.scope === 'recruiter' && Boolean(req.user && isRecruiterOrAdminRole(req.user.role))
+  let list = filterAndSortJobs(allJobs, req.query, { includeInactive })
+  if (includeInactive && req.user && !isAdminRole(req.user.role) && !isSuperAdminRole(req.user.role)) {
+    const uid = String(req.user.uid || req.user._id || '')
+    list = list.filter((j) => !j.createdBy || j.createdBy === 'seed_company_uid' || String(j.createdBy) === uid)
+  }
+  return sendPaginatedOrArray(req, res, list, { itemKey: 'jobs' })
 })
 
 // GET /api/jobs/:id
 export const getJobById = wrap(async (req, res) => {
-  const job = await getJobByIdAndIncrementViews(req.params.id)
+  const job = await getJobByIdAndIncrementViews(req.params.id, { user: req.user || null })
   return res.json(job)
 })
 
@@ -69,21 +82,95 @@ export const updateJobFilters = wrap(async (req, res) => {
 
 export const getAllJobsMain = wrap(async (req, res) => {
   const allJobs = await loadAllJobs()
-  const activeJobs = filterAndSortJobs(allJobs, req.query).filter(
-    (job) => job.isActive !== false && String(job.status || 'Active').toLowerCase() !== 'closed'
-  )
-  return res.json({ success: true, jobs: activeJobs, total: activeJobs.length })
+  const activeJobs = filterAndSortJobs(allJobs, req.query, { includeInactive: false })
+  const hasPaging = req.query?.page !== undefined || req.query?.limit !== undefined
+  const paged = paginateItems(activeJobs, req.query || {}, {
+    defaultLimit: hasPaging ? DEFAULT_PAGE_SIZE : MAX_PAGE_SIZE,
+    maxLimit: MAX_PAGE_SIZE
+  })
+  res.setHeader('X-Total-Count', String(paged.total))
+  res.setHeader('X-Page', String(paged.page))
+  res.setHeader('X-Limit', String(paged.limit))
+  res.setHeader('X-Total-Pages', String(paged.totalPages))
+  return res.json({
+    success: true,
+    jobs: paged.items,
+    total: activeJobs.length,
+    pagination: {
+      total: paged.total,
+      page: paged.page,
+      limit: paged.limit,
+      totalPages: paged.totalPages,
+      hasNextPage: paged.hasNextPage,
+      hasPrevPage: paged.hasPrevPage
+    }
+  })
 })
 
-export const getAllJobsForAdmin = wrap(async (_req, res) => {
-  const jobs = await loadAllJobs()
-  return res.json({ success: true, jobs, total: jobs.length })
+export const getAllJobsForAdmin = wrap(async (req, res) => {
+  const rawJobs = await loadAllJobs()
+  let scopedJobs = rawJobs
+  if (req.user && !isPrivilegedAdmin(req.user)) {
+    scopedJobs = rawJobs.filter((j) => doesJobBelongToRecruiter(j, req.user))
+  }
+  const filtered = req.query?.status || req.query?.search || req.query?.q
+    ? filterAndSortJobs(scopedJobs, req.query, { includeInactive: true })
+    : scopedJobs
+  const hasPaging = req.query?.page !== undefined || req.query?.limit !== undefined
+  const paged = paginateItems(filtered, req.query || {}, {
+    defaultLimit: hasPaging ? DEFAULT_PAGE_SIZE : MAX_PAGE_SIZE,
+    maxLimit: MAX_PAGE_SIZE
+  })
+  res.setHeader('X-Total-Count', String(paged.total))
+  res.setHeader('X-Page', String(paged.page))
+  res.setHeader('X-Limit', String(paged.limit))
+  res.setHeader('X-Total-Pages', String(paged.totalPages))
+  return res.json({
+    success: true,
+    jobs: paged.items,
+    total: filtered.length,
+    pagination: {
+      total: paged.total,
+      page: paged.page,
+      limit: paged.limit,
+      totalPages: paged.totalPages,
+      hasNextPage: paged.hasNextPage,
+      hasPrevPage: paged.hasPrevPage
+    }
+  })
 })
 
 export const getJobDetailsMain = wrap(async (req, res) => {
   const rawId = req.params.id || req.params.jobId
-  const job = await getJobByIdAndIncrementViews(rawId)
+  const job = await getJobByIdAndIncrementViews(rawId, { user: req.user || null })
   return res.json({ success: true, job, ...job })
+})
+
+export const renewJob = wrap(async (req, res) => {
+  const rawId = req.params.id || req.params.jobId
+  const job = await renewJobRecord(rawId, req.validatedBody || req.body || {}, req.user)
+  return res.json({
+    success: true,
+    message: `Job renewed (${job.status}) until ${job.deadline || job.expiryDate}`,
+    job,
+    ...job
+  })
+})
+
+export const updateJobStatus = wrap(async (req, res) => {
+  const rawId = req.params.id || req.params.jobId
+  const job = await changeJobStatusRecord(rawId, req.validatedBody || req.body || {}, req.user)
+  return res.json({
+    success: true,
+    message: `Job status updated to ${job.status}`,
+    job,
+    ...job
+  })
+})
+
+export const getExpiringJobs = wrap(async (req, res) => {
+  const summary = await getExpiringJobsSummary(req.user, { days: req.query.days })
+  return res.json({ success: true, ...summary })
 })
 
 export const getFeaturedJobs = wrap(async (_req, res) => {
@@ -99,7 +186,28 @@ export const getRecommendedJobs = wrap(async (req, res) => {
 export const searchJobsMain = wrap(async (req, res) => {
   const allJobs = await loadAllJobs()
   const jobs = filterAndSortJobs(allJobs, req.query)
-  return res.json({ success: true, jobs, total: jobs.length })
+  const hasPaging = req.query?.page !== undefined || req.query?.limit !== undefined
+  const paged = paginateItems(jobs, req.query || {}, {
+    defaultLimit: hasPaging ? DEFAULT_PAGE_SIZE : MAX_PAGE_SIZE,
+    maxLimit: MAX_PAGE_SIZE
+  })
+  res.setHeader('X-Total-Count', String(paged.total))
+  res.setHeader('X-Page', String(paged.page))
+  res.setHeader('X-Limit', String(paged.limit))
+  res.setHeader('X-Total-Pages', String(paged.totalPages))
+  return res.json({
+    success: true,
+    jobs: paged.items,
+    total: jobs.length,
+    pagination: {
+      total: paged.total,
+      page: paged.page,
+      limit: paged.limit,
+      totalPages: paged.totalPages,
+      hasNextPage: paged.hasNextPage,
+      hasPrevPage: paged.hasPrevPage
+    }
+  })
 })
 
 export const getSimilarJobs = wrap(async (req, res) => {
@@ -127,11 +235,16 @@ export const unsaveJobMain = wrap(async (req, res) => {
   return res.json({ success: true, message: 'Job removed from saved', savedJobIds: next })
 })
 
-export const getReferralJobs = wrap(async (_req, res) => {
-  const jobs = (await loadAllJobs()).filter(
-    (job) => job.isActive !== false && (job.verified || job.directEmployer)
+export const getReferralJobs = wrap(async (req, res) => {
+  const jobs = filterAndSortJobs(await loadAllJobs(), {}, { includeInactive: false }).filter(
+    (job) => job.verified || job.directEmployer
   )
-  return res.json({ success: true, jobs })
+  const hasPaging = req.query?.page !== undefined || req.query?.limit !== undefined
+  const paged = paginateItems(jobs, req.query || {}, {
+    defaultLimit: hasPaging ? DEFAULT_PAGE_SIZE : MAX_PAGE_SIZE,
+    maxLimit: MAX_PAGE_SIZE
+  })
+  return res.json({ success: true, jobs: paged.items, total: jobs.length })
 })
 
 export const validateBattleArenaLevel = wrap(async (req, res) => {
@@ -150,11 +263,11 @@ export const closeJob = wrap(async (req, res) => {
 })
 
 export const getJobAnalytics = wrap(async (req, res) => {
-  const analytics = await getJobAnalyticsById(req.params.jobId)
+  const analytics = await getJobAnalyticsById(req.params.jobId, req.user)
   return res.json({ success: true, analytics })
 })
 
-export const getAllJobsAnalytics = wrap(async (_req, res) => {
-  const analytics = await getAllJobsAnalyticsSummary()
+export const getAllJobsAnalytics = wrap(async (req, res) => {
+  const analytics = await getAllJobsAnalyticsSummary(req.user)
   return res.json({ success: true, analytics })
 })

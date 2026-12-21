@@ -16,6 +16,8 @@ import {
   updateUserApprovalStatus,
   removeUserAccount
 } from '../services/adminService.js'
+import { getSchedulerStatus, runJobExpirySweep } from '../services/jobExpiryScheduler.js'
+import { logAdminAction } from '../utils/auditLogger.js'
 
 // GET /api/admin/dashboard
 export const getAdminDashboard = wrap(async (_req, res) => {
@@ -129,4 +131,20 @@ export const deleteUser = wrap(async (req, res) => {
   const { uid } = req.params
   await removeUserAccount(uid, req.user, req)
   return res.json({ success: true, message: 'User deleted permanently' })
+})
+
+// POST /api/admin/jobs/run-expiry-sweep
+export const triggerJobExpirySweep = wrap(async (req, res) => {
+  const summary = await runJobExpirySweep()
+  await logAdminAction({
+    action: 'JOB_EXPIRY_SWEEP',
+    req,
+    metadata: summary
+  }).catch(() => {})
+  return res.json({ success: true, summary, schedulerStatus: getSchedulerStatus() })
+})
+
+// GET /api/admin/jobs/scheduler-status
+export const getExpirySchedulerHealth = wrap(async (_req, res) => {
+  return res.json({ success: true, schedulerStatus: getSchedulerStatus() })
 })

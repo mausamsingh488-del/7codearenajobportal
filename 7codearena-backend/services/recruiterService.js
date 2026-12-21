@@ -27,16 +27,23 @@ import {
   saveLocalCollection,
   getSetting,
   setSetting,
+  readDbJson,
   stripId
 } from '../utils/helpers.js'
+import ENV from '../config/env.js'
+import { isRecruiterOrAdminRole } from '../config/roles.js'
+import { createInCollection, findByAnyId, listCollection, sameId, updateByAnyId, deleteByAnyId } from './storageService.js'
+import { isJobPubliclyVisible, withExpiryMetadata } from '../utils/jobExpiry.js'
+import { assertValidInterviewTransition } from '../utils/statusTransitions.js'
+import { logAdminAction } from '../utils/auditLogger.js'
 import {
-  createInCollection,
-  deleteByAnyId,
-  findByAnyId,
-  listCollection,
-  sameId,
-  updateByAnyId
-} from './storageService.js'
+  doesJobBelongToRecruiter,
+  doesRecordBelongToCompany,
+  doesRecordBelongToUser,
+  isPrivilegedAdmin,
+  isSystemDemoOrUntaggedRecord
+} from '../utils/ownership.js'
+import { encryptPiiValue, maskAadhaarNumber, sanitizeApplicationsList, sanitizeUserPii } from '../utils/piiMasking.js'
 
 const DEFAULT_DRIVES = [
   {
@@ -86,49 +93,135 @@ const STATUS_MESSAGES = {
   Hired: 'Congratulations! An official offer letter has been dispatched.'
 }
 
-export async function listCandidates(filters = {}) {
+function canAccessDemoRecord(record, user) {
+  if (!record || !user) return false
+  if (isPrivilegedAdmin(user)) return true
+  if (isSystemDemoOrUntaggedRecord(record)) {
+    return ENV.ALLOW_DEMO_DATA || doesRecordBelongToCompany(record, user)
+  }
+  return false
+}
+
+function canRecruiterAccessCandidate(cand, user, companyEmails = new Set()) {
+  if (!cand || !user) return false
+  if (isPrivilegedAdmin(user)) return true
+  if (doesRecordBelongToCompany(cand, user)) return true
+  const candEmail = String(cand.email || '').trim().toLowerCase()
+  if (candEmail && companyEmails.has(candEmail)) return true
+  if (canAccessDemoRecord(cand, user)) return true
+  return false
+}
+
+async function getRecruiterCompanyApplicantContext(user) {
+  if (!user || isPrivilegedAdmin(user)) {
+    return { ownedJobIds: null, ownedAppIds: null, candidateEmails: new Set(), candidateUids: new Set() }
+  }
+  const [jobs, apps] = await Promise.all([
+    listCollection(Job, 'jobs'),
+    listCollection(Application, 'applications')
+  ])
+  const ownedJobs = jobs.filter((j) => doesJobBelongToRecruiter(j, user))
+  const ownedJobIds = new Set(
+    ownedJobs.flatMap((j) => [j.id, j._id].filter((v) => v !== undefined && v !== null).map(String))
+  )
+  const userCompany = String(user.companyName || '').trim().toLowerCase()
+  const companyApps = apps.filter((a) => {
+    const jid = a.jobId ?? a.job
+    if (jid !== undefined && jid !== null && ownedJobIds.has(String(jid))) return true
+    if (a.companyOwnerUid && String(a.companyOwnerUid) === String(user.uid)) return true
+    if (userCompany && String(a.company || '').trim().toLowerCase() === userCompany) return true
+    return false
+  })
+  const ownedAppIds = new Set(
+    companyApps.flatMap((a) => [a.id, a._id].filter((v) => v !== undefined && v !== null).map(String))
+  )
+  const candidateEmails = new Set(
+    companyApps.flatMap((a) => [a.email, a.candidateEmail].filter(Boolean).map((e) => String(e).trim().toLowerCase()))
+  )
+  const candidateUids = new Set(
+    companyApps.flatMap((a) => [a.userId, a.applicant, a.candidateId].filter(Boolean).map(String))
+  )
+  return { ownedJobs, ownedJobIds, companyApps, ownedAppIds, candidateEmails, candidateUids }
+}
+
+export async function listCandidates(filters = {}, user = null) {
+  if (!user) throw new AppError('Authentication required.', 401)
   let list = await listCollection(Candidate, 'candidates', { newest: false })
-  const { status, q } = filters
+  if (!isPrivilegedAdmin(user)) {
+    const { candidateEmails } = await getRecruiterCompanyApplicantContext(user)
+    list = list.filter((cand) => canRecruiterAccessCandidate(cand, user, candidateEmails))
+  }
+  const { status, skill } = filters
+  const q = filters.q || filters.search || ''
   if (status && status !== 'All') {
     list = list.filter((cand) => String(cand.status).toLowerCase() === status.toLowerCase())
+  }
+  if (skill && skill !== 'All') {
+    const sk = String(skill).trim().toLowerCase()
+    list = list.filter((cand) => {
+      const names = Array.isArray(cand.skills) ? cand.skills : Object.keys(cand.skills || {})
+      return names.some((s) => String(s).toLowerCase() === sk)
+    })
   }
   if (q && q.trim()) {
     const query = q.toLowerCase()
     list = list.filter((cand) =>
-      `${cand.name || ''} ${cand.role || ''} ${cand.college || ''} ${Object.keys(cand.skills || {}).join(' ')}`
+      `${cand.name || ''} ${cand.role || ''} ${cand.college || ''} ${(Array.isArray(cand.skills) ? cand.skills : Object.keys(cand.skills || {})).join(' ')}`
         .toLowerCase()
         .includes(query)
     )
   }
-  return list
+  return list.map(sanitizeUserPii)
 }
 
-export async function getCandidateDetails(id) {
+export async function getCandidateDetails(id, user = null) {
+  if (!user) throw new AppError('Authentication required.', 401)
   const numericId = parseInt(id, 10)
   const cand = await findByAnyId(Candidate, 'candidates', numericId)
   if (!cand) throw new AppError('Candidate not found', 404)
-  return cand
+  if (!isPrivilegedAdmin(user)) {
+    const { candidateEmails } = await getRecruiterCompanyApplicantContext(user)
+    if (!canRecruiterAccessCandidate(cand, user, candidateEmails)) {
+      throw new AppError('Access denied: candidate belongs to another company.', 403)
+    }
+  }
+  return sanitizeUserPii(cand)
 }
 
-export async function updateCandidateDetails(id, body = {}) {
+export async function updateCandidateDetails(id, body = {}, user = null) {
+  if (!user) throw new AppError('Authentication required.', 401)
   const numericId = parseInt(id, 10)
+  const existing = await findByAnyId(Candidate, 'candidates', numericId)
+  if (!existing) throw new AppError('Candidate not found', 404)
+
+  if (!isPrivilegedAdmin(user)) {
+    const { candidateEmails } = await getRecruiterCompanyApplicantContext(user)
+    if (!canRecruiterAccessCandidate(existing, user, candidateEmails)) {
+      throw new AppError('Access denied: candidate belongs to another company.', 403)
+    }
+  }
+
   const cleanUpdates = stripId(body)
   const updated = await updateByAnyId(Candidate, 'candidates', numericId, cleanUpdates)
   if (!updated) throw new AppError('Candidate not found', 404)
 
-  if (cleanUpdates.status && numericId === 1) {
+  if (cleanUpdates.status) {
+    const targetRecipientUid = updated.ownerUid || updated.userId || null
     const nextStep = STATUS_MESSAGES[cleanUpdates.status] || 'Reviewing submission'
     if (isConnected) {
       try {
-        await Application.updateMany({ candidateId: 1 }, { $set: { status: cleanUpdates.status, next: nextStep, updated: 'Today' } }, { strict: false })
+        if (numericId === 1) {
+          await Application.updateMany({ candidateId: 1 }, { $set: { status: cleanUpdates.status, next: nextStep, updated: 'Today' } }, { strict: false })
+        }
         await Notification.create({
           id: Date.now(),
+          recipientUid: targetRecipientUid,
           title: `Application status updated: You are now ${cleanUpdates.status}`,
           read: false,
           time: 'Just now'
         })
       } catch {}
-    } else {
+    } else if (numericId === 1) {
       const apps = getLocalCollection('applications').map((app) =>
         app.candidateId === 1 ? { ...app, status: cleanUpdates.status, next: nextStep, updated: 'Today' } : app
       )
@@ -138,21 +231,86 @@ export async function updateCandidateDetails(id, body = {}) {
   return updated
 }
 
-export async function listInterviews() {
-  return listCollection(Interview, 'interviews', { newest: true })
+export async function listInterviews(user = null, filters = {}) {
+  if (!user) throw new AppError('Authentication required.', 401)
+  let list = await listCollection(Interview, 'interviews', { newest: true })
+  if (!isPrivilegedAdmin(user)) {
+    if (isRecruiterOrAdminRole(user.role)) {
+      const { ownedAppIds } = await getRecruiterCompanyApplicantContext(user)
+      list = list.filter(
+        (item) =>
+          doesRecordBelongToCompany(item, user) ||
+          (item.applicationId && ownedAppIds?.has(String(item.applicationId)))
+      )
+    } else {
+      const apps = await listCollection(Application, 'applications')
+      const ownedAppIds = new Set(
+        apps
+          .filter((a) => doesRecordBelongToUser(a, user))
+          .flatMap((a) => [a.id, a._id].filter((v) => v !== undefined && v !== null).map(String))
+      )
+      list = list.filter(
+        (item) =>
+          doesRecordBelongToUser(item, user) ||
+          (item.applicationId && ownedAppIds.has(String(item.applicationId)))
+      )
+    }
+  }
+  const statusFilter = String(filters.status || '').trim()
+  if (statusFilter && statusFilter.toLowerCase() !== 'all') {
+    list = list.filter((i) => String(i.status || 'Scheduled').toLowerCase() === statusFilter.toLowerCase())
+  }
+  const modeFilter = String(filters.mode || '').trim()
+  if (modeFilter && modeFilter.toLowerCase() !== 'all') {
+    list = list.filter((i) => String(i.mode || '').toLowerCase() === modeFilter.toLowerCase())
+  }
+  const q = String(filters.q || filters.search || '').trim().toLowerCase()
+  if (q) {
+    list = list.filter((i) => `${i.name || ''} ${i.role || ''} ${i.round || ''} ${i.company || ''}`.toLowerCase().includes(q))
+  }
+  return list
 }
 
-export async function createInterviewRecord(body = {}) {
+export async function createInterviewRecord(body = {}, user = null) {
+  if (!user) throw new AppError('Authentication required.', 401)
   const list = await listCollection(Interview, 'interviews', { newest: true })
   const maxId = list.reduce((m, item) => Math.max(m, Number(item.id) || 0), 0)
+
+  let candidateUid = body.candidateUid || null
+  let candidateEmail = String(body.candidateEmail || '').trim().toLowerCase()
+  if (body.applicationId) {
+    const apps = await listCollection(Application, 'applications')
+    const matchedApp = apps.find((a) => sameId(a.id, body.applicationId) || sameId(a._id, body.applicationId))
+    if (matchedApp) {
+      if (!isPrivilegedAdmin(user)) {
+        const { ownedAppIds } = await getRecruiterCompanyApplicantContext(user)
+        if (!ownedAppIds?.has(String(matchedApp.id ?? matchedApp._id))) {
+          throw new AppError('Access denied: application belongs to another company.', 403)
+        }
+      }
+      candidateUid = candidateUid || matchedApp.userId || matchedApp.applicant || null
+      candidateEmail = candidateEmail || String(matchedApp.email || matchedApp.candidateEmail || '').trim().toLowerCase()
+    }
+  } else if (body.candidateId) {
+    const cand = await findByAnyId(Candidate, 'candidates', body.candidateId)
+    if (cand) {
+      candidateUid = candidateUid || cand.ownerUid || cand.userId || null
+      candidateEmail = candidateEmail || String(cand.email || '').trim().toLowerCase()
+    }
+  }
+
   const newInterview = {
     id: maxId + 1,
+    ownerUid: user.uid,
+    companyId: user.companyId || null,
     candidateId: body.candidateId || 1,
+    candidateUid,
+    candidateEmail,
     applicationId: body.applicationId || null,
     name: body.name || 'Candidate',
     role: body.role || body.jobTitle || 'Software Engineer',
     jobTitle: body.jobTitle || body.role || 'Software Engineer',
-    company: body.company || '7CodeArena Partner',
+    company: body.company || user.companyName || '7CodeArena Partner',
     date: body.date || 'Tomorrow',
     time: body.time || '3:00 PM IST',
     round: body.round || 'Technical Round 1',
@@ -165,10 +323,11 @@ export async function createInterviewRecord(body = {}) {
   }
   const created = await createInCollection(Interview, 'interviews', newInterview, { prepend: true })
   try {
-    const notifs = await listNotifications()
-    const maxNotifId = notifs.reduce((m, n) => Math.max(m, Number(n.id) || 0), 0)
+    const allNotifs = await listCollection(Notification, 'notifications', { newest: true })
+    const maxNotifId = allNotifs.reduce((m, n) => Math.max(m, Number(n.id) || 0), 0)
     await createInCollection(Notification, 'notifications', {
       id: maxNotifId + 1,
+      recipientUid: candidateUid || user.uid,
       title: `Interview scheduled: ${newInterview.name} · ${newInterview.round} (${newInterview.date})`,
       read: false,
       time: 'Just now'
@@ -177,63 +336,237 @@ export async function createInterviewRecord(body = {}) {
   return created
 }
 
-export async function updateInterviewRecord(id, body = {}) {
-  const updated = await updateByAnyId(Interview, 'interviews', parseInt(id, 10), body)
+export async function updateInterviewRecord(id, body = {}, user = null) {
+  if (!user) throw new AppError('Authentication required.', 401)
+  const existing = await findByAnyId(Interview, 'interviews', parseInt(id, 10))
+  if (!existing) throw new AppError('Interview not found', 404)
+  if (!isPrivilegedAdmin(user) && !doesRecordBelongToCompany(existing, user)) {
+    throw new AppError('Access denied: interview belongs to another company.', 403)
+  }
+  const cleanUpdates = stripId(body)
+  let usedOverride = false
+  if (cleanUpdates.status) {
+    const allowOverride = Boolean(isPrivilegedAdmin(user) && cleanUpdates.override)
+    assertValidInterviewTransition(existing.status || 'Scheduled', cleanUpdates.status, { allowOverride })
+    usedOverride = Boolean(allowOverride && String(existing.status || 'Scheduled') !== String(cleanUpdates.status))
+  }
+  const updated = await updateByAnyId(Interview, 'interviews', parseInt(id, 10), cleanUpdates)
   if (!updated) throw new AppError('Interview not found', 404)
+  if (usedOverride) {
+    await logAdminAction({
+      action: 'STATUS_TRANSITION_OVERRIDE',
+      user: user?.uid || user?._id,
+      emailId: user?.email || user?.emailId || '',
+      username: user?.name || user?.username || 'Admin',
+      reason: cleanUpdates.notes || 'Admin override of interview status transition',
+      metadata: {
+        entityType: 'Interview',
+        entityId: existing.id ?? existing._id ?? id,
+        fromStatus: existing.status || 'Scheduled',
+        toStatus: cleanUpdates.status
+      }
+    }).catch(() => {})
+  }
   return updated
 }
 
-export async function respondToInterviewRecord(id, body = {}) {
+export async function respondToInterviewRecord(id, body = {}, user = null) {
+  if (!user) throw new AppError('Authentication required.', 401)
+  const numericId = parseInt(id, 10)
+  const existing = await findByAnyId(Interview, 'interviews', numericId)
+  if (!existing) throw new AppError('Interview not found', 404)
+
+  let isOwner = isPrivilegedAdmin(user) || doesRecordBelongToUser(existing, user)
+  if (!isOwner && existing.applicationId) {
+    const apps = await listCollection(Application, 'applications')
+    const matchedApp = apps.find((a) => sameId(a.id, existing.applicationId) || sameId(a._id, existing.applicationId))
+    if (matchedApp && doesRecordBelongToUser(matchedApp, user)) {
+      isOwner = true
+    }
+  }
+  if (!isOwner) {
+    throw new AppError('Access denied: you can only respond to your own interview.', 403)
+  }
+
   const allowedStatuses = new Set(['Confirmed', 'Reschedule requested', 'Scheduled'])
   const updates = {}
+  let usedOverride = false
   if (body.status) {
     if (!allowedStatuses.has(body.status)) {
       throw new AppError('Invalid candidate interview response status', 400)
     }
+    const allowOverride = Boolean(isPrivilegedAdmin(user) && body.override)
+    assertValidInterviewTransition(existing.status || 'Scheduled', body.status, { allowOverride })
+    usedOverride = Boolean(allowOverride && String(existing.status || 'Scheduled') !== String(body.status))
     updates.status = body.status
   }
   if (typeof body.candidateNote === 'string') {
     updates.candidateNote = body.candidateNote.trim().slice(0, 500)
   }
-  const updated = await updateByAnyId(Interview, 'interviews', parseInt(id, 10), updates)
+  const updated = await updateByAnyId(Interview, 'interviews', numericId, updates)
   if (!updated) throw new AppError('Interview not found', 404)
+  if (usedOverride) {
+    await logAdminAction({
+      action: 'STATUS_TRANSITION_OVERRIDE',
+      user: user?.uid || user?._id,
+      emailId: user?.email || user?.emailId || '',
+      username: user?.name || user?.username || 'Admin',
+      reason: updates.candidateNote || 'Admin override of interview response transition',
+      metadata: {
+        entityType: 'Interview',
+        entityId: existing.id ?? existing._id ?? numericId,
+        fromStatus: existing.status || 'Scheduled',
+        toStatus: body.status
+      }
+    }).catch(() => {})
+  }
   return updated
 }
 
-export async function listAssessments() {
-  return listCollection(Assessment, 'assessments', { newest: false })
+export async function listAssessments(user = null, filters = {}) {
+  let list = await listCollection(Assessment, 'assessments', { newest: false })
+  if (user && !isPrivilegedAdmin(user) && isRecruiterOrAdminRole(user.role)) {
+    list = list.filter((a) => !a.ownerUid || doesRecordBelongToCompany(a, user))
+  }
+  const typeFilter = String(filters.type || '').trim()
+  if (typeFilter && typeFilter.toLowerCase() !== 'all') {
+    list = list.filter((a) => String(a.type || '').toLowerCase() === typeFilter.toLowerCase())
+  }
+  const statusFilter = String(filters.status || '').trim()
+  if (statusFilter && statusFilter.toLowerCase() !== 'all') {
+    list = list.filter((a) => String(a.status || '').toLowerCase() === statusFilter.toLowerCase())
+  }
+  const q = String(filters.q || filters.search || '').trim().toLowerCase()
+  if (q) {
+    list = list.filter((a) => `${a.title || ''} ${a.job || ''} ${a.type || ''}`.toLowerCase().includes(q))
+  }
+  return list
 }
 
-export async function listAssessmentQuestions() {
-  return listCollection(Question, 'questions', { newest: false })
+export async function listAssessmentQuestions(filters = {}) {
+  let list = await listCollection(Question, 'questions', { newest: false })
+  if (filters.testId !== undefined && filters.testId !== null && String(filters.testId).trim() !== '') {
+    const tid = String(filters.testId).trim()
+    const scoped = list.filter((q) => String(q.testId || '') === tid)
+    if (scoped.length > 0) list = scoped
+  }
+  const search = String(filters.q || filters.search || '').trim().toLowerCase()
+  if (search) {
+    list = list.filter((q) => `${q.q || q.prompt || q.title || ''}`.toLowerCase().includes(search))
+  }
+  return list
 }
 
-export async function listAssessmentSubmissions() {
-  return listCollection(Submission, 'submissions', { newest: true })
+export async function listAssessmentSubmissions(user = null, filters = {}) {
+  let list = await listCollection(Submission, 'submissions', { newest: true })
+  if (user && !isPrivilegedAdmin(user)) {
+    list = list.filter((s) => !s.companyOwnerUid || String(s.companyOwnerUid) === String(user.uid) || doesRecordBelongToCompany(s, user))
+  }
+  const flagsFilter = String(filters.flags || '').trim()
+  if (flagsFilter && flagsFilter.toLowerCase() !== 'all') {
+    list = list.filter((s) => String(s.flags || '').toLowerCase() === flagsFilter.toLowerCase())
+  }
+  const q = String(filters.q || filters.search || '').trim().toLowerCase()
+  if (q) {
+    list = list.filter((s) => `${s.candidateName || ''} ${s.testTitle || ''} ${s.flags || ''}`.toLowerCase().includes(q))
+  }
+  return list
 }
 
-export async function submitAssessmentAttempt(body = {}) {
-  const submissions = getLocalCollection('submissions')
+export async function listMyAssessmentSubmissions(user = null, filters = {}) {
+  if (!user?.uid) throw new AppError('Authentication required.', 401)
+  const list = await listCollection(Submission, 'submissions', { newest: true })
+  const userEmail = String(user.email || '').trim().toLowerCase()
+  let mine = list.filter((s) => {
+    if (s.candidateUid && String(s.candidateUid) === String(user.uid)) return true
+    if (userEmail && s.candidateEmail && String(s.candidateEmail).trim().toLowerCase() === userEmail) return true
+    return false
+  })
+  const testIdFilter = String(filters.testId || '').trim()
+  if (testIdFilter && testIdFilter.toLowerCase() !== 'all') {
+    mine = mine.filter((s) => String(s.testId || '') === testIdFilter)
+  }
+  const q = String(filters.q || filters.search || '').trim().toLowerCase()
+  if (q) {
+    mine = mine.filter((s) => `${s.testTitle || ''} ${s.status || ''} ${s.flags || ''}`.toLowerCase().includes(q))
+  }
+  return mine
+}
+
+export async function submitAssessmentAttempt(body = {}, user = null) {
+  if (!user?.uid) throw new AppError('Authentication required.', 401)
+  const [submissions, assessments, questions] = await Promise.all([
+    listCollection(Submission, 'submissions', { newest: true }),
+    listCollection(Assessment, 'assessments', { newest: false }),
+    listCollection(Question, 'questions', { newest: false })
+  ])
+  const matchedAssessment = assessments.find((a) => String(a.id) === String(body.testId) || String(a._id) === String(body.testId)) || null
+  const answers = body.answers && typeof body.answers === 'object' ? body.answers : {}
+  const scopedQuestions = questions.filter((q) => String(q.testId || '') === String(body.testId))
+  const evalQuestions = scopedQuestions.length > 0 ? scopedQuestions : questions
+
+  let earnedScore = 0
+  let maxScore = 100
+  if (evalQuestions.length > 0 && evalQuestions.some((q) => q.ans !== undefined || q.correctAnswer !== undefined)) {
+    const gradable = evalQuestions.filter((q) => q.ans !== undefined || q.correctAnswer !== undefined)
+    let correctCount = 0
+    for (const qItem of gradable) {
+      const qKey = String(qItem.id ?? qItem._id ?? '')
+      const submittedVal = answers[qKey] ?? answers[qItem.title] ?? ''
+      const expected = qItem.ans ?? qItem.correctAnswer
+      if (String(submittedVal).trim() !== '' && String(submittedVal) === String(expected)) {
+        correctCount += 1
+      }
+    }
+    const answeredCount = Object.values(answers).filter((v) => String(v ?? '').trim().length > 0).length
+    const mcqScore = Math.round((correctCount / gradable.length) * 100)
+    const freeformBoost = body.code && String(body.code).trim().length >= 30 ? 15 : 0
+    earnedScore = Math.min(100, answeredCount > 0 ? Math.max(mcqScore, freeformBoost ? Math.min(100, mcqScore + freeformBoost) : mcqScore) : 0)
+  } else {
+    const answerEntries = Object.values(answers).filter((v) => String(v ?? '').trim().length > 0)
+    const codeLen = String(body.code || '').trim().length
+    earnedScore = Math.min(100, Math.max(answerEntries.length > 0 ? 75 : 50, codeLen >= 80 ? 85 : 65))
+  }
+
+  const tabSwitches = Number(body.tabSwitches) || 0
+  const maxId = submissions.reduce((m, item) => {
+    const match = String(item.id || '').match(/(\d+)$/)
+    return Math.max(m, match ? Number(match[1]) : 0)
+  }, 100)
+
   const newSubmission = {
-    id: `SUB-${100 + submissions.length + 1}`,
+    id: `SUB-${maxId + 1}`,
+    candidateUid: user.uid,
+    candidateName: user.name || body.candidateName || 'Candidate',
+    candidateEmail: user.email || '',
     testId: body.testId,
-    answers: body.answers || {},
-    tabSwitches: body.tabSwitches || 0,
-    score: Math.floor(70 + Math.random() * 25),
-    date: 'Today',
-    status: 'Completed'
+    testTitle: matchedAssessment?.title || body.testTitle || `Assessment #${body.testId}`,
+    employer: matchedAssessment?.employer || matchedAssessment?.companyName || '7CodeArena',
+    companyOwnerUid: matchedAssessment?.ownerUid || null,
+    companyId: matchedAssessment?.companyId || null,
+    answers,
+    tabSwitches,
+    flags: tabSwitches > 0 ? `${tabSwitches} Tab Switch(es)` : 'Clean',
+    score: earnedScore,
+    maxScore,
+    submittedAt: new Date().toISOString(),
+    date: new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }),
+    status: earnedScore >= 60 ? 'Passed' : 'Completed'
   }
   return createInCollection(Submission, 'submissions', newSubmission, { prepend: true })
 }
 
-export async function createAssessmentRecord(body = {}) {
+export async function createAssessmentRecord(body = {}, user = null) {
   const list = await listAssessments()
   const maxId = list.reduce((m, item) => Math.max(m, Number(item.id) || 0), 0)
   const newAssessment = {
     id: maxId + 1,
+    ownerUid: user?.uid || null,
+    companyId: user?.companyId || null,
     title: body.title || 'Coding & Technical Round',
     type: body.type || 'Coding (IDE)',
-    employer: body.employer || '7CodeArena Technologies Pvt. Ltd.',
+    employer: body.employer || user?.companyName || '7CodeArena Technologies Pvt. Ltd.',
+    companyName: body.employer || user?.companyName || '7CodeArena Technologies Pvt. Ltd.',
     job: body.job || 'Software Engineer',
     mins: parseInt(body.mins || '60', 10),
     totalMarks: parseInt(body.totalMarks || '100', 10),
@@ -248,21 +581,104 @@ export async function createAssessmentRecord(body = {}) {
   return createInCollection(Assessment, 'assessments', newAssessment, { prepend: false })
 }
 
-export async function listDirectMessages(candidateId) {
+export async function listDirectMessages(queryOrCandidateId, user = null) {
+  if (!user) throw new AppError('Authentication required.', 401)
+  const params = typeof queryOrCandidateId === 'object' && queryOrCandidateId !== null
+    ? queryOrCandidateId
+    : { candidateId: queryOrCandidateId }
+
   let msgs = await listCollection(Message, 'messages', { newest: false })
-  if (candidateId) {
-    msgs = msgs.filter((msg) => sameId(msg.candidateId, candidateId))
+
+  if (!isPrivilegedAdmin(user)) {
+    if (isRecruiterOrAdminRole(user.role)) {
+      const { ownedAppIds } = await getRecruiterCompanyApplicantContext(user)
+      msgs = msgs.filter(
+        (msg) =>
+          doesRecordBelongToCompany(msg, user) ||
+          doesRecordBelongToUser(msg, user) ||
+          (msg.applicationId && ownedAppIds?.has(String(msg.applicationId))) ||
+          canAccessDemoRecord(msg, user)
+      )
+    } else {
+      msgs = msgs.filter((msg) => doesRecordBelongToUser(msg, user))
+    }
+  }
+
+  if (params.applicationId) {
+    msgs = msgs.filter((msg) => sameId(msg.applicationId, params.applicationId))
+  } else if (params.threadId) {
+    msgs = msgs.filter((msg) => String(msg.threadId || '') === String(params.threadId))
+  } else if (params.candidateId) {
+    msgs = msgs.filter((msg) => sameId(msg.candidateId, params.candidateId))
+  }
+  const q = String(params.q || params.search || '').trim().toLowerCase()
+  if (q) {
+    msgs = msgs.filter((msg) => `${msg.text || ''} ${msg.senderName || ''}`.toLowerCase().includes(q))
   }
   return msgs
 }
 
 export async function createDirectMessageRecord(body = {}, user = null) {
+  if (!user) throw new AppError('Authentication required.', 401)
   const existing = getLocalCollection('messages')
+  const isRecruiter = isRecruiterOrAdminRole(user.role)
+
+  let candidateUid = body.candidateUid || null
+  let ownerUid = body.ownerUid || (isRecruiter ? user.uid : null)
+  let companyName = body.companyName || (isRecruiter ? (user.companyName || '') : '')
+  let companyId = isRecruiter ? (user.companyId || null) : null
+  const applicationId = body.applicationId || null
+
+  if (applicationId) {
+    const apps = await listCollection(Application, 'applications')
+    const matchedApp = apps.find((a) => sameId(a.id, applicationId) || sameId(a._id, applicationId))
+    if (!matchedApp) throw new AppError('Referenced application not found.', 404)
+    if (isRecruiter && !isPrivilegedAdmin(user)) {
+      const { ownedAppIds } = await getRecruiterCompanyApplicantContext(user)
+      if (!ownedAppIds?.has(String(matchedApp.id ?? matchedApp._id))) {
+        throw new AppError('Access denied: cannot message applicant from another company.', 403)
+      }
+    }
+    if (!isRecruiter && !doesRecordBelongToUser(matchedApp, user)) {
+      throw new AppError('Access denied: cannot message on another user application.', 403)
+    }
+    candidateUid = candidateUid || matchedApp.userId || matchedApp.applicant || null
+    ownerUid = ownerUid || matchedApp.companyOwnerUid || null
+    companyName = companyName || matchedApp.company || ''
+  } else if (body.candidateId && isRecruiter && !isPrivilegedAdmin(user)) {
+    const targetCand = await findByAnyId(Candidate, 'candidates', parseInt(body.candidateId, 10))
+    if (targetCand) {
+      const { candidateEmails } = await getRecruiterCompanyApplicantContext(user)
+      if (!canRecruiterAccessCandidate(targetCand, user, candidateEmails)) {
+        throw new AppError('Access denied: cannot message candidate outside your company.', 403)
+      }
+      candidateUid = candidateUid || targetCand.ownerUid || targetCand.userId || null
+    }
+  }
+
+  if (!isRecruiter) {
+    candidateUid = candidateUid || user.uid
+    if (String(candidateUid) !== String(user.uid)) {
+      throw new AppError('Access denied: cannot send messages as another candidate.', 403)
+    }
+  }
+
+  const recipientUid = body.recipientUid || (isRecruiter ? candidateUid : ownerUid) || null
+  const participantUids = [...new Set([user.uid, recipientUid, candidateUid, ownerUid].filter(Boolean).map(String))]
+
   const newMsg = {
     id: existing.length + 1,
-    senderId: user?.uid || user?._id || null,
-    sender: body.sender || 'recruiter',
-    senderName: body.senderName || user?.name || (body.sender === 'seeker' ? 'Candidate' : 'Talent Team'),
+    ownerUid,
+    companyId,
+    companyName,
+    applicationId,
+    threadId: body.threadId || (applicationId ? `app-${applicationId}` : candidateUid ? `user-${candidateUid}` : `cand-${body.candidateId || 1}`),
+    senderId: user.uid,
+    recipientUid,
+    candidateUid,
+    participantUids,
+    sender: isRecruiter ? (body.sender || 'recruiter') : 'seeker',
+    senderName: body.senderName || user.name || (isRecruiter ? 'Talent Team' : 'Candidate'),
     candidateId: Number(body.candidateId || 1) || body.candidateId || 1,
     text: body.text || 'Hello!',
     time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
@@ -272,13 +688,29 @@ export async function createDirectMessageRecord(body = {}, user = null) {
   return createInCollection(Message, 'messages', newMsg, { prepend: false })
 }
 
-export async function listCampusDrives() {
+export async function listCampusDrives(user = null, filters = {}) {
   const drives = await listCollection(CampusDrive, 'campusDrives', { newest: true })
-  return drives.length ? drives : DEFAULT_DRIVES
+  let list = drives.length ? drives : DEFAULT_DRIVES
+  if (user && !isPrivilegedAdmin(user) && isRecruiterOrAdminRole(user.role)) {
+    list = list.filter((d) => !d.ownerUid || doesRecordBelongToCompany(d, user))
+  }
+  const modeFilter = String(filters.mode || '').trim()
+  if (modeFilter && modeFilter.toLowerCase() !== 'all') {
+    list = list.filter((d) => String(d.mode || '').toLowerCase() === modeFilter.toLowerCase())
+  }
+  const statusFilter = String(filters.status || '').trim()
+  if (statusFilter && statusFilter.toLowerCase() !== 'all') {
+    list = list.filter((d) => String(d.status || '').toLowerCase() === statusFilter.toLowerCase())
+  }
+  const q = String(filters.q || filters.search || '').trim().toLowerCase()
+  if (q) {
+    list = list.filter((d) => `${d.title || ''} ${(d.colleges || []).join(' ')} ${(d.targetRoles || []).join(' ')}`.toLowerCase().includes(q))
+  }
+  return list
 }
 
-export async function createCampusDriveRecord(body = {}) {
-  const list = await listCampusDrives()
+export async function createCampusDriveRecord(body = {}, user = null) {
+  const list = await listCollection(CampusDrive, 'campusDrives', { newest: true })
   const maxId = list.reduce((m, drive) => Math.max(m, Number(drive.id) || 0), 0)
   const colleges = Array.isArray(body.colleges)
     ? body.colleges.filter(Boolean)
@@ -289,6 +721,9 @@ export async function createCampusDriveRecord(body = {}) {
 
   const newDrive = {
     id: maxId + 1,
+    ownerUid: user?.uid || null,
+    companyId: user?.companyId || null,
+    companyName: user?.companyName || '',
     title: body.title || 'Campus Placement Drive',
     colleges,
     targetRoles,
@@ -312,47 +747,81 @@ export async function createCampusDriveRecord(body = {}) {
   return createInCollection(CampusDrive, 'campusDrives', newDrive, { prepend: true })
 }
 
-export async function updateCampusDriveRecord(id, body = {}) {
-  const updated = await updateByAnyId(CampusDrive, 'campusDrives', parseInt(id, 10), body)
+export async function updateCampusDriveRecord(id, body = {}, user = null) {
+  const numericId = parseInt(id, 10)
+  const existing = await findByAnyId(CampusDrive, 'campusDrives', numericId)
+  if (!existing) throw new AppError('Campus drive not found', 404)
+  if (user && !isPrivilegedAdmin(user) && existing.ownerUid && !doesRecordBelongToCompany(existing, user)) {
+    throw new AppError('Access denied: campus drive belongs to another company.', 403)
+  }
+  const updated = await updateByAnyId(CampusDrive, 'campusDrives', numericId, stripId(body))
   if (!updated) throw new AppError('Campus drive not found', 404)
   return updated
 }
 
 export async function getCompanyProfile(user = null) {
-  if (isConnected && user?.uid) {
+  if (!user?.uid) throw new AppError('Authentication required.', 401)
+  if (isConnected) {
     try {
       const ownCompany = await Company.findOne({ ownerUid: user.uid }).lean()
       if (ownCompany) return clean(ownCompany)
     } catch {}
   }
-  return getSetting(Setting, 'company', {})
+  const scoped = await getSetting(Setting, `company_${user.uid}`, null)
+  if (scoped) return scoped
+  return {
+    ownerUid: user.uid,
+    companyId: user.companyId || null,
+    name: user.companyName || '',
+    hrEmail: user.email || '',
+    status: user.recruiterStatus === 'approved' ? 'Verified' : 'Pending',
+    verified: user.recruiterStatus === 'approved'
+  }
 }
 
 export async function updateCompanyProfile(body = {}, user = null) {
+  if (!user?.uid) throw new AppError('Authentication required.', 401)
   const cleanUpdates = stripId(body)
-  const current = await getSetting(Setting, 'company', {})
-  const merged = { ...current, ...cleanUpdates }
+  if (!isPrivilegedAdmin(user)) {
+    delete cleanUpdates.verified
+    delete cleanUpdates.status
+    delete cleanUpdates.verificationSubmittedAt
+    delete cleanUpdates.verificationDocName
+    delete cleanUpdates.subscription
+    delete cleanUpdates.companyId
+    delete cleanUpdates.ownerUid
+  }
+  const current = await getCompanyProfile(user)
+  const merged = {
+    ...current,
+    ...cleanUpdates,
+    ownerUid: user.uid,
+    companyId: current.companyId || user.companyId || null
+  }
 
-  if (isConnected && user?.uid) {
+  if (isConnected) {
     try {
       await Company.findOneAndUpdate(
         { ownerUid: user.uid },
-        { $set: { ...merged, ownerUid: user.uid } },
+        { $set: merged },
         { new: true, upsert: true }
       )
     } catch {}
   }
 
-  return setSetting(Setting, 'company', merged)
+  return setSetting(Setting, `company_${user.uid}`, merged)
 }
 
 export async function submitCompanyVerification(body = {}, user = null) {
+  if (!user?.uid) throw new AppError('Authentication required.', 401)
   const current = await getCompanyProfile(user)
   const payload = {
     ...current,
-    name: body.name || current.name || user?.companyName || 'Employer Workspace',
+    ownerUid: user.uid,
+    companyId: current.companyId || user.companyId || null,
+    name: body.name || current.name || user.companyName || 'Employer Workspace',
     website: body.website ?? current.website ?? '',
-    hrEmail: body.hrEmail || current.hrEmail || user?.email || '',
+    hrEmail: body.hrEmail || current.hrEmail || user.email || '',
     registrationNumber: body.registrationNumber ?? current.registrationNumber ?? '',
     gstin: body.gstin ?? current.gstin ?? '',
     linkedin: body.linkedin ?? current.linkedin ?? '',
@@ -363,11 +832,11 @@ export async function submitCompanyVerification(body = {}, user = null) {
     verificationSubmittedAt: new Date().toISOString()
   }
 
-  if (isConnected && user?.uid) {
+  if (isConnected) {
     try {
       await Company.findOneAndUpdate(
         { ownerUid: user.uid },
-        { $set: { ...payload, ownerUid: user.uid } },
+        { $set: payload },
         { new: true, upsert: true }
       )
       await User.findOneAndUpdate(
@@ -378,25 +847,58 @@ export async function submitCompanyVerification(body = {}, user = null) {
   }
 
   try {
-    const notifs = await listNotifications()
-    const maxNotifId = notifs.reduce((m, n) => Math.max(m, Number(n.id) || 0), 0)
+    const allNotifs = await listCollection(Notification, 'notifications', { newest: true })
+    const maxNotifId = allNotifs.reduce((m, n) => Math.max(m, Number(n.id) || 0), 0)
     await createInCollection(Notification, 'notifications', {
       id: maxNotifId + 1,
+      recipientUid: user.uid,
       title: `Verification submitted for ${payload.name}`,
       read: false,
       time: 'Just now'
     }, { prepend: true })
   } catch {}
 
-  return setSetting(Setting, 'company', payload)
+  return setSetting(Setting, `company_${user.uid}`, payload)
 }
 
-export async function listNotifications() {
-  return listCollection(Notification, 'notifications', { newest: true })
+export async function listNotifications(user = null, filters = {}) {
+  if (!user?.uid) throw new AppError('Authentication required.', 401)
+  const all = await listCollection(Notification, 'notifications', { newest: true })
+  let list = isPrivilegedAdmin(user)
+    ? all
+    : all.filter((item) => item.recipientUid && String(item.recipientUid) === String(user.uid))
+  const readFilter = String(filters.read || '').trim().toLowerCase()
+  if (readFilter === 'unread' || readFilter === 'false') {
+    list = list.filter((item) => !item.read)
+  } else if (readFilter === 'read' || readFilter === 'true') {
+    list = list.filter((item) => Boolean(item.read))
+  }
+  const q = String(filters.q || filters.search || '').trim().toLowerCase()
+  if (q) {
+    list = list.filter((item) => `${item.title || ''} ${item.type || ''} ${item.time || ''}`.toLowerCase().includes(q))
+  }
+  return list
 }
 
-export async function toggleNotificationRead(id) {
+export async function toggleNotificationRead(id, user = null) {
+  if (!user?.uid) throw new AppError('Authentication required.', 401)
   const numericId = parseInt(id, 10)
+  let existing = null
+  if (isConnected) {
+    try {
+      const doc = await Notification.findOne({ id: numericId })
+      if (doc) existing = clean(doc)
+    } catch {}
+  }
+  const list = getLocalCollection('notifications')
+  if (!existing) {
+    existing = list.find((item) => item.id === numericId) || null
+  }
+  if (!existing) throw new AppError('Notification not found', 404)
+  if (!isPrivilegedAdmin(user) && String(existing.recipientUid) !== String(user.uid)) {
+    throw new AppError('Access denied: you can only modify your own notifications.', 403)
+  }
+
   if (isConnected) {
     try {
       const doc = await Notification.findOne({ id: numericId })
@@ -407,7 +909,6 @@ export async function toggleNotificationRead(id) {
       }
     } catch {}
   }
-  const list = getLocalCollection('notifications')
   const notif = list.find((item) => item.id === numericId)
   if (!notif) throw new AppError('Notification not found', 404)
   notif.read = !notif.read
@@ -415,129 +916,207 @@ export async function toggleNotificationRead(id) {
   return notif
 }
 
-export async function markAllNotificationsRead() {
+export async function markAllNotificationsRead(user = null) {
+  if (!user?.uid) throw new AppError('Authentication required.', 401)
+  const filter = isPrivilegedAdmin(user) ? {} : { recipientUid: user.uid }
   if (isConnected) {
     try {
-      await Notification.updateMany({}, { $set: { read: true } }, { strict: false })
+      await Notification.updateMany(filter, { $set: { read: true } }, { strict: false })
     } catch {}
   }
-  const list = getLocalCollection('notifications').map((item) => ({ ...item, read: true }))
+  const list = getLocalCollection('notifications').map((item) =>
+    isPrivilegedAdmin(user) || String(item.recipientUid) === String(user.uid)
+      ? { ...item, read: true }
+      : item
+  )
   saveLocalCollection('notifications', list)
-  return list
+  return listNotifications(user)
 }
 
-export async function listResumes() {
-  return listCollection(Resume, 'resumes', { newest: false })
+export async function deleteNotificationRecord(id, user = null) {
+  if (!user?.uid) throw new AppError('Authentication required.', 401)
+  const numericId = parseInt(id, 10)
+  const existing = await findByAnyId(Notification, 'notifications', numericId)
+  if (!existing) throw new AppError('Notification not found', 404)
+  if (!isPrivilegedAdmin(user) && String(existing.recipientUid) !== String(user.uid)) {
+    throw new AppError('Access denied: you can only delete your own notifications.', 403)
+  }
+  return deleteByAnyId(Notification, 'notifications', numericId)
+}
+
+export async function listResumes(user = null) {
+  if (!user?.uid) throw new AppError('Authentication required.', 401)
+  const all = await listCollection(Resume, 'resumes', { newest: false })
+  if (isPrivilegedAdmin(user)) return all
+  return all.filter((r) => String(r.ownerUid) === String(user.uid))
 }
 
 export async function createResumeRecord(body = {}, file = null, user = null) {
-  const list = await listResumes()
-  const maxId = list.reduce((m, item) => Math.max(m, Number(item.id) || 0), 0)
+  if (!user?.uid) throw new AppError('Authentication required.', 401)
+  const all = await listCollection(Resume, 'resumes', { newest: false })
+  const userList = all.filter((r) => String(r.ownerUid) === String(user.uid))
+  const maxId = all.reduce((m, item) => Math.max(m, Number(item.id) || 0), 0)
   const sizeLabel = file
     ? `${(file.size / (1024 * 1024) >= 1 ? (file.size / (1024 * 1024)).toFixed(2) + ' MB' : Math.max(1, Math.round(file.size / 1024)) + ' KB')}`
     : (body.size || '1.0 MB')
   const newResume = {
     id: maxId + 1,
-    ownerUid: user?.uid || null,
+    ownerUid: user.uid,
     name: file?.originalname || body.name || 'Resume_v1.pdf',
     size: sizeLabel,
     fileUrl: file ? `/uploads/applications/${file.filename}` : (body.fileUrl || null),
     mimeType: file?.mimetype || 'application/pdf',
     uploaded: new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }),
     status: body.status || 'Verified',
-    isDefault: Boolean(body.isDefault) || list.length === 0,
+    isDefault: Boolean(body.isDefault) || userList.length === 0,
     createdAt: new Date().toISOString()
   }
   return createInCollection(Resume, 'resumes', newResume, { prepend: false })
 }
 
-export async function setDefaultResumeRecord(id) {
+export async function setDefaultResumeRecord(id, user = null) {
+  if (!user?.uid) throw new AppError('Authentication required.', 401)
   const numericId = parseInt(id, 10)
-  const list = await listResumes()
-  const exists = list.some((r) => Number(r.id) === numericId || sameId(r.id, id) || sameId(r._id, id))
-  if (!exists) throw new AppError('Resume not found', 404)
+  const existing = await findByAnyId(Resume, 'resumes', numericId)
+  if (!existing) throw new AppError('Resume not found', 404)
+  if (!isPrivilegedAdmin(user) && String(existing.ownerUid) !== String(user.uid)) {
+    throw new AppError('Access denied: you can only modify your own resumes.', 403)
+  }
 
+  const targetOwnerUid = existing.ownerUid || user.uid
   if (isConnected) {
     try {
-      await Resume.updateMany({}, { $set: { isDefault: false } }, { strict: false })
+      await Resume.updateMany({ ownerUid: targetOwnerUid }, { $set: { isDefault: false } }, { strict: false })
     } catch {}
   }
-  const local = getLocalCollection('resumes').map((item) => ({
-    ...item,
-    isDefault: Number(item.id) === numericId || sameId(item.id, id)
-  }))
+  const local = getLocalCollection('resumes').map((item) => {
+    if (String(item.ownerUid) !== String(targetOwnerUid)) return item
+    return {
+      ...item,
+      isDefault: Number(item.id) === numericId || sameId(item.id, id)
+    }
+  })
   saveLocalCollection('resumes', local)
 
   const updated = await updateByAnyId(Resume, 'resumes', numericId, { isDefault: true })
-  return updated || local.find((r) => r.isDefault)
+  return updated || local.find((r) => Number(r.id) === numericId)
 }
 
-export async function deleteResumeRecord(id) {
+export async function deleteResumeRecord(id, user = null) {
+  if (!user?.uid) throw new AppError('Authentication required.', 401)
+  const existing = await findByAnyId(Resume, 'resumes', id)
+  if (!existing) throw new AppError('Resume not found', 404)
+  if (!isPrivilegedAdmin(user) && String(existing.ownerUid) !== String(user.uid)) {
+    throw new AppError('Access denied: you can only delete your own resumes.', 403)
+  }
   const deleted = await deleteByAnyId(Resume, 'resumes', id)
   if (!deleted) throw new AppError('Resume not found', 404)
   return deleted
 }
 
-export async function listTickets() {
-  return listCollection(Ticket, 'tickets', { newest: true })
+export async function listTickets(user = null) {
+  if (!user?.uid) throw new AppError('Authentication required.', 401)
+  const all = await listCollection(Ticket, 'tickets', { newest: true })
+  if (isPrivilegedAdmin(user)) return all
+  return all.filter((t) => t.ownerUid && String(t.ownerUid) === String(user.uid))
 }
 
-export async function createTicketRecord(body = {}) {
+export async function createTicketRecord(body = {}, user = null) {
+  if (!user?.uid) throw new AppError('Authentication required.', 401)
   const list = getLocalCollection('tickets')
+  const detailsText = String(body.desc || body.details || '').trim()
   const newTicket = {
     id: `TK-${200 + list.length + 1}`,
+    ownerUid: user.uid,
+    userEmail: user.email || '',
+    role: user.role || 'user',
+    companyId: user.companyId || user.companyName || null,
     subject: body.subject || 'Support Request',
     category: body.category || 'General',
     status: 'Open',
-    date: 'Today',
-    desc: body.desc || ''
+    date: new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }),
+    desc: detailsText,
+    details: detailsText
   }
   return createInCollection(Ticket, 'tickets', newTicket, { prepend: true })
 }
 
-export async function getCandidateProfileSetting() {
-  const prof = await getSetting(Setting, 'profile', {})
-  if (!prof.publicSlug && prof.name) {
-    prof.publicSlug = String(prof.name).toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
+export async function getCandidateProfileSetting(user = null) {
+  if (!user?.uid) throw new AppError('Authentication required.', 401)
+  const key = `profile_${user.uid}`
+  const prof = await getSetting(Setting, key, null)
+  const resolved = prof || {
+    name: user.name || '',
+    email: user.email || '',
+    headline: user.work || '',
+    city: user.location || '',
+    skills: Array.isArray(user.skills) ? user.skills : [],
+    education: {},
+    experience: [],
+    projects: [],
+    links: {}
   }
-  return prof
+  if (!resolved.publicSlug && resolved.name) {
+    resolved.publicSlug = String(resolved.name).toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
+  }
+  return sanitizeUserPii(resolved)
 }
 
-export async function updateCandidateProfileSetting(body = {}) {
+export async function updateCandidateProfileSetting(body = {}, user = null) {
+  if (!user?.uid) throw new AppError('Authentication required.', 401)
+  const key = `profile_${user.uid}`
   const cleanBody = stripId(body)
-  const current = await getSetting(Setting, 'profile', {})
-  const mergedName = cleanBody.name || current.name || 'Aarav Mehta'
+  const current = await getSetting(Setting, key, null) || await getCandidateProfileSetting(user)
+
+  // Handle Aadhaar securely: only validate/encrypt when candidate supplies a new raw 12-digit number;
+  // never overwrite existing encrypted Aadhaar when masked placeholder or empty string is posted.
+  const incomingAadhaar = cleanBody.aadhaarNumber !== undefined ? String(cleanBody.aadhaarNumber).trim() : ''
+  const nextPii = {}
+  if (incomingAadhaar) {
+    if (!/^XXXX-XXXX-\d{4}$/i.test(incomingAadhaar)) {
+      const digitsOnly = incomingAadhaar.replace(/\D/g, '')
+      if (!/^\d{12}$/.test(digitsOnly)) {
+        throw new AppError('Aadhaar number must be exactly 12 digits.', 400)
+      }
+      nextPii.aadhaarEncrypted = encryptPiiValue(digitsOnly)
+      nextPii.aadhaarMasked = maskAadhaarNumber(digitsOnly)
+      nextPii.aadhaarNumber = nextPii.aadhaarMasked
+      nextPii.hasAadhaar = true
+    } else {
+      delete cleanBody.aadhaarNumber
+    }
+  } else {
+    delete cleanBody.aadhaarNumber
+  }
+  delete cleanBody.aadhaarMasked
+  delete cleanBody.aadhaarEncrypted
+  delete cleanBody.hasAadhaar
+
+  const mergedName = cleanBody.name || current.name || user.name || 'Candidate'
   const slugBase = cleanBody.publicSlug || current.publicSlug || mergedName
   const publicSlug = String(slugBase).toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
 
-  const profile = await setSetting(Setting, 'profile', {
+  const profileToSave = {
     ...current,
     ...cleanBody,
+    ...nextPii,
+    ownerUid: user.uid,
     publicSlug
-  })
-
-  const candSet = {}
-  if (cleanBody.name) candSet.name = cleanBody.name
-  if (cleanBody.headline) candSet.role = cleanBody.headline
-  if (cleanBody.education?.cgpa) candSet.cgpa = parseFloat(cleanBody.education.cgpa)
-  if (cleanBody.education?.college) candSet.college = cleanBody.education.college
-  if (Array.isArray(cleanBody.skills)) candSet.skills = cleanBody.skills
-  if (cleanBody.links) candSet.links = cleanBody.links
-  if (cleanBody.projects) candSet.projects = cleanBody.projects
-  if (cleanBody.experience) candSet.experienceList = cleanBody.experience
-
-  if (Object.keys(candSet).length) {
-    await updateByAnyId(Candidate, 'candidates', 1, candSet).catch(() => {})
   }
 
-  return profile
+  await setSetting(Setting, key, profileToSave)
+
+  return sanitizeUserPii(profileToSave)
 }
 
-export async function getJobseekerSimpleStats() {
-  const [apps, interviews] = await Promise.all([
+export async function getJobseekerSimpleStats(user = null) {
+  if (!user?.uid) throw new AppError('Authentication required.', 401)
+  const [allApps, allInterviews] = await Promise.all([
     listCollection(Application, 'applications'),
     listCollection(Interview, 'interviews')
   ])
+  const apps = allApps.filter((a) => doesRecordBelongToUser(a, user))
+  const interviews = allInterviews.filter((i) => doesRecordBelongToUser(i, user))
   return {
     applied: apps.length,
     underReview: apps.filter((a) => a.status === 'Applied' || a.status === 'Under Review').length,
@@ -546,12 +1125,18 @@ export async function getJobseekerSimpleStats() {
   }
 }
 
-export async function getRecruiterSimpleStats() {
-  const [jobs, cands, interviews] = await Promise.all([
+export async function getRecruiterSimpleStats(user = null) {
+  if (!user?.uid) throw new AppError('Authentication required.', 401)
+  const [allJobs, allCands, allInterviews] = await Promise.all([
     listCollection(Job, 'jobs'),
     listCollection(Candidate, 'candidates', { newest: false }),
     listCollection(Interview, 'interviews')
   ])
+  const jobs = isPrivilegedAdmin(user) ? allJobs : allJobs.filter((j) => doesJobBelongToRecruiter(j, user))
+  const interviews = isPrivilegedAdmin(user) ? allInterviews : allInterviews.filter((i) => doesRecordBelongToCompany(i, user))
+  const cands = isPrivilegedAdmin(user)
+    ? allCands
+    : allCands.filter((c) => canRecruiterAccessCandidate(c, user))
   return {
     activeJobs: jobs.filter((j) => j.status === 'Active' || j.isActive).length,
     totalCandidates: cands.length,
@@ -560,8 +1145,10 @@ export async function getRecruiterSimpleStats() {
   }
 }
 
-export async function buildRecruiterOverview() {
-  const [jobs, candidates, applications, interviews, assessments, submissions, notifications, campusDrives] =
+export async function buildRecruiterOverview(user = null) {
+  if (!user?.uid) throw new AppError('Authentication required.', 401)
+  const adminAll = isPrivilegedAdmin(user)
+  const [rawJobs, rawCandidates, rawApplications, rawInterviews, rawAssessments, rawSubmissions, rawNotifications, rawCampusDrives] =
     await Promise.all([
       listCollection(Job, 'jobs'),
       listCollection(Candidate, 'candidates', { newest: false }),
@@ -570,10 +1157,36 @@ export async function buildRecruiterOverview() {
       listCollection(Assessment, 'assessments', { newest: false }),
       listCollection(Submission, 'submissions'),
       listCollection(Notification, 'notifications'),
-      listCampusDrives()
+      listCampusDrives(user)
     ])
 
-  const activeJobsList = jobs.filter((j) => j.status === 'Active' || j.status === 'Open')
+  const jobs = adminAll ? rawJobs : rawJobs.filter((j) => doesJobBelongToRecruiter(j, user))
+  const ownedJobIds = new Set(jobs.flatMap((j) => [j.id, j._id].filter((v) => v !== undefined && v !== null).map(String)))
+  const userCompany = String(user.companyName || '').trim().toLowerCase()
+  const applications = sanitizeApplicationsList(
+    adminAll
+      ? rawApplications
+      : rawApplications.filter((a) => {
+          const jid = a.jobId ?? a.job
+          return (jid !== undefined && jid !== null && ownedJobIds.has(String(jid))) ||
+            (userCompany && String(a.company || '').trim().toLowerCase() === userCompany)
+        })
+  )
+  const appEmails = new Set(applications.flatMap((a) => [a.email, a.candidateEmail].filter(Boolean).map((e) => String(e).toLowerCase())))
+  const candidates = adminAll
+    ? rawCandidates
+    : rawCandidates.filter((c) => canRecruiterAccessCandidate(c, user, appEmails))
+  const interviews = adminAll ? rawInterviews : rawInterviews.filter((i) => doesRecordBelongToCompany(i, user))
+  const assessments = adminAll ? rawAssessments : rawAssessments.filter((a) => !a.ownerUid || doesRecordBelongToCompany(a, user))
+  const submissions = adminAll ? rawSubmissions : rawSubmissions.filter((s) => !s.companyOwnerUid || doesRecordBelongToCompany(s, user))
+  const notifications = adminAll
+    ? rawNotifications
+    : rawNotifications.filter((n) => n.recipientUid && String(n.recipientUid) === String(user.uid))
+  const campusDrives = rawCampusDrives
+
+  const enrichedJobs = jobs.map((j) => withExpiryMetadata(j))
+  const activeJobsList = enrichedJobs.filter((j) => j.effectiveStatus === 'Active')
+  const expiringSoonJobs = enrichedJobs.filter((j) => Boolean(j.expiringSoon))
   const shortlistedList = candidates.filter((c) => c.status === 'Shortlisted')
   const hiredList = candidates.filter((c) => c.status === 'Hired' || c.status === 'Selected')
   const pendingReviewList = candidates.filter((c) =>
@@ -609,10 +1222,12 @@ export async function buildRecruiterOverview() {
 
   const statusBreakdown = {
     active: activeJobsList.length,
-    paused: jobs.filter((j) => j.status === 'Paused').length,
-    draft: jobs.filter((j) => j.status === 'Draft').length,
-    expired: jobs.filter((j) => j.status === 'Expired').length,
-    closed: jobs.filter((j) => j.status === 'Closed').length
+    expiringSoon: expiringSoonJobs.length,
+    paused: enrichedJobs.filter((j) => j.effectiveStatus === 'Paused').length,
+    draft: enrichedJobs.filter((j) => j.effectiveStatus === 'Draft').length,
+    pending: enrichedJobs.filter((j) => j.effectiveStatus === 'Pending').length,
+    expired: enrichedJobs.filter((j) => j.effectiveStatus === 'Expired').length,
+    closed: enrichedJobs.filter((j) => j.effectiveStatus === 'Closed').length
   }
 
   const topJobs = [...jobs]
@@ -715,7 +1330,8 @@ export async function buildRecruiterOverview() {
 }
 
 export async function buildSeekerOverview(user = null) {
-  const [jobs, applications, interviews, assessments, notifications, resumes, alerts] = await Promise.all([
+  if (!user?.uid) throw new AppError('Authentication required.', 401)
+  const [jobs, allApps, allInterviews, assessments, allNotifs, allResumes, allAlerts] = await Promise.all([
     listCollection(Job, 'jobs'),
     listCollection(Application, 'applications'),
     listCollection(Interview, 'interviews'),
@@ -725,9 +1341,14 @@ export async function buildSeekerOverview(user = null) {
     listCollection(JobAlert, 'jobAlerts')
   ])
 
-  const profile = await getSetting(Setting, 'profile', {})
-  const savedKey = user?.uid ? `savedJobs_${user.uid}` : 'savedJobs'
-  const savedJobsIds = await getSetting(Setting, savedKey, [])
+  const applications = sanitizeApplicationsList(allApps.filter((a) => doesRecordBelongToUser(a, user)))
+  const interviews = allInterviews.filter((i) => doesRecordBelongToUser(i, user))
+  const notifications = allNotifs.filter((n) => n.recipientUid && String(n.recipientUid) === String(user.uid))
+  const resumes = allResumes.filter((r) => String(r.ownerUid) === String(user.uid))
+  const alerts = allAlerts.filter((a) => String(a.userId) === String(user.uid))
+
+  const profile = await getCandidateProfileSetting(user)
+  const savedJobsIds = await getSetting(Setting, `savedJobs_${user.uid}`, [])
 
   const checklist = [
     { key: 'contact', label: 'Contact & headline details', done: Boolean(profile.name && profile.email && profile.headline) },
@@ -756,7 +1377,7 @@ export async function buildSeekerOverview(user = null) {
     .map((s) => s.trim())
     .filter(Boolean)
 
-  const activeJobs = jobs.filter((j) => !j.status || ['active', 'open'].includes(j.status.toLowerCase()))
+  const activeJobs = jobs.map((j) => withExpiryMetadata(j)).filter((j) => isJobPubliclyVisible(j))
   const recommendedJobs = activeJobs
     .map((j) => {
       const jobSkills = (j.skills || []).map((s) => String(s).toLowerCase())

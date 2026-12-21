@@ -25,12 +25,16 @@ function getStageIndex(status = '') {
 }
 
 export default function Applications() {
-  const { jobs, apps, setApps, deleteApplication } = useOutletContext()
+  const { jobs, apps, withdrawApplication, deleteApplication } = useOutletContext()
   const [tab, setTab] = useState('All')
   const [viewMode, setViewMode] = useState('kanban') // 'kanban' | 'list'
   const [q, setQ] = useState('')
+  const [page, setPage] = useState(1)
+  const PAGE_SIZE = 8
   const [sel, setSel] = useState(null)
   const [ask, setAsk] = useState(false)
+  const [withdrawing, setWithdrawing] = useState(false)
+  const [actionError, setActionError] = useState('')
 
   const job = (a) => jobs.find((j) => j.id === a.jobId) || { title: a.role || 'Role', company: a.company || 'Company', loc: 'Remote' }
   const list = apps.filter((a) => {
@@ -39,6 +43,9 @@ export default function Applications() {
     const j = job(a)
     return matchesTab && (j.title + j.company).toLowerCase().includes(q.toLowerCase())
   })
+  const totalPages = Math.max(1, Math.ceil(list.length / PAGE_SIZE))
+  const safePage = Math.min(page, totalPages)
+  const pagedList = list.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE)
   const a = apps.find((x) => x.id === sel)
   const idx = a ? PIPELINE.indexOf(a.status) : -1
 
@@ -65,14 +72,14 @@ export default function Applications() {
 
       <Card>
         <div className="row wrap between" style={{ gap: 12 }}>
-          <Tabs items={TABS} value={tab} onChange={setTab} />
+          <Tabs items={TABS} value={tab} onChange={(next) => { setTab(next); setPage(1) }} />
           <input
             className="inline"
             type="search"
             placeholder="Search by company or role"
             aria-label="Search applications"
             value={q}
-            onChange={(e) => setQ(e.target.value)}
+            onChange={(e) => { setQ(e.target.value); setPage(1) }}
             style={{ minWidth: 240 }}
           />
         </div>
@@ -132,20 +139,31 @@ export default function Applications() {
             </div>
           )
         ) : list.length ? (
-          list.map((x) => {
-            const j = job(x)
-            return (
-              <div className="li" key={x.id}>
-                <div className="grow">
-                  <b>{j.title}</b>
-                  <div className="muted">{j.company} · {j.loc} · {x.id} · Applied {x.applied}</div>
-                  <div className="muted">Next: {x.next}</div>
+          <>
+            {pagedList.map((x) => {
+              const j = job(x)
+              return (
+                <div className="li" key={x.id}>
+                  <div className="grow">
+                    <b>{j.title}</b>
+                    <div className="muted">{j.company} · {j.loc} · {x.id} · Applied {x.applied}</div>
+                    <div className="muted">Next: {x.next}</div>
+                  </div>
+                  <Status s={x.status} />
+                  <Btn v="sm" onClick={() => { setActionError(''); setSel(x.id) }}>View details</Btn>
                 </div>
-                <Status s={x.status} />
-                <Btn v="sm" onClick={() => setSel(x.id)}>View details</Btn>
+              )
+            })}
+            {totalPages > 1 && (
+              <div className="row between items-center" style={{ marginTop: 12, fontSize: 12.5 }}>
+                <span className="muted">Page {safePage} of {totalPages}</span>
+                <div className="row" style={{ gap: 6 }}>
+                  <Btn v="sm" disabled={safePage <= 1} onClick={() => setPage(p => Math.max(1, p - 1))}>Prev</Btn>
+                  <Btn v="sm" disabled={safePage >= totalPages} onClick={() => setPage(p => Math.min(totalPages, p + 1))}>Next</Btn>
+                </div>
               </div>
-            )
-          })
+            )}
+          </>
         ) : (
           <Empty>No applications here yet. Find a job to apply.</Empty>
         )}
@@ -181,24 +199,42 @@ export default function Applications() {
                 />
               </div>
             )}
+            {actionError && <div className="rc-badge bad" role="alert">{actionError}</div>}
             {ask ? (
               <div className="row end">
                 <span>Withdraw or delete this application?</span>
-                <Btn onClick={() => setAsk(false)}>Keep it</Btn>
+                <Btn disabled={withdrawing} onClick={() => setAsk(false)}>Keep it</Btn>
                 <Btn
-                  onClick={() => {
-                    setApps(apps.map((x) => (x.id === a.id ? { ...x, status: 'Withdrawn', next: 'Withdrawn by you' } : x)))
-                    setAsk(false)
+                  disabled={withdrawing}
+                  onClick={async () => {
+                    setActionError('')
+                    setWithdrawing(true)
+                    try {
+                      if (withdrawApplication) {
+                        await withdrawApplication(a.id)
+                      }
+                      setAsk(false)
+                    } catch (err) {
+                      setActionError(err.message || 'Could not withdraw application.')
+                    } finally {
+                      setWithdrawing(false)
+                    }
                   }}
                 >
-                  Mark Withdrawn
+                  {withdrawing ? 'Withdrawing...' : 'Mark Withdrawn'}
                 </Btn>
                 <Btn
                   v="danger"
-                  onClick={() => {
-                    if (deleteApplication) deleteApplication(a.id)
-                    setSel(null)
-                    setAsk(false)
+                  disabled={withdrawing}
+                  onClick={async () => {
+                    setActionError('')
+                    try {
+                      if (deleteApplication) await deleteApplication(a.id)
+                      setSel(null)
+                      setAsk(false)
+                    } catch (err) {
+                      setActionError(err.message || 'Could not delete application.')
+                    }
                   }}
                 >
                   Delete permanently

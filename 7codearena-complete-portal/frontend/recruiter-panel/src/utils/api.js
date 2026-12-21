@@ -131,6 +131,7 @@ export const api = {
     return request(`/jobs${query ? `?${query}` : ''}`)
   },
   getAdminJobsMain: () => request('/job/admin/getalljobs'),
+  getExpiringJobs: (days = 7) => request(`/jobs/expiring?days=${days}`),
   createJobMain: (jobData) => request('/job/create', {
     method: 'POST',
     body: JSON.stringify(jobData)
@@ -147,6 +148,18 @@ export const api = {
     method: 'PUT',
     body: JSON.stringify(updates)
   }),
+  renewJob: (id, data = { expiryDurationDays: 30 }) => request(`/jobs/${id}/renew`, {
+    method: 'POST',
+    body: JSON.stringify(data)
+  }),
+  updateJobStatus: (id, status, reason = '') => request(`/jobs/${id}/status`, {
+    method: 'PATCH',
+    body: JSON.stringify({ status, reason })
+  }),
+  runAdminExpirySweep: () => request('/admin/jobs/run-expiry-sweep', {
+    method: 'POST'
+  }),
+  getAdminSchedulerStatus: () => request('/admin/jobs/scheduler-status'),
   deleteJobMain: (jobId) => request(`/job/delete/${jobId}`, {
     method: 'DELETE'
   }),

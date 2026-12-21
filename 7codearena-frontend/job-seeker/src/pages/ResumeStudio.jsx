@@ -56,6 +56,10 @@ export default function ResumeStudio() {
 
   const handleSave = async () => {
     if (!draft || !activeId) return
+    if (!String(draft.title || '').trim() || !String(draft.targetRole || '').trim()) {
+      showNotice('Resume title and target role are required.')
+      return
+    }
     setSaving(true)
     try {
       const updated = await api.updateResumeProfile(activeId, draft)
@@ -99,7 +103,9 @@ export default function ResumeStudio() {
       setActiveId(remaining[0].id)
       setDraft(remaining[0])
       showNotice('Resume profile removed.')
-    } catch {}
+    } catch (err) {
+      showNotice(`Could not delete resume profile: ${err.message}`)
+    }
   }
 
   const handleAiGenerate = async () => {
@@ -149,7 +155,7 @@ export default function ResumeStudio() {
     }
   }
 
-  const slug = profile?.publicSlug || String(profile?.name || draft?.fullName || 'aarav-mehta').toLowerCase().replace(/[^a-z0-9]+/g, '-')
+  const slug = profile?.publicSlug || String(profile?.name || draft?.fullName || 'candidate').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'candidate'
 
   return (
     <div className="rc-animate-in" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>

@@ -7,7 +7,12 @@ import userMiddleware from '../middlewares/userMiddleware.js'
 import requirePermission from '../middlewares/requirePermissionMiddleware.js'
 import upload from '../middlewares/uploadMiddleware.js'
 import { validateBody } from '../validators/validate.js'
-import { createJobSchema, updateJobSchema } from '../validators/jobValidator.js'
+import {
+  createJobSchema,
+  updateJobSchema,
+  renewJobSchema,
+  updateJobStatusSchema
+} from '../validators/jobValidator.js'
 
 const jobRouter = express.Router()
 
@@ -41,10 +46,13 @@ jobRouter.delete('/unsave/:id', userMiddleware, jobController.unsaveJobMain)
 
 // Approved Recruiter, Admin & Super Admin Routes
 jobRouter.get('/admin/getalljobs', recruiterMiddleware, requirePermission(PERMISSIONS.JOB_READ), jobController.getAllJobsForAdmin)
+jobRouter.get('/admin/expiring', recruiterMiddleware, requirePermission(PERMISSIONS.JOB_READ), jobController.getExpiringJobs)
 jobRouter.get('/admin/analytics', recruiterMiddleware, requirePermission(PERMISSIONS.JOB_READ), jobController.getAllJobsAnalytics)
 jobRouter.get('/admin/analytics/:jobId', recruiterMiddleware, requirePermission(PERMISSIONS.JOB_READ), jobController.getJobAnalytics)
 
 jobRouter.post('/create', recruiterMiddleware, requirePermission(PERMISSIONS.JOB_CREATE), validateBody(createJobSchema), jobController.createJob)
+jobRouter.post('/renew/:id', recruiterMiddleware, requirePermission(PERMISSIONS.JOB_UPDATE), validateBody(renewJobSchema), jobController.renewJob)
+jobRouter.patch('/status/:id', recruiterMiddleware, requirePermission(PERMISSIONS.JOB_UPDATE), validateBody(updateJobStatusSchema), jobController.updateJobStatus)
 jobRouter.put('/update/:jobId', recruiterMiddleware, requirePermission(PERMISSIONS.JOB_UPDATE), validateBody(updateJobSchema), jobController.updateJob)
 jobRouter.delete('/delete/:jobId', recruiterMiddleware, requirePermission(PERMISSIONS.JOB_DELETE), jobController.deleteJob)
 jobRouter.patch('/open/:id', recruiterMiddleware, requirePermission(PERMISSIONS.JOB_UPDATE), jobController.openJob)

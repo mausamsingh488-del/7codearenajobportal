@@ -7,6 +7,8 @@ const jobSchema = new Schema({
   // Legacy numeric ID preserved for existing portal links; Mongo _id also supported
   id: { type: Schema.Types.Mixed, index: true },
   createdBy: { type: Schema.Types.Mixed, index: true, default: null },
+  ownerUid: { type: String, index: true, default: null },
+  companyId: { type: Schema.Types.Mixed, index: true, default: null },
 
   // Basic Information (aligned with main platform Job model)
   title: { type: String, required: true, trim: true },
@@ -81,7 +83,12 @@ const jobSchema = new Schema({
   featured: { type: Boolean, default: false },
   verified: { type: Boolean, default: false },
   isActive: { type: Boolean, default: true, index: true },
-  status: { type: String, default: 'Active', index: true },
+  status: {
+    type: String,
+    enum: ['Draft', 'Pending', 'Active', 'Paused', 'Expired', 'Closed', 'Rejected', 'DRAFT', 'PENDING', 'ACTIVE', 'PAUSED', 'EXPIRED', 'CLOSED', 'REJECTED', 'Open'],
+    default: 'Active',
+    index: true
+  },
   approvalStatus: {
     type: String,
     enum: ['Pending', 'Approved', 'Rejected'],
@@ -91,6 +98,33 @@ const jobSchema = new Schema({
   rejectionReason: { type: String, default: '' },
   moderatedBy: { type: String, default: '' },
   moderatedAt: { type: Schema.Types.Mixed, default: null },
+
+  // Expiry & Renewal Lifecycle (stored consistently in UTC)
+  expiryDurationDays: { type: Number, enum: [15, 30, 45, 60], default: 30 },
+  expiryDate: { type: Date, default: null, index: true },
+  expiredAt: { type: Date, default: null },
+  pausedAt: { type: Date, default: null },
+  closedAt: { type: Date, default: null },
+  renewalCount: { type: Number, default: 0 },
+  renewalHistory: {
+    type: [
+      {
+        renewedAt: { type: Date, default: Date.now },
+        renewedBy: { type: String, default: '' },
+        previousExpiryDate: { type: Date, default: null },
+        newExpiryDate: { type: Date, default: null },
+        durationDays: { type: Number, default: 30 },
+        previousStatus: { type: String, default: '' },
+        nextStatus: { type: String, default: '' },
+        notes: { type: String, default: '' }
+      }
+    ],
+    default: []
+  },
+  expiryRemindersSent: {
+    threeDayReminderAt: { type: Date, default: null },
+    expiryDayReminderAt: { type: Date, default: null }
+  },
   match: { type: Number, default: 0 },
   why: { type: String, default: '' },
   companyType: { type: String, default: '' },
@@ -116,6 +150,11 @@ const jobSchema = new Schema({
 }, buildSchemaOptions('jobs'))
 
 jobSchema.index({ category: 1, workMode: 1, isActive: 1 })
+jobSchema.index({ status: 1, expiryDate: 1 })
+jobSchema.index({ isActive: 1, expiryDate: 1 })
+jobSchema.index({ createdBy: 1, status: 1, createdAt: -1 })
+jobSchema.index({ companyId: 1, status: 1, createdAt: -1 })
+jobSchema.index({ createdAt: -1 })
 
 const Job = mongoose.models.Job || mongoose.model('Job', jobSchema)
 
