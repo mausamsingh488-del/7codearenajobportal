@@ -20,6 +20,7 @@ import {
 import { loadAllJobs, updateJobRecord } from './jobService.js'
 import { loadAllApplicationsForAdmin, updateApplicationRecord } from './jobApplicationService.js'
 import { createInCollection, findByAnyId, listCollection, sameId, updateByAnyId } from './storageService.js'
+import { emitNotification } from './notificationService.js'
 import { getSchedulerStatus, runJobExpirySweep } from './jobExpiryScheduler.js'
 import {
   calculateExpiryDate,
@@ -316,6 +317,18 @@ export async function moderateAdminJob(jobId, payload = {}, actor = null, req = 
   updates.moderatedAt = new Date().toISOString()
 
   const updated = await updateJobRecord(jobId, updates, actor)
+
+  if (updated?.createdBy && (updated.status === 'Active' || updated.status === 'Rejected')) {
+    const modVerb = updated.status === 'Active' ? 'approved and published' : 'rejected'
+    await emitNotification({
+      recipientUid: updated.createdBy,
+      companyId: updated.companyId || null,
+      type: 'job_moderation',
+      jobId: updated.id ?? jobId,
+      dedupKey: `job-mod:${updated.id ?? jobId}:${updated.status}:${updated.moderatedAt}`,
+      title: `Job "${updated.title || 'Role'}" was ${modVerb}${payload.reason ? `: ${payload.reason}` : ''}`
+    }).catch(() => {})
+  }
 
   await logAdminAction({
     action: 'JOB_MODERATED',
@@ -806,17 +819,24 @@ export async function updateAdminTicket(ticketId, payload = {}, actor = null, re
   const updated = await updateByAnyId(Ticket, 'tickets', ticketId, updates)
 
   if (existing.ownerUid) {
-    try {
-      const notifs = await listCollection(Notification, 'notifications', { newest: true })
-      const maxId = notifs.reduce((m, n) => Math.max(m, Number(n.id) || 0), 0)
-      await createInCollection(Notification, 'notifications', {
-        id: maxId + 1,
-        recipientUid: existing.ownerUid,
-        title: `Support ticket ${existing.id || ticketId} updated to "${payload.status}"`,
-        read: false,
-        time: 'Just now'
-      }, { prepend: true })
-    } catch {}
+    await emitNotification({
+      recipientUid: existing.ownerUid,
+      companyId: existing.companyId || null,
+      type: 'ticket',
+      dedupKey: `ticket-status:${existing.id || ticketId}:${payload.status}:${updates.updatedAt}`,
+      title: `Support ticket ${existing.id || ticketId} updated to "${payload.status}"`,
+      email: existing.userEmail
+        ? {
+            to: existing.userEmail,
+            template: 'status_update',
+            data: {
+              entityLabel: `Support Ticket ${existing.id || ticketId}`,
+              status: payload.status,
+              details: updates.adminNotes || ''
+            }
+          }
+        : null
+    }).catch(() => {})
   }
 
   await logAdminAction({

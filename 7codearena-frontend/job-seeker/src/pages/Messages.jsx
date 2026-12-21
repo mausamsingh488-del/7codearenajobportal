@@ -79,7 +79,10 @@ export default function Messages() {
 
   useEffect(() => {
     loadData()
-    const interval = setInterval(loadData, 6000)
+    const interval = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return
+      loadData()
+    }, 12000)
     return () => clearInterval(interval)
   }, [activeThread?.id])
 
@@ -117,9 +120,11 @@ export default function Messages() {
 
   const toggleNotif = async (notif) => {
     const prev = notifications
-    setNotifications(curr => curr.map(n => n.id === notif.id ? { ...n, read: !n.read } : n))
+    const nextRead = !notif.read
+    setNotifications(curr => curr.map(n => n.id === notif.id ? { ...n, read: nextRead } : n))
     try {
-      await api.toggleNotification(notif.id)
+      if (nextRead) await api.markNotificationRead(notif.id)
+      else await api.markNotificationUnread(notif.id)
       if (setUnread) setUnread(Math.max(0, unread + (notif.read ? 1 : -1)))
     } catch (err) {
       setNotifications(prev)

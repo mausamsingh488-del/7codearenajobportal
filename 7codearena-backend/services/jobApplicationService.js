@@ -10,6 +10,8 @@ import { doesJobBelongToRecruiter, isPrivilegedAdmin } from '../utils/ownership.
 import { encryptPiiValue, maskAadhaarNumber, sanitizeApplicationPii, sanitizeApplicationsList } from '../utils/piiMasking.js'
 import { assertValidApplicationTransition } from '../utils/statusTransitions.js'
 import { logAdminAction } from '../utils/auditLogger.js'
+import { emitNotification } from './notificationService.js'
+import { saveUploadedFile } from './storage/storageAdapter.js'
 
 const STATUS_NEXT_STEP = {
   Applied: 'Wait for the employer to review',
@@ -271,20 +273,23 @@ export async function submitJobApplication({ body = {}, files = {}, user = null,
   const localApps = getLocalCollection('applications')
   const newAppId = 'APP-' + (1001 + localApps.length)
   const applicantUid = user?.uid || user?._id || null
-  const fullName = String(body.fullName || body.candidateName || user?.name || 'Aarav Mehta').trim()
-  const email = String(body.email || body.candidateEmail || user?.email || user?.emailId || 'aarav@example.com')
+  const fullName = String(body.fullName || body.candidateName || user?.name || 'Applicant').trim()
+  const email = String(body.email || body.candidateEmail || user?.email || user?.emailId || '')
     .trim()
     .toLowerCase()
 
   const uploadedResume = files?.resume?.[0]
   const uploadedPhoto = files?.currentPhoto?.[0]
-  const resumeUrl = uploadedResume
-    ? `/uploads/applications/${uploadedResume.filename}`
-    : (body.resumeUrl || '')
+  const storedResume = uploadedResume
+    ? await saveUploadedFile(uploadedResume, { kind: 'applicationResume', prefix: 'resume' })
+    : null
+  const storedPhoto = uploadedPhoto
+    ? await saveUploadedFile(uploadedPhoto, { kind: 'photo', prefix: 'photo' })
+    : null
+
+  const resumeUrl = storedResume?.fileUrl || body.resumeUrl || ''
   const resumeName = uploadedResume?.originalname || body.resumeName || body.resume || 'Master_Resume.pdf'
-  const currentPhotoUrl = uploadedPhoto
-    ? `/uploads/applications/${uploadedPhoto.filename}`
-    : (body.currentPhotoUrl || '')
+  const currentPhotoUrl = storedPhoto?.fileUrl || body.currentPhotoUrl || ''
   const currentPhotoName = uploadedPhoto?.originalname || body.currentPhoto || ''
 
   const rawAadhaar = String(body.aadhaarNumber || '').trim()
@@ -325,10 +330,14 @@ export async function submitJobApplication({ body = {}, files = {}, user = null,
     next: STATUS_NEXT_STEP.Applied,
     resume: resumeName,
     resumeUrl,
-    resumeFile: { public_id: uploadedResume?.filename || '', url: resumeUrl },
+    resumeStorageProvider: storedResume?.storageProvider || null,
+    resumeStorageKey: storedResume?.storageKey || null,
+    resumeFile: { public_id: storedResume?.storageKey || '', url: resumeUrl },
     currentPhoto: currentPhotoName,
     currentPhotoUrl,
-    currentPhotoFile: { public_id: uploadedPhoto?.filename || '', url: currentPhotoUrl },
+    photoStorageProvider: storedPhoto?.storageProvider || null,
+    photoStorageKey: storedPhoto?.storageKey || null,
+    currentPhotoFile: { public_id: storedPhoto?.storageKey || '', url: currentPhotoUrl },
     github: String(body.github || '').trim(),
     linkedin: String(body.linkedin || '').trim(),
     portfolio: String(body.portfolio || '').trim(),
@@ -356,18 +365,44 @@ export async function submitJobApplication({ body = {}, files = {}, user = null,
         { $set: { status: 'New', role: job.title } },
         { strict: false }
       ).catch(() => {})
-      await Notification.create({
-        id: Date.now(),
-        recipientUid: applicantUid || null,
-        title: `Application ${newAppId} submitted for ${job.title} at ${job.company}`,
-        read: false,
-        time: 'Just now'
-      }).catch(() => {})
     } catch {
       saveLocalCollection('applications', [newApp, ...localApps])
     }
   } else {
     saveLocalCollection('applications', [newApp, ...localApps])
+  }
+
+  if (applicantUid) {
+    await emitNotification({
+      recipientUid: applicantUid,
+      type: 'application',
+      jobId: job.id ?? job._id,
+      dedupKey: `app-apply:${newAppId}`,
+      title: `Application ${newAppId} submitted for ${job.title} at ${job.company}`,
+      email: email
+        ? {
+            to: email,
+            template: 'status_update',
+            data: {
+              recipientName: fullName,
+              entityLabel: `Application ${newAppId} (${job.title})`,
+              status: 'Applied',
+              details: `Your application to ${job.company} has been received.`
+            }
+          }
+        : null
+    }).catch(() => {})
+  }
+
+  if (job.createdBy && String(job.createdBy) !== String(applicantUid || '')) {
+    await emitNotification({
+      recipientUid: job.createdBy,
+      companyId: job.companyId || null,
+      type: 'application',
+      jobId: job.id ?? job._id,
+      dedupKey: `app-recruiter:${newAppId}`,
+      title: `New application ${newAppId}: ${fullName} applied for ${job.title}`
+    }).catch(() => {})
   }
 
   await adjustJobApplicationCount(job.id ?? job._id, 1)
@@ -569,6 +604,33 @@ export async function updateApplicationRecord(applicationId, body = {}, user = n
     }).catch(() => {})
   }
 
+  const notifyAppStatusChange = async (appRecord) => {
+    if (!cleanBody.status || !appRecord) return
+    const recipientUid = appRecord.userId || (typeof appRecord.applicant === 'string' ? appRecord.applicant : null)
+    const recipientEmail = appRecord.email || appRecord.candidateEmail || ''
+    const transitionKey = `${existing.status || 'Applied'}->${cleanBody.status}`
+    await emitNotification({
+      recipientUid,
+      companyId: appRecord.companyId || null,
+      type: 'application_status',
+      jobId: appRecord.jobId ?? appRecord.job ?? null,
+      dedupKey: `app-status:${appRecord.id || applicationId}:${transitionKey}`,
+      title: `Application ${appRecord.id || applicationId} status updated to "${cleanBody.status}"`,
+      email: recipientEmail
+        ? {
+            to: recipientEmail,
+            template: 'status_update',
+            data: {
+              recipientName: appRecord.fullName || appRecord.candidateName || 'Candidate',
+              entityLabel: `Application ${appRecord.id || applicationId} (${appRecord.role || 'Role'})`,
+              status: cleanBody.status,
+              details: appRecord.next || updates.next || ''
+            }
+          }
+        : null
+    }).catch(() => {})
+  }
+
   if (isConnected) {
     try {
       const updated = await Application.findOneAndUpdate(
@@ -578,15 +640,7 @@ export async function updateApplicationRecord(applicationId, body = {}, user = n
       ).lean()
       if (updated) {
         const cleaned = clean(updated)
-        if (cleanBody.status) {
-          await Notification.create({
-            id: Date.now(),
-            recipientUid: cleaned.userId || cleaned.applicant || null,
-            title: `Application ${cleaned.id || applicationId} status updated to "${cleanBody.status}"`,
-            read: false,
-            time: 'Just now'
-          }).catch(() => {})
-        }
+        await notifyAppStatusChange(cleaned)
         await logOverrideIfNeeded()
         return sanitizeApplicationPii(cleaned)
       }
@@ -597,6 +651,7 @@ export async function updateApplicationRecord(applicationId, body = {}, user = n
   if (index === -1) throw new AppError('Application not found.', 404)
   localApps[index] = { ...localApps[index], ...updates }
   saveLocalCollection('applications', localApps)
+  await notifyAppStatusChange(localApps[index])
   await logOverrideIfNeeded()
   return sanitizeApplicationPii(localApps[index])
 }

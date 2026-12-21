@@ -6,6 +6,7 @@ import { createInCollection, deleteByAnyId, findByAnyId, listCollection, sameId,
 import { doesRecordBelongToCompany, isPrivilegedAdmin } from '../utils/ownership.js'
 import { logAdminAction } from '../utils/auditLogger.js'
 import { getCompanyProfile } from './recruiterService.js'
+import { enqueueEmail } from './email/emailService.js'
 
 const DEFAULT_FAQS = [
   {
@@ -106,7 +107,21 @@ export async function inviteTeamMemberRecord(body = {}, user) {
     invitedByUid: user.uid,
     createdAt: new Date().toISOString()
   }
-  return createInCollection(TeamMember, 'teamMembers', member, { prepend: true })
+  const createdMember = await createInCollection(TeamMember, 'teamMembers', member, { prepend: true })
+  if (member.email) {
+    await enqueueEmail({
+      to: member.email,
+      template: 'team_invite',
+      dedupKey: `team-invite:${createdMember?.id ?? member.id}:${member.email}`,
+      data: {
+        memberName: member.name,
+        companyName: member.companyName,
+        role: member.role,
+        inviterName: user.name || 'Workspace Admin'
+      }
+    }).catch(() => {})
+  }
+  return createdMember
 }
 
 export async function updateTeamMemberRecord(id, body = {}, user) {

@@ -18,7 +18,9 @@ const jobAlertSchema = new Schema({
     default: 'daily'
   },
   channels: { type: [String], default: ['Email', 'In-App'] },
-  active: { type: Boolean, default: true }
+  active: { type: Boolean, default: true },
+  lastMatchedJobIds: { type: [String], default: [] },
+  lastNotifiedAt: { type: String, default: null }
 }, buildSchemaOptions('jobAlerts'))
 
 jobAlertSchema.index({ userId: 1, active: 1, createdAt: -1 })

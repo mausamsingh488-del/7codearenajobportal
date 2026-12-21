@@ -1395,6 +1395,26 @@
   }
 }
 
+@media (max-width: 420px) {
+  .rc-kpi-grid,
+  .rc-quick-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.rc-card,
+.rc-kpi-card,
+.rc-cand-card {
+  min-width: 0;
+}
+
+.rc-btn:focus-visible,
+.rc-icon-btn:focus-visible,
+.rc-nav-link:focus-visible {
+  outline: 2.5px solid #3A0F34;
+  outline-offset: 2px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .rc-animate-in,
   .rc-kpi-card,

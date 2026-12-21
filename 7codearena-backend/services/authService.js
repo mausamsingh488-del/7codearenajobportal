@@ -8,6 +8,7 @@ import { AppError } from '../utils/errors.js'
 import { getUserByUid, upsertUser } from '../utils/helpers.js'
 import { getPlatformSettings } from './adminService.js'
 import { isConnected } from '../config/db.js'
+import { enqueueEmail } from './email/emailService.js'
 
 export async function registerUserProfile(payload, firebaseUser = null, req = null) {
   const {
@@ -117,6 +118,21 @@ export async function registerUserProfile(payload, firebaseUser = null, req = nu
     success: true,
     metadata: { role: finalRole, status: finalStatus }
   })
+
+  if (cleanEmail) {
+    await enqueueEmail({
+      recipientUid: uid,
+      to: cleanEmail,
+      template: 'verification',
+      unsubscribeOverride: true,
+      dedupKey: `auth-verify:${uid}`,
+      data: {
+        recipientName: name || 'User',
+        targetName: resolvedCompanyName || cleanEmail,
+        status: firebaseUser?.email_verified ? 'Verified' : 'Pending Verification'
+      }
+    }).catch(() => {})
+  }
 
   return userDoc
 }

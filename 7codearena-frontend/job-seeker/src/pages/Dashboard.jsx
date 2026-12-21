@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
+import { useAuth } from '../context/AuthContext.jsx'
 import { api } from '../utils/api.js'
 import { RIcon } from '../components/recruiter/RecruiterIcons.jsx'
 
@@ -16,6 +17,7 @@ const STATUS_BADGE = {
 
 export default function Dashboard() {
   const { jobs = [], apps = [], saved = [], toggleSave, profile, interviews: ctxInterviews = [] } = useOutletContext() || {}
+  const { currentUser, userProfile } = useAuth() || {}
   const [overview, setOverview] = useState(null)
   const [overviewError, setOverviewError] = useState('')
   const [loading, setLoading] = useState(Boolean(api.getAuthToken?.()))
@@ -39,7 +41,10 @@ export default function Dashboard() {
 
   useEffect(() => {
     loadOverview()
-    const timer = setInterval(loadOverview, 12000)
+    const timer = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return
+      loadOverview()
+    }, 30000)
     return () => clearInterval(timer)
   }, [loadOverview])
 
@@ -62,16 +67,29 @@ export default function Dashboard() {
   ]
   const localCompletion = Math.round((localChecklist.filter(i => i.done).length / localChecklist.length) * 100)
 
-  const prof = overview?.profileSummary || {
-    name: profile?.name || 'Candidate',
-    headline: profile?.headline || 'Software Engineer',
-    college: profile?.education?.college || '',
-    skills: Array.isArray(profile?.skills) ? profile.skills : [],
-    completion: localCompletion,
-    checklist: localChecklist,
-    resumeScore: 0,
-    resumesCount: 0
-  }
+  const pickRealName = (...vals) =>
+    vals
+      .map((v) => String(v || '').trim())
+      .find((v) => v && !['user', 'candidate'].includes(v.toLowerCase())) || ''
+
+  const emailFallback = String(profile?.email || userProfile?.email || currentUser?.email || '').split('@')[0]
+  const resolvedName =
+    pickRealName(overview?.profileSummary?.name, profile?.name, userProfile?.name, currentUser?.displayName, emailFallback) ||
+    'Job Seeker'
+
+  const prof = overview?.profileSummary
+    ? { ...overview.profileSummary, name: pickRealName(overview.profileSummary.name) || resolvedName }
+    : {
+        name: resolvedName,
+        headline: profile?.headline || 'Software Engineer',
+        college: profile?.education?.college || '',
+        skills: Array.isArray(profile?.skills) ? profile.skills : [],
+        completion: localCompletion,
+        checklist: localChecklist,
+        resumeScore: hasSkills || hasLinks || hasContact ? Math.min(100, (hasContact ? 15 : 0) + (hasSkills ? 20 : 0) + (hasLinks ? 15 : 0)) : null,
+        hasResumeData: Boolean(hasSkills || hasLinks || hasContact),
+        resumesCount: 0
+      }
 
   const appStats = overview?.applicationStats || {
     total: apps.length,
@@ -135,9 +153,11 @@ export default function Dashboard() {
     },
     {
       label: 'Resume Score',
-      value: `${prof.resumeScore}%`,
-      note: `${prof.resumesCount || 0} uploaded`,
-      tone: prof.resumeScore >= 70 ? 'ok' : 'warn',
+      value: prof.hasResumeData === false || prof.resumeScore === null || prof.resumeScore === undefined ? '—' : `${prof.resumeScore}%`,
+      note: prof.hasResumeData === false || prof.resumeScore === null || prof.resumeScore === undefined
+        ? 'Add resume or skills'
+        : `${prof.resumesCount || 0} uploaded`,
+      tone: (prof.resumeScore || 0) >= 70 ? 'ok' : 'warn',
       icon: 'layers',
       to: '/documents'
     },

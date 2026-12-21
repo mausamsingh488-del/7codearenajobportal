@@ -42,6 +42,8 @@ const companySchema = new Schema({
   }
 }, buildSchemaOptions('companies'))
 
+companySchema.index({ ownerUid: 1, status: 1 })
+companySchema.index({ verified: 1, status: 1, createdAt: -1 })
 companySchema.index({ createdAt: -1 })
 
 const Company = mongoose.models.Company || mongoose.model('Company', companySchema)

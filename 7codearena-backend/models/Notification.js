@@ -10,7 +10,7 @@ const notificationSchema = new Schema({
   targetRole: { type: String, default: null, index: true },
   type: { type: String, default: 'general' },
   jobId: { type: Schema.Types.Mixed, default: null },
-  dedupKey: { type: String, index: true, default: null },
+  dedupKey: { type: String, default: null },
   title: { type: String, required: true },
   read: { type: Boolean, default: false, index: true },
   time: { type: String, default: 'Just now' }
@@ -18,6 +18,7 @@ const notificationSchema = new Schema({
 
 notificationSchema.index({ recipientUid: 1, read: 1, createdAt: -1 })
 notificationSchema.index({ companyId: 1, createdAt: -1 })
+notificationSchema.index({ dedupKey: 1 }, { sparse: true })
 
 const Notification = mongoose.models.Notification || mongoose.model('Notification', notificationSchema)
 

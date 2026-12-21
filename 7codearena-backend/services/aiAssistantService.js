@@ -1,6 +1,9 @@
-import { Application, Candidate, Interview, Job, Setting, Submission } from '../models/index.js'
+import { Application, Candidate, Interview, Job, Resume, ResumeProfile, Setting, Submission } from '../models/index.js'
 import { isConnected } from '../config/db.js'
 import { cleanAll, getLocalCollection, getSetting } from '../utils/helpers.js'
+import { isJobPubliclyVisible, withExpiryMetadata } from '../utils/jobExpiry.js'
+import { listCollection } from './storageService.js'
+import { getLlmAdapterStatus } from './ai/llmAdapter.js'
 
 const KNOWN_SKILLS = [
   'react', 'node.js', 'node', 'javascript', 'typescript', 'python', 'java',
@@ -51,7 +54,107 @@ async function loadAuthorizedDataset() {
   }
 }
 
+export async function computeSeekerRuleBasedAts(user = null) {
+  const llm = getLlmAdapterStatus()
+  if (!user?.uid) {
+    return {
+      engine: 'rule-based',
+      llm,
+      hasResumeData: false,
+      atsScore: null,
+      strongSkills: [],
+      missingKeywords: [],
+      explanation: 'Sign in and add profile skills or upload a resume to calculate your rule-based ATS score.'
+    }
+  }
+
+  const [profile, resumesAll, resumeProfilesAll, rawJobs] = await Promise.all([
+    getSetting(Setting, `profile_${user.uid}`, null),
+    listCollection(Resume, 'resumes', { newest: false }),
+    listCollection(ResumeProfile, 'resumeProfiles', { newest: true }),
+    listCollection(Job, 'jobs', { newest: false })
+  ])
+
+  const resumes = resumesAll.filter((r) => String(r.ownerUid) === String(user.uid))
+  const resumeProfiles = resumeProfilesAll.filter((p) => String(p.ownerUid || p.userId) === String(user.uid))
+
+  const profileSkills = Array.isArray(profile?.skills) ? profile.skills : []
+  const roleSkills = resumeProfiles.flatMap((p) => (Array.isArray(p.skills) ? p.skills : []))
+  const combinedSkills = [...new Set([...profileSkills, ...roleSkills].map((s) => String(s).trim()).filter(Boolean))]
+  const hasProjects = Array.isArray(profile?.projects) && profile.projects.length > 0
+  const hasContact = Boolean(profile?.name && profile?.email && profile?.headline)
+
+  if (resumes.length === 0 && resumeProfiles.length === 0 && combinedSkills.length === 0 && !hasProjects) {
+    return {
+      engine: 'rule-based',
+      llm,
+      hasResumeData: false,
+      atsScore: null,
+      strongSkills: [],
+      missingKeywords: [],
+      explanation: 'No resume or skill profile found yet. Upload a resume or add skills in My Profile to compute your rule-based ATS score.'
+    }
+  }
+
+  let score = 0
+  const reasons = []
+  if (resumes.length > 0) {
+    score += 35
+    reasons.push(`${resumes.length} resume uploaded (+35)`)
+  } else if (resumeProfiles.length > 0) {
+    score += 20
+    reasons.push('Resume Studio profile configured (+20)')
+  }
+  if (hasContact) {
+    score += 15
+    reasons.push('complete contact & headline (+15)')
+  }
+  if (combinedSkills.length >= 4) {
+    score += 20
+    reasons.push(`${combinedSkills.length} verified skills (+20)`)
+  } else if (combinedSkills.length > 0) {
+    score += 10
+    reasons.push(`${combinedSkills.length} skill(s) listed (+10)`)
+  }
+  if (hasProjects || resumeProfiles.some((p) => Array.isArray(p.projects) && p.projects.length > 0)) {
+    score += 15
+    reasons.push('project experience listed (+15)')
+  }
+  if (profile?.links?.github || profile?.links?.portfolio || profile?.links?.linkedin) {
+    score += 15
+    reasons.push('GitHub/LinkedIn portfolio links (+15)')
+  }
+
+  const publicJobs = rawJobs.map((j) => withExpiryMetadata(j)).filter((j) => isJobPubliclyVisible(j))
+  const lowerUserSkills = combinedSkills.map((s) => s.toLowerCase())
+  const demandFreq = new Map()
+  for (const job of publicJobs) {
+    for (const sk of job.skills || []) {
+      const low = String(sk).toLowerCase()
+      if (!lowerUserSkills.some((u) => u === low || u.includes(low) || low.includes(u))) {
+        demandFreq.set(sk, (demandFreq.get(sk) || 0) + 1)
+      }
+    }
+  }
+  const missingKeywords = Array.from(demandFreq.entries())
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 5)
+    .map(([skill]) => skill)
+
+  return {
+    engine: 'rule-based',
+    llm,
+    hasResumeData: true,
+    atsScore: Math.min(100, score),
+    strongSkills: combinedSkills.slice(0, 8),
+    missingKeywords,
+    explanation: `Rule-based ATS score computed from real profile & resume data: ${reasons.join(', ')}.`
+  }
+}
+
 export async function runHiringAssistantPrompt(prompt) {
+  const llm = getLlmAdapterStatus()
+  const baseResponse = (payload) => ({ engine: 'rule-based', llm, ...payload })
   const lower = String(prompt || '').toLowerCase()
   const { jobs, candidates, applications, submissions, interviews, company } = await loadAuthorizedDataset()
 
@@ -65,7 +168,7 @@ export async function runHiringAssistantPrompt(prompt) {
     const mentionedRole = activeJobs.find((j) => lower.includes((j.title || '').toLowerCase()))
     const targetTitle = mentionedRole?.title || (lower.includes('react') ? 'Frontend React Engineer' : lower.includes('backend') ? 'Backend Node.js Engineer' : 'Full Stack Software Engineer')
     const stack = mentionedRole?.skills || ['React', 'Node.js', 'TypeScript', 'MongoDB', 'REST APIs']
-    return {
+    return baseResponse({
       intent: 'generate_jd',
       title: `Generated Job Description: ${targetTitle}`,
       summary: `Drafted for ${company.name || 'your company'} grounded in your active stack (${stack.join(', ')}).`,
@@ -81,13 +184,13 @@ export async function runHiringAssistantPrompt(prompt) {
         ],
         eligibility: mentionedRole?.elig || 'B.Tech / B.E. or equivalent · Min 7.0 CGPA'
       }
-    }
+    })
   }
 
   if (lower.includes('interview question') || lower.includes('questions for')) {
     const matchedSkills = KNOWN_SKILLS.filter((skill) => lower.includes(skill))
     const focusStack = matchedSkills.length ? matchedSkills.join(', ') : (activeJobs[0]?.skills || ['React', 'Node.js']).join(', ')
-    return {
+    return baseResponse({
       intent: 'interview_questions',
       title: `Recommended Technical Interview Questions (${focusStack})`,
       summary: 'Tailored to your live roles and assessment benchmarks.',
@@ -97,13 +200,13 @@ export async function runHiringAssistantPrompt(prompt) {
         'How do you design idempotent REST APIs and handle validation/error boundaries gracefully?',
         'Live coding: Write and test an efficient function with edge-case coverage inside 7CodeArena IDE.'
       ]
-    }
+    })
   }
 
   if (lower.includes('waiting for review') || lower.includes('pending review') || lower.includes('summarize')) {
     const pending = candidates.filter((c) => ['new', 'under review', 'pending'].includes((c.status || '').toLowerCase()))
     const shortlisted = candidates.filter((c) => c.status === 'Shortlisted')
-    return {
+    return baseResponse({
       intent: 'application_summary',
       title: 'Live Applications & Pending Review Summary',
       summary: `${candidates.length} candidates tracked, ${pending.length} awaiting review, ${shortlisted.length} shortlisted, ${interviews.length} interviews scheduled.`,
@@ -118,7 +221,7 @@ export async function runHiringAssistantPrompt(prompt) {
         reason: `Status is "${c.status}" · ${c.college || 'Verified applicant'} · AI Match ${c.ai}%`
       })),
       recentPortalApplications: applications.slice(0, 5)
-    }
+    })
   }
 
   const limitMatch = lower.match(/\b(\d+)\b/)
@@ -174,12 +277,12 @@ export async function runHiringAssistantPrompt(prompt) {
     .sort((a, b) => b.relevance - a.relevance)
     .slice(0, limit)
 
-  return {
+  return baseResponse({
     intent: 'candidate_recommendations',
     title: requestedSkills.length ? `Top Authorized Matches (${requestedSkills.join(', ')})` : 'Strongest Authorized Candidates in Pipeline',
     summary: scoredCandidates.length
-      ? `Ranked ${scoredCandidates.length} real candidate(s) from MongoDB using verified skill scores and coding assessments.`
+      ? `Ranked ${scoredCandidates.length} real candidate(s) from database using verified skill scores and coding assessments (rule-based engine).`
       : 'No exact database matches found for that specific filter. Try broadening your skills or experience criteria.',
     candidates: scoredCandidates
-  }
+  })
 }

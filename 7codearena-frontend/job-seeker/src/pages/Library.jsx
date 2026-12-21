@@ -87,9 +87,13 @@ export function Documents() {
     }
   }
 
-  const handlePreview = (item) => {
+  const handlePreview = async (item) => {
     if (item.fileUrl) {
-      window.open(`${API_ORIGIN}${item.fileUrl}`, '_blank', 'noopener,noreferrer')
+      try {
+        await api.downloadAuthorizedFile(item.fileUrl)
+      } catch (err) {
+        notify(err.message || 'Could not preview resume file.')
+      }
     } else {
       notify('Upload a new PDF/DOCX file to preview it directly in browser.')
     }

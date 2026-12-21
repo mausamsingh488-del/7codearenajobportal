@@ -1,55 +1,45 @@
-import fs from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import multer from 'multer'
+import { validateUploadForKind } from '../services/storage/storageAdapter.js'
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url))
-export const APPLICATIONS_UPLOAD_DIR = path.join(__dirname, '..', 'uploads', 'applications')
-
-fs.mkdirSync(APPLICATIONS_UPLOAD_DIR, { recursive: true })
-
-const storage = multer.diskStorage({
-  destination: (_req, _file, cb) => {
-    cb(null, APPLICATIONS_UPLOAD_DIR)
-  },
-  filename: (_req, file, cb) => {
-    const ext = path.extname(file.originalname || '').toLowerCase().replace(/[^a-z0-9.]/g, '')
-    const base = path
-      .basename(file.originalname || 'file', path.extname(file.originalname || ''))
-      .replace(/[^a-zA-Z0-9_-]/g, '_')
-      .slice(0, 40)
-    cb(null, `${file.fieldname}-${Date.now()}-${base}${ext}`)
-  }
-})
-
-const MAX_PHOTO_SIZE = 2 * 1024 * 1024 // 2 MB max for currentPhoto
 const RESUME_EXTS = new Set(['.pdf', '.doc', '.docx', '.txt'])
-const PHOTO_EXTS = new Set(['.jpg', '.jpeg', '.png', '.webp'])
+const IMAGE_EXTS = new Set(['.jpg', '.jpeg', '.png', '.webp'])
 
-function fileFilter(_req, file, cb) {
+function resolveFieldKind(fieldname, reqPath = '') {
+  if (fieldname === 'currentPhoto' || fieldname === 'photo') return 'photo'
+  if (fieldname === 'logo') return 'logo'
+  if (fieldname === 'resume') {
+    return String(reqPath).includes('/application') ? 'applicationResume' : 'resume'
+  }
+  return null
+}
+
+function fileFilter(req, file, cb) {
+  const kind = resolveFieldKind(file.fieldname, req.originalUrl || req.baseUrl || '')
+  if (!kind) {
+    return cb(new Error(`Unexpected upload field: ${file.fieldname}`))
+  }
   const ext = path.extname(file.originalname || '').toLowerCase()
-  if (file.fieldname === 'resume') {
-    if (RESUME_EXTS.has(ext) || file.mimetype === 'application/pdf' || file.mimetype.includes('word')) {
+  const mime = String(file.mimetype || '').toLowerCase()
+
+  if (kind === 'resume' || kind === 'applicationResume') {
+    if (RESUME_EXTS.has(ext) || mime === 'application/pdf' || mime.includes('word') || mime === 'text/plain') {
       return cb(null, true)
     }
-    return cb(new Error('Invalid resume format. Please upload PDF, DOC, or DOCX.'))
+    return cb(new Error('Invalid resume format. Please upload PDF, DOC, DOCX, or TXT.'))
   }
 
-  if (file.fieldname === 'currentPhoto') {
-    if (PHOTO_EXTS.has(ext) || file.mimetype.startsWith('image/')) {
-      return cb(null, true)
-    }
-    return cb(new Error('Invalid photo format. Please upload JPG, PNG, or WEBP.'))
+  if (IMAGE_EXTS.has(ext) || ['image/jpeg', 'image/png', 'image/webp'].includes(mime)) {
+    return cb(null, true)
   }
-
-  return cb(new Error(`Unexpected upload field: ${file.fieldname}`))
+  return cb(new Error('Invalid image format. Please upload JPG, PNG, or WEBP.'))
 }
 
 const multerInstance = multer({
-  storage,
+  storage: multer.memoryStorage(),
   fileFilter,
   limits: {
-    fileSize: 5 * 1024 * 1024, // 5 MB max for resume (photo checked at 2 MB below)
+    fileSize: 5 * 1024 * 1024, // 5 MB max for resume; 2 MB checked per category below
     files: 2
   }
 })
@@ -66,12 +56,18 @@ const upload = {
         if (err) {
           return res.status(400).json({ success: false, error: err.message || 'File upload failed' })
         }
-        const photo = req.files?.currentPhoto?.[0]
-        if (photo && photo.size > MAX_PHOTO_SIZE) {
-          fs.unlink(photo.path, () => {})
-          return res.status(400).json({ success: false, error: 'Current photo must be 2 MB or less.' })
+        try {
+          const filesObj = req.files || {}
+          for (const [fieldname, fileArr] of Object.entries(filesObj)) {
+            const kind = resolveFieldKind(fieldname, req.originalUrl || req.baseUrl || '')
+            for (const f of fileArr || []) {
+              if (kind) validateUploadForKind(f, kind)
+            }
+          }
+          next()
+        } catch (valErr) {
+          return res.status(valErr.statusCode || 400).json({ success: false, error: valErr.message })
         }
-        next()
       })
     }
   }

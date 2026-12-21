@@ -2,7 +2,7 @@ import { Router } from 'express'
 import path from 'node:path'
 import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { getOverview } from '../controllers/systemController.js'
+import { getHealthStatus, getOverview } from '../controllers/systemController.js'
 import { getPlatformSettings } from '../services/adminService.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -10,7 +10,9 @@ const zipFile = path.resolve(__dirname, '../7codearena-upgraded-fullstack.zip')
 
 const router = Router()
 
-router.get(['/', '/api', '/api/', '/api/health'], getOverview)
+router.get('/health', getHealthStatus)
+router.get('/api/health', getHealthStatus)
+router.get(['/', '/api', '/api/'], getOverview)
 router.get('/api/platform-status', async (_req, res, next) => {
   try {
     const settings = await getPlatformSettings()

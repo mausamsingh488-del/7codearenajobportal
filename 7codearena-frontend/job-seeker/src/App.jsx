@@ -1,40 +1,61 @@
-import { useState, useEffect } from 'react'
+import { Suspense, lazy, useState, useEffect } from 'react'
 import { Routes, Route } from 'react-router-dom'
+import ErrorBoundary from './components/ErrorBoundary.jsx'
 import Layout from './components/Layout.jsx'
 import ProtectedRoute from './components/ProtectedRoute.jsx'
 import { useAuth } from './context/AuthContext.jsx'
 import { api, getAuthToken } from './utils/api.js'
 
-// Seeker Pages
-import Dashboard from './pages/Dashboard.jsx'
-import Profile from './pages/Profile.jsx'
-import ResumeStudio from './pages/ResumeStudio.jsx'
-import PublicProfile from './pages/PublicProfile.jsx'
-import { FindJobs, SavedJobs } from './pages/Jobs.jsx'
-import JobDetail from './pages/JobDetail.jsx'
-import Companies from './pages/Companies.jsx'
-import SmartMatches from './pages/SmartMatches.jsx'
-import JobAlerts from './pages/JobAlerts.jsx'
-import SalaryAndReviews from './pages/SalaryAndReviews.jsx'
-import Applications from './pages/Applications.jsx'
-import { Interviews } from './pages/Hiring.jsx'
-import { Documents, Certificates } from './pages/Library.jsx'
-import Messages from './pages/Messages.jsx'
-import { Guidance, Settings, Help } from './pages/More.jsx'
-import Referrals from './pages/Referrals.jsx'
+// Lazy-loaded Seeker & Public Pages (code-split routes for faster initial load)
+const Dashboard = lazy(() => import('./pages/Dashboard.jsx'))
+const Profile = lazy(() => import('./pages/Profile.jsx'))
+const ResumeStudio = lazy(() => import('./pages/ResumeStudio.jsx'))
+const PublicProfile = lazy(() => import('./pages/PublicProfile.jsx'))
+const FindJobs = lazy(() => import('./pages/Jobs.jsx').then((m) => ({ default: m.FindJobs })))
+const SavedJobs = lazy(() => import('./pages/Jobs.jsx').then((m) => ({ default: m.SavedJobs })))
+const JobDetail = lazy(() => import('./pages/JobDetail.jsx'))
+const Companies = lazy(() => import('./pages/Companies.jsx'))
+const SmartMatches = lazy(() => import('./pages/SmartMatches.jsx'))
+const JobAlerts = lazy(() => import('./pages/JobAlerts.jsx'))
+const SalaryAndReviews = lazy(() => import('./pages/SalaryAndReviews.jsx'))
+const Applications = lazy(() => import('./pages/Applications.jsx'))
+const Interviews = lazy(() => import('./pages/Hiring.jsx').then((m) => ({ default: m.Interviews })))
+const Documents = lazy(() => import('./pages/Library.jsx').then((m) => ({ default: m.Documents })))
+const Certificates = lazy(() => import('./pages/Library.jsx').then((m) => ({ default: m.Certificates })))
+const Messages = lazy(() => import('./pages/Messages.jsx'))
+const Guidance = lazy(() => import('./pages/More.jsx').then((m) => ({ default: m.Guidance })))
+const Settings = lazy(() => import('./pages/More.jsx').then((m) => ({ default: m.Settings })))
+const Help = lazy(() => import('./pages/More.jsx').then((m) => ({ default: m.Help })))
+const Referrals = lazy(() => import('./pages/Referrals.jsx'))
+const NotFound = lazy(() => import('./pages/NotFound.jsx'))
 
-// Recruiter Pages
-import RecruiterDashboard from './pages/recruiter/Dashboard.jsx'
-import PostJob from './pages/recruiter/PostJob.jsx'
-import ManageJobs from './pages/recruiter/ManageJobs.jsx'
-import Applicants from './pages/recruiter/Applicants.jsx'
-import FindCandidates from './pages/recruiter/FindCandidates.jsx'
-import TalentPool from './pages/recruiter/TalentPool.jsx'
-import CampusHiring from './pages/recruiter/CampusHiring.jsx'
-import SuperAdmin from './pages/recruiter/SuperAdmin.jsx'
-import { Shortlisted, Interviews as RecruiterInterviews } from './pages/recruiter/Pipeline.jsx'
-import { Assessments as RecruiterAssessments, Messages as RecruiterMessages } from './pages/recruiter/Tools.jsx'
-import { Company, Analytics, TeamMembers, Subscription, Settings as RecruiterSettings, Help as RecruiterHelp } from './pages/recruiter/Admin.jsx'
+// Lazy-loaded Recruiter & Admin Pages
+const RecruiterDashboard = lazy(() => import('./pages/recruiter/Dashboard.jsx'))
+const PostJob = lazy(() => import('./pages/recruiter/PostJob.jsx'))
+const ManageJobs = lazy(() => import('./pages/recruiter/ManageJobs.jsx'))
+const Applicants = lazy(() => import('./pages/recruiter/Applicants.jsx'))
+const FindCandidates = lazy(() => import('./pages/recruiter/FindCandidates.jsx'))
+const TalentPool = lazy(() => import('./pages/recruiter/TalentPool.jsx'))
+const CampusHiring = lazy(() => import('./pages/recruiter/CampusHiring.jsx'))
+const SuperAdmin = lazy(() => import('./pages/recruiter/SuperAdmin.jsx'))
+const Shortlisted = lazy(() => import('./pages/recruiter/Pipeline.jsx').then((m) => ({ default: m.Shortlisted })))
+const RecruiterInterviews = lazy(() => import('./pages/recruiter/Pipeline.jsx').then((m) => ({ default: m.Interviews })))
+const RecruiterAssessments = lazy(() => import('./pages/recruiter/Tools.jsx').then((m) => ({ default: m.Assessments })))
+const RecruiterMessages = lazy(() => import('./pages/recruiter/Tools.jsx').then((m) => ({ default: m.Messages })))
+const Company = lazy(() => import('./pages/recruiter/Admin.jsx').then((m) => ({ default: m.Company })))
+const Analytics = lazy(() => import('./pages/recruiter/Admin.jsx').then((m) => ({ default: m.Analytics })))
+const TeamMembers = lazy(() => import('./pages/recruiter/Admin.jsx').then((m) => ({ default: m.TeamMembers })))
+const Subscription = lazy(() => import('./pages/recruiter/Admin.jsx').then((m) => ({ default: m.Subscription })))
+const RecruiterSettings = lazy(() => import('./pages/recruiter/Admin.jsx').then((m) => ({ default: m.Settings })))
+const RecruiterHelp = lazy(() => import('./pages/recruiter/Admin.jsx').then((m) => ({ default: m.Help })))
+
+function RouteLoadingFallback() {
+  return (
+    <div className="rc-card" role="status" aria-live="polite" style={{ padding: 28, textAlign: 'center' }}>
+      <p className="muted" style={{ margin: 0 }}>Loading workspace...</p>
+    </div>
+  )
+}
 
 export default function App() {
   const { currentUser, isRecruiter } = useAuth()
@@ -77,7 +98,7 @@ export default function App() {
       if (st.status === 'fulfilled') setStats(st.value)
       if (ints.status === 'fulfilled' && Array.isArray(ints.value)) setInterviews(ints.value)
     } catch (err) {
-      console.warn('Sync load warning:', err)
+      console.warn('Sync load warning:', err?.message || 'Unable to sync')
     } finally {
       setInitialLoading(false)
     }
@@ -94,7 +115,11 @@ export default function App() {
       setUnread(0)
     }
     loadData()
-    const interval = setInterval(loadData, 4000)
+    // Refresh gently every 30s only while tab is visible (avoids needless background traffic)
+    const interval = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return
+      loadData()
+    }, 30000)
     return () => clearInterval(interval)
   }, [currentUser?.uid, isRecruiter])
 
@@ -113,7 +138,7 @@ export default function App() {
       return res
     } catch (err) {
       setSaved(prevSaved)
-      console.error('Save job error:', err)
+      console.error('Save job error:', err?.message || 'Save failed')
       throw err
     }
   }
@@ -176,7 +201,7 @@ export default function App() {
   const deleteApplication = async (applicationId) => {
     setApps(prev => prev.filter(a => a.id !== applicationId))
     if (getAuthToken()) {
-      await api.deleteMyApplication(applicationId).catch(err => console.error('Delete application error:', err))
+      await api.deleteMyApplication(applicationId).catch(err => console.error('Delete application error:', err?.message || 'Delete failed'))
     }
     loadData()
   }
@@ -237,60 +262,65 @@ export default function App() {
   }
 
   return (
-    <Routes>
-      <Route element={<Layout ctx={ctx} />}>
-        {/* =========================================
-            JOB SEEKER ROUTES
-            ========================================= */}
-        <Route index element={<Dashboard />} />
-        <Route path="explore" element={<FindJobs />} />
-        <Route path="dashboard" element={<Dashboard />} />
-        <Route path="profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
-        <Route path="resume-studio" element={<ProtectedRoute><ResumeStudio /></ProtectedRoute>} />
-        <Route path="portfolio" element={<PublicProfile />} />
-        <Route path="u/:slug" element={<PublicProfile />} />
-        <Route path="jobs" element={<FindJobs />} />
-        <Route path="jobs/:jobId" element={<JobDetail />} />
-        <Route path="companies" element={<Companies />} />
-        <Route path="companies/:slug" element={<Companies />} />
-        <Route path="smart-matches" element={<SmartMatches />} />
-        <Route path="job-alerts" element={<ProtectedRoute><JobAlerts /></ProtectedRoute>} />
-        <Route path="salary-insights" element={<SalaryAndReviews />} />
-        <Route path="saved" element={<ProtectedRoute><SavedJobs /></ProtectedRoute>} />
-        <Route path="applications" element={<ProtectedRoute><Applications /></ProtectedRoute>} />
-        <Route path="interviews" element={<ProtectedRoute><Interviews /></ProtectedRoute>} />
-        <Route path="referrals" element={<ProtectedRoute><Referrals /></ProtectedRoute>} />
-        <Route path="documents" element={<ProtectedRoute><Documents /></ProtectedRoute>} />
-        <Route path="certificates" element={<ProtectedRoute><Certificates /></ProtectedRoute>} />
-        <Route path="messages" element={<ProtectedRoute><Messages /></ProtectedRoute>} />
-        <Route path="guidance" element={<Guidance />} />
-        <Route path="settings" element={<ProtectedRoute><Settings /></ProtectedRoute>} />
-        <Route path="help" element={<Help />} />
+    <ErrorBoundary>
+      <Suspense fallback={<RouteLoadingFallback />}>
+        <Routes>
+          <Route element={<Layout ctx={ctx} />}>
+            {/* =========================================
+                JOB SEEKER ROUTES
+                ========================================= */}
+            <Route index element={<Dashboard />} />
+            <Route path="explore" element={<FindJobs />} />
+            <Route path="dashboard" element={<Dashboard />} />
+            <Route path="profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
+            <Route path="resume-studio" element={<ProtectedRoute><ResumeStudio /></ProtectedRoute>} />
+            <Route path="portfolio" element={<PublicProfile />} />
+            <Route path="u/:slug" element={<PublicProfile />} />
+            <Route path="jobs" element={<FindJobs />} />
+            <Route path="jobs/:jobId" element={<JobDetail />} />
+            <Route path="companies" element={<Companies />} />
+            <Route path="companies/:slug" element={<Companies />} />
+            <Route path="smart-matches" element={<SmartMatches />} />
+            <Route path="job-alerts" element={<ProtectedRoute><JobAlerts /></ProtectedRoute>} />
+            <Route path="salary-insights" element={<SalaryAndReviews />} />
+            <Route path="saved" element={<ProtectedRoute><SavedJobs /></ProtectedRoute>} />
+            <Route path="applications" element={<ProtectedRoute><Applications /></ProtectedRoute>} />
+            <Route path="interviews" element={<ProtectedRoute><Interviews /></ProtectedRoute>} />
+            <Route path="referrals" element={<ProtectedRoute><Referrals /></ProtectedRoute>} />
+            <Route path="documents" element={<ProtectedRoute><Documents /></ProtectedRoute>} />
+            <Route path="certificates" element={<ProtectedRoute><Certificates /></ProtectedRoute>} />
+            <Route path="messages" element={<ProtectedRoute><Messages /></ProtectedRoute>} />
+            <Route path="guidance" element={<Guidance />} />
+            <Route path="settings" element={<ProtectedRoute><Settings /></ProtectedRoute>} />
+            <Route path="help" element={<Help />} />
 
-        {/* =========================================
-            RECRUITER ROUTES
-            ========================================= */}
-        <Route path="recruiter" element={<ProtectedRoute allowedRoles={['recruiter', 'admin', 'superadmin']}><RecruiterDashboard basePath="/recruiter" /></ProtectedRoute>} />
-        <Route path="recruiter/dashboard" element={<ProtectedRoute allowedRoles={['recruiter', 'admin', 'superadmin']}><RecruiterDashboard basePath="/recruiter" /></ProtectedRoute>} />
-        <Route path="recruiter/post-job" element={<ProtectedRoute allowedRoles={['recruiter', 'admin', 'superadmin']} requireApproved><PostJob /></ProtectedRoute>} />
-        <Route path="recruiter/jobs" element={<ProtectedRoute allowedRoles={['recruiter', 'admin', 'superadmin']} requireApproved><ManageJobs /></ProtectedRoute>} />
-        <Route path="recruiter/applicants" element={<ProtectedRoute allowedRoles={['recruiter', 'admin', 'superadmin']} requireApproved><Applicants /></ProtectedRoute>} />
-        <Route path="recruiter/shortlisted" element={<ProtectedRoute allowedRoles={['recruiter', 'admin', 'superadmin']} requireApproved><Shortlisted /></ProtectedRoute>} />
-        <Route path="recruiter/find-candidates" element={<ProtectedRoute allowedRoles={['recruiter', 'admin', 'superadmin']} requireApproved><FindCandidates basePath="/recruiter" /></ProtectedRoute>} />
-        <Route path="recruiter/talent-pool" element={<ProtectedRoute allowedRoles={['recruiter', 'admin', 'superadmin']} requireApproved><TalentPool /></ProtectedRoute>} />
-        <Route path="recruiter/campus-hiring" element={<ProtectedRoute allowedRoles={['recruiter', 'admin', 'superadmin']} requireApproved><CampusHiring /></ProtectedRoute>} />
-        <Route path="recruiter/interviews" element={<ProtectedRoute allowedRoles={['recruiter', 'admin', 'superadmin']} requireApproved><RecruiterInterviews /></ProtectedRoute>} />
-        <Route path="recruiter/assessments" element={<ProtectedRoute allowedRoles={['recruiter', 'admin', 'superadmin']} requireApproved><RecruiterAssessments /></ProtectedRoute>} />
-        <Route path="recruiter/messages" element={<ProtectedRoute allowedRoles={['recruiter', 'admin', 'superadmin']} requireApproved><RecruiterMessages /></ProtectedRoute>} />
-        <Route path="recruiter/company" element={<ProtectedRoute allowedRoles={['recruiter', 'admin', 'superadmin']}><Company /></ProtectedRoute>} />
-        <Route path="recruiter/team" element={<ProtectedRoute allowedRoles={['recruiter', 'admin', 'superadmin']} requireApproved><TeamMembers /></ProtectedRoute>} />
-        <Route path="recruiter/subscription" element={<ProtectedRoute allowedRoles={['recruiter', 'admin', 'superadmin']} requireApproved><Subscription /></ProtectedRoute>} />
-        <Route path="recruiter/analytics" element={<ProtectedRoute allowedRoles={['recruiter', 'admin', 'superadmin']}><Analytics /></ProtectedRoute>} />
-        <Route path="recruiter/settings" element={<ProtectedRoute allowedRoles={['recruiter', 'admin', 'superadmin']}><RecruiterSettings /></ProtectedRoute>} />
-        <Route path="recruiter/help" element={<ProtectedRoute allowedRoles={['recruiter', 'admin', 'superadmin']}><RecruiterHelp /></ProtectedRoute>} />
-        <Route path="recruiter/superadmin" element={<ProtectedRoute allowedRoles={['admin', 'superadmin']} requireApproved><SuperAdmin /></ProtectedRoute>} />
-        <Route path="recruiter/admin" element={<ProtectedRoute allowedRoles={['admin', 'superadmin']} requireApproved><SuperAdmin /></ProtectedRoute>} />
-      </Route>
-    </Routes>
+            {/* =========================================
+                RECRUITER ROUTES
+                ========================================= */}
+            <Route path="recruiter" element={<ProtectedRoute allowedRoles={['recruiter', 'admin', 'superadmin']}><RecruiterDashboard basePath="/recruiter" /></ProtectedRoute>} />
+            <Route path="recruiter/dashboard" element={<ProtectedRoute allowedRoles={['recruiter', 'admin', 'superadmin']}><RecruiterDashboard basePath="/recruiter" /></ProtectedRoute>} />
+            <Route path="recruiter/post-job" element={<ProtectedRoute allowedRoles={['recruiter', 'admin', 'superadmin']} requireApproved><PostJob /></ProtectedRoute>} />
+            <Route path="recruiter/jobs" element={<ProtectedRoute allowedRoles={['recruiter', 'admin', 'superadmin']} requireApproved><ManageJobs /></ProtectedRoute>} />
+            <Route path="recruiter/applicants" element={<ProtectedRoute allowedRoles={['recruiter', 'admin', 'superadmin']} requireApproved><Applicants /></ProtectedRoute>} />
+            <Route path="recruiter/shortlisted" element={<ProtectedRoute allowedRoles={['recruiter', 'admin', 'superadmin']} requireApproved><Shortlisted /></ProtectedRoute>} />
+            <Route path="recruiter/find-candidates" element={<ProtectedRoute allowedRoles={['recruiter', 'admin', 'superadmin']} requireApproved><FindCandidates basePath="/recruiter" /></ProtectedRoute>} />
+            <Route path="recruiter/talent-pool" element={<ProtectedRoute allowedRoles={['recruiter', 'admin', 'superadmin']} requireApproved><TalentPool /></ProtectedRoute>} />
+            <Route path="recruiter/campus-hiring" element={<ProtectedRoute allowedRoles={['recruiter', 'admin', 'superadmin']} requireApproved><CampusHiring /></ProtectedRoute>} />
+            <Route path="recruiter/interviews" element={<ProtectedRoute allowedRoles={['recruiter', 'admin', 'superadmin']} requireApproved><RecruiterInterviews /></ProtectedRoute>} />
+            <Route path="recruiter/assessments" element={<ProtectedRoute allowedRoles={['recruiter', 'admin', 'superadmin']} requireApproved><RecruiterAssessments /></ProtectedRoute>} />
+            <Route path="recruiter/messages" element={<ProtectedRoute allowedRoles={['recruiter', 'admin', 'superadmin']} requireApproved><RecruiterMessages /></ProtectedRoute>} />
+            <Route path="recruiter/company" element={<ProtectedRoute allowedRoles={['recruiter', 'admin', 'superadmin']}><Company /></ProtectedRoute>} />
+            <Route path="recruiter/team" element={<ProtectedRoute allowedRoles={['recruiter', 'admin', 'superadmin']} requireApproved><TeamMembers /></ProtectedRoute>} />
+            <Route path="recruiter/subscription" element={<ProtectedRoute allowedRoles={['recruiter', 'admin', 'superadmin']} requireApproved><Subscription /></ProtectedRoute>} />
+            <Route path="recruiter/analytics" element={<ProtectedRoute allowedRoles={['recruiter', 'admin', 'superadmin']}><Analytics /></ProtectedRoute>} />
+            <Route path="recruiter/settings" element={<ProtectedRoute allowedRoles={['recruiter', 'admin', 'superadmin']}><RecruiterSettings /></ProtectedRoute>} />
+            <Route path="recruiter/help" element={<ProtectedRoute allowedRoles={['recruiter', 'admin', 'superadmin']}><RecruiterHelp /></ProtectedRoute>} />
+            <Route path="recruiter/superadmin" element={<ProtectedRoute allowedRoles={['admin', 'superadmin']} requireApproved><SuperAdmin /></ProtectedRoute>} />
+            <Route path="recruiter/admin" element={<ProtectedRoute allowedRoles={['admin', 'superadmin']} requireApproved><SuperAdmin /></ProtectedRoute>} />
+            <Route path="*" element={<NotFound />} />
+          </Route>
+        </Routes>
+      </Suspense>
+    </ErrorBoundary>
   )
 }

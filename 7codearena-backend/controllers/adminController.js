@@ -23,6 +23,7 @@ import {
   listAdminSubscriptions
 } from '../services/adminService.js'
 import { getSchedulerStatus, runJobExpirySweep } from '../services/jobExpiryScheduler.js'
+import { getJobAlertSchedulerStatus, runJobAlertSweep } from '../services/jobAlertScheduler.js'
 import { logAdminAction } from '../utils/auditLogger.js'
 
 // GET /api/admin/dashboard
@@ -170,6 +171,22 @@ export const triggerJobExpirySweep = wrap(async (req, res) => {
 // GET /api/admin/jobs/scheduler-status
 export const getExpirySchedulerHealth = wrap(async (_req, res) => {
   return res.json({ success: true, schedulerStatus: getSchedulerStatus() })
+})
+
+// POST /api/admin/alerts/run-sweep
+export const triggerJobAlertSweep = wrap(async (req, res) => {
+  const summary = await runJobAlertSweep()
+  await logAdminAction({
+    action: 'JOB_ALERT_SWEEP',
+    req,
+    metadata: summary
+  }).catch(() => {})
+  return res.json({ success: true, summary, schedulerStatus: getJobAlertSchedulerStatus() })
+})
+
+// GET /api/admin/alerts/scheduler-status
+export const getAlertSchedulerHealth = wrap(async (_req, res) => {
+  return res.json({ success: true, schedulerStatus: getJobAlertSchedulerStatus() })
 })
 
 // GET /api/admin/tickets

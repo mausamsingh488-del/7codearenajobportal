@@ -366,6 +366,12 @@ export const api = {
   toggleNotification: (id) => request(`/notifications/${id}/toggle`, {
     method: 'POST'
   }),
+  markNotificationRead: (id) => request(`/notifications/${id}/read`, {
+    method: 'PATCH'
+  }),
+  markNotificationUnread: (id) => request(`/notifications/${id}/unread`, {
+    method: 'PATCH'
+  }),
   markAllNotificationsRead: () => request('/notifications/read-all', {
     method: 'POST'
   }),
@@ -384,6 +390,10 @@ export const api = {
   updateCompany: (data) => request('/company', {
     method: 'PUT',
     body: JSON.stringify(data)
+  }),
+  uploadCompanyLogo: (formData) => request('/company/logo', {
+    method: 'POST',
+    body: formData
   }),
   submitCompanyVerification: (data) => request('/company/verify', {
     method: 'POST',
@@ -516,10 +526,23 @@ export const api = {
     method: 'DELETE'
   }),
 
+  getSeekerAtsSummary: () => request('/ai/seeker-ats'),
   askHiringAssistant: (prompt) => request('/ai/hiring-assistant', {
     method: 'POST',
     body: JSON.stringify({ prompt })
   }),
+  downloadAuthorizedFile: async (fileUrl) => {
+    if (!fileUrl) return
+    const targetUrl = String(fileUrl).startsWith('http') ? fileUrl : `${API_ORIGIN}${fileUrl}`
+    const res = await fetch(targetUrl, {
+      headers: currentAuthToken ? { Authorization: `Bearer ${currentAuthToken}` } : {}
+    })
+    if (!res.ok) throw new Error(`HTTP error! status: ${res.status}`)
+    const blob = await res.blob()
+    const objectUrl = URL.createObjectURL(blob)
+    window.open(objectUrl, '_blank', 'noopener,noreferrer')
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 60000)
+  },
   getCampusDrives: () => request('/campus-drives'),
   createCampusDrive: (data) => request('/campus-drives', {
     method: 'POST',

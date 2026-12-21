@@ -22,6 +22,8 @@ const companyReviewSchema = new Schema({
   createdAt: { type: Schema.Types.Mixed }
 }, buildSchemaOptions('companyReviews'))
 
+companyReviewSchema.index({ company: 1, createdAt: -1 })
+
 const CompanyReview = mongoose.models.CompanyReview || mongoose.model('CompanyReview', companyReviewSchema)
 
 export default CompanyReview

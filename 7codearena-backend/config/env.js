@@ -39,14 +39,67 @@ export const ENV = {
       'http://localhost:5175',
       'https://7codearena-job-portal.netlify.app'
     ]
+  },
+  get TRUST_PROXY() {
+    const raw = String(process.env.TRUST_PROXY ?? '').trim().toLowerCase()
+    if (raw === 'true') return 1
+    if (raw === 'false') return false
+    if (raw && Number.isFinite(Number(raw))) return Number(raw)
+    return this.NODE_ENV === 'production' ? 1 : false
+  }
+}
+
+export function getSessionCookieOptions(isProd = ENV.NODE_ENV === 'production') {
+  return {
+    httpOnly: true,
+    secure: Boolean(isProd),
+    sameSite: isProd ? 'none' : 'lax',
+    path: '/'
+  }
+}
+
+/**
+ * Inspects all recommended and required production environment variables without exposing secret values.
+ */
+export function validateProductionEnvReport(env = process.env) {
+  const missingRequired = []
+  const warnings = []
+
+  if (String(env.ALLOW_MOCK_AUTH || '').trim().toLowerCase() === 'true') {
+    missingRequired.push('ALLOW_MOCK_AUTH must be false in production')
+  }
+  if (String(env.ALLOW_DEMO_DATA || '').trim().toLowerCase() === 'true') {
+    missingRequired.push('ALLOW_DEMO_DATA must be false in production')
+  }
+  if (!String(env.PII_ENCRYPTION_KEY || '').trim()) {
+    missingRequired.push('PII_ENCRYPTION_KEY')
+  }
+  if (!String(env.MONGODB_URI || '').trim()) {
+    warnings.push('MONGODB_URI is unset')
+  }
+  const hasFirebase =
+    Boolean(String(env.FIREBASE_PROJECT_ID || '').trim()) &&
+    Boolean(String(env.FIREBASE_CLIENT_EMAIL || '').trim()) &&
+    Boolean(String(env.FIREBASE_PRIVATE_KEY || '').trim())
+  if (!hasFirebase && !String(env.JWT_SECRET_KEY || '').trim()) {
+    warnings.push('Neither Firebase Admin credentials nor JWT_SECRET_KEY is set')
+  }
+  if (!String(env.CLIENT_URL || env.FRONTEND_URL || '').trim()) {
+    warnings.push('CLIENT_URL / FRONTEND_URL is unset')
+  }
+
+  return {
+    ready: missingRequired.length === 0 && warnings.length === 0,
+    missingRequired,
+    warnings
   }
 }
 
 /**
  * Validates critical security configuration before server startup.
- * Refuses to boot in production when mock auth is enabled or PII encryption key is missing.
+ * Refuses to boot in production when mock auth/demo data is enabled or PII encryption key is missing.
  */
-export function validateStartupConfig(env = process.env) {
+export function validateStartupConfig(env = process.env, { strict = false } = {}) {
   const nodeEnv = String(env.NODE_ENV || 'development').trim().toLowerCase()
   if (nodeEnv !== 'production') {
     return { ok: true, mode: nodeEnv }
@@ -56,8 +109,16 @@ export function validateStartupConfig(env = process.env) {
   if (String(env.ALLOW_MOCK_AUTH || '').trim().toLowerCase() === 'true') {
     errors.push('ALLOW_MOCK_AUTH=true is forbidden in production. Set ALLOW_MOCK_AUTH=false.')
   }
+  if (String(env.ALLOW_DEMO_DATA || '').trim().toLowerCase() === 'true') {
+    errors.push('ALLOW_DEMO_DATA=true is forbidden in production. Set ALLOW_DEMO_DATA=false.')
+  }
   if (!String(env.PII_ENCRYPTION_KEY || '').trim()) {
     errors.push('PII_ENCRYPTION_KEY is required in production to encrypt Aadhaar/PII data.')
+  }
+
+  if (strict) {
+    const report = validateProductionEnvReport(env)
+    errors.push(...report.warnings)
   }
 
   if (errors.length > 0) {

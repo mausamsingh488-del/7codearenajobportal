@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
 import { Card, PageHead, Tabs, Status, Btn, Empty, Modal } from '../components/UI.jsx'
-import { API_ORIGIN } from '../utils/api.js'
+import { api } from '../utils/api.js'
 import { PIPELINE } from '../utils/data.js'
 
 const TABS = ['All', 'Applied', 'Under Review', 'Shortlisted', 'Interview', 'Selected', 'Rejected', 'Withdrawn']
@@ -25,7 +25,7 @@ function getStageIndex(status = '') {
 }
 
 export default function Applications() {
-  const { jobs, apps, withdrawApplication, deleteApplication } = useOutletContext()
+  const { jobs = [], apps = [], initialLoading = false, withdrawApplication, deleteApplication } = useOutletContext() || {}
   const [tab, setTab] = useState('All')
   const [viewMode, setViewMode] = useState('kanban') // 'kanban' | 'list'
   const [q, setQ] = useState('')
@@ -84,7 +84,9 @@ export default function Applications() {
           />
         </div>
 
-        {viewMode === 'kanban' ? (
+        {initialLoading && apps.length === 0 ? (
+          <p className="muted" style={{ padding: '16px 4px' }}>Loading your applications...</p>
+        ) : viewMode === 'kanban' ? (
           list.length === 0 ? (
             <Empty>No applications match your filter. Find a job to apply.</Empty>
           ) : (
@@ -185,7 +187,14 @@ export default function Applications() {
               {a.resumeUrl && (
                 <>
                   {' · '}
-                  <a href={`${API_ORIGIN}${a.resumeUrl}`} target="_blank" rel="noreferrer">View uploaded file</a>
+                  <button
+                    type="button"
+                    className="link"
+                    style={{ background: 'none', border: 0, cursor: 'pointer', padding: 0, font: 'inherit' }}
+                    onClick={() => api.downloadAuthorizedFile(a.resumeUrl).catch((err) => setActionError(err.message || 'Unable to open file'))}
+                  >
+                    View uploaded file
+                  </button>
                 </>
               )}
               . Status updates depend on the employer.

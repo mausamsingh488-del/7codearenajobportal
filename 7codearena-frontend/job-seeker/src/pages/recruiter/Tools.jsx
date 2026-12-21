@@ -107,7 +107,10 @@ export function Assessments() {
 
   useEffect(() => {
     loadData()
-    const interval = setInterval(loadData, 5000)
+    const interval = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return
+      loadData()
+    }, 15000)
     return () => clearInterval(interval)
   }, [])
 
@@ -463,7 +466,10 @@ export function Messages() {
 
   useEffect(() => {
     loadMessages()
-    const interval = setInterval(loadMessages, 4000)
+    const interval = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return
+      loadMessages()
+    }, 12000)
     return () => clearInterval(interval)
   }, [selectedCandidate?.key])
 

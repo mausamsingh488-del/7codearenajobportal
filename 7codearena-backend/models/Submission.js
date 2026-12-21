@@ -15,6 +15,8 @@ const submissionSchema = new Schema({
   status: { type: String, default: 'Evaluated', index: true }
 }, buildSchemaOptions('submissions'))
 
+submissionSchema.index({ candidateId: 1, submittedAt: -1 })
+
 const Submission = mongoose.models.Submission || mongoose.model('Submission', submissionSchema)
 
 export default Submission

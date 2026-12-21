@@ -9,6 +9,8 @@ const resumeSchema = new Schema({
   name: { type: String, required: true, trim: true },
   size: { type: String, default: '' },
   fileUrl: { type: String, default: null },
+  storageProvider: { type: String, default: null },
+  storageKey: { type: String, default: null },
   mimeType: { type: String, default: 'application/pdf' },
   uploaded: { type: String, default: '' },
   status: { type: String, default: 'Verified' },

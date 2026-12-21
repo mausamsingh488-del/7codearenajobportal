@@ -786,7 +786,7 @@ export function Settings() {
                     onChange={(val) => setSettings({ ...settings, notifyOnExpiry: val })}
                   />
                   <Toggle
-                    label="Enable email job/applicant alerts (Coming Soon — In-app active)"
+                    label="Enable email job/applicant alerts via configured Email Adapter"
                     checked={Boolean(prefs.emailAlerts)}
                     onChange={(val) => setPrefs({ ...prefs, emailAlerts: val })}
                   />

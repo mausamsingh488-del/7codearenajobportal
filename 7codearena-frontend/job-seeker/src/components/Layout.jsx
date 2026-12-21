@@ -67,8 +67,11 @@ export default function Layout({ ctx = {} }) {
     }
   }
 
+  const pickDisplayName = (...vals) =>
+    vals.map((v) => String(v || '').trim()).find((v) => v && v.toLowerCase() !== 'user') || ''
+
   const displayName = currentUser
-    ? (userProfile?.name || currentUser.displayName || currentUser.email?.split('@')[0] || 'User')
+    ? (pickDisplayName(userProfile?.name, currentUser.displayName, currentUser.email?.split('@')[0]) || 'Member')
     : null
   const initials = displayName
     ? displayName.split(' ').map(p => p[0]).slice(0, 2).join('').toUpperCase()

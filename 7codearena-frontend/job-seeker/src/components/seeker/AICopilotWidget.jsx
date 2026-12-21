@@ -88,20 +88,82 @@ const SEARCHABLE_KEYWORDS = [
   'full stack'
 ]
 
+function resolveAssistantProfileName(profile = null) {
+  const raw = String(profile?.name || '').trim()
+  if (raw && !['user', 'candidate'].includes(raw.toLowerCase())) return raw
+  const emailPart = String(profile?.email || '').split('@')[0].trim()
+  return emailPart || ''
+}
+
+export function buildCopilotGreeting(profile = null) {
+  const name = resolveAssistantProfileName(profile)
+  const prefix = name ? `Hi ${name}!` : 'Welcome!'
+  return `${prefix} I am the **7CodeArena Rule-Based Assistant** (deterministic matching, no external LLM). Try a quick prompt below for job matches, data-driven ATS checks, recruiter pitches, or mock interviews.`
+}
+
+export function computeRuleBasedAtsFromProfile(profile = null, jobs = [], resumesCount = 0) {
+  const skills = Array.isArray(profile?.skills) ? profile.skills.filter(Boolean) : []
+  const hasProjects = Array.isArray(profile?.projects) && profile.projects.length > 0
+  const hasContact = Boolean(profile?.name && profile?.email && profile?.headline)
+  const hasData = resumesCount > 0 || skills.length > 0 || hasProjects
+
+  if (!hasData) {
+    return {
+      hasResumeData: false,
+      score: null,
+      strongSkills: [],
+      missingKeywords: [],
+      explanation: 'No resume or profile skills found yet. Add skills/projects in My Profile or upload a resume to calculate your rule-based ATS score.'
+    }
+  }
+
+  let score = 0
+  const parts = []
+  if (resumesCount > 0) { score += 35; parts.push(`${resumesCount} resume uploaded`) }
+  if (hasContact) { score += 15; parts.push('contact & headline complete') }
+  if (skills.length >= 4) { score += 20; parts.push(`${skills.length} skills listed`) }
+  else if (skills.length > 0) { score += 10; parts.push(`${skills.length} skill(s) listed`) }
+  if (hasProjects) { score += 15; parts.push('projects added') }
+  if (profile?.links?.github || profile?.links?.portfolio || profile?.links?.linkedin) { score += 15; parts.push('portfolio links present') }
+
+  const lowerSkills = skills.map((s) => s.toLowerCase())
+  const freq = new Map()
+  ;(jobs || []).forEach((job) => {
+    ;(job.skills || []).forEach((sk) => {
+      const low = String(sk).toLowerCase()
+      if (!lowerSkills.some((u) => u === low || u.includes(low) || low.includes(u))) {
+        freq.set(sk, (freq.get(sk) || 0) + 1)
+      }
+    })
+  })
+  const missingKeywords = Array.from(freq.entries())
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 4)
+    .map(([skill]) => skill)
+
+  return {
+    hasResumeData: true,
+    score: Math.min(100, score),
+    strongSkills: skills.slice(0, 6),
+    missingKeywords,
+    explanation: `Rule-based ATS score computed from your real profile data (${parts.join(', ')}).`
+  }
+}
+
 const DEFAULT_COPILOT = {
-  open: typeof window !== 'undefined' ? window.innerWidth >= 1024 : true,
+  open: false,
   filterKeywords: [],
   filterLabel: '',
   mockInterview: { active: false, questionIndex: 0 },
-  skills: ['React', 'JavaScript', 'Node.js', 'SQL', 'CSS', 'Git'],
-  missingSkills: ['TypeScript', 'Docker', 'Next.js', 'System Design'],
-  atsScore: 86,
+  skills: [],
+  missingSkills: [],
+  atsScore: null,
   messages: [
     {
       id: 'welcome-1',
       sender: 'ai',
       type: 'text',
-      text: 'Hi Candidate! I am **7CodeArena AI Copilot** (86% ATS Score synced). Try a quick prompt below for job matches, ATS audits, tailored recruiter pitches, or mock interviews!'
+      text: buildCopilotGreeting(null)
     }
   ]
 }
@@ -118,29 +180,38 @@ const COPILOT_CARD_STYLE = {
 
 const WIDGET_OFFSET = {
   position: 'fixed',
-  // Safe offset above the injected "Powered by Netlify" badge on mobile & desktop
+  // Safe offset above the injected "Powered by Netlify" badge on mobile & desktop, below modals/popovers
   bottom: 'calc(96px + env(safe-area-inset-bottom, 0px))',
   right: 16,
-  zIndex: 2147483647
+  zIndex: 45
 }
 
 /* ==========================================================================
    State Persistence & Reply Helpers
    ========================================================================== */
 
-export function loadCopilotState() {
+export function loadCopilotState(profile = null) {
   try {
     const rawState = localStorage.getItem(COPILOT_STORAGE_KEY)
     if (rawState) {
       const parsed = JSON.parse(rawState)
+      const sanitizedMessages = (Array.isArray(parsed.messages) ? parsed.messages : DEFAULT_COPILOT.messages).map((m) =>
+        m.id === 'welcome-1'
+          ? { ...m, text: buildCopilotGreeting(profile) }
+          : m
+      )
       return {
         ...DEFAULT_COPILOT,
         ...parsed,
+        messages: sanitizedMessages,
         mockInterview: { ...DEFAULT_COPILOT.mockInterview, ...(parsed.mockInterview || {}) }
       }
     }
   } catch {}
-  return { ...DEFAULT_COPILOT }
+  return {
+    ...DEFAULT_COPILOT,
+    messages: [{ id: 'welcome-1', sender: 'ai', type: 'text', text: buildCopilotGreeting(profile) }]
+  }
 }
 
 export function saveCopilotState(nextState) {
@@ -159,9 +230,14 @@ function buildBotMessage(type, payload) {
   }
 }
 
-export function buildCopilotReply(rawText, copilotState, jobs = [], profile = null) {
+export function buildCopilotReply(rawText, copilotState, jobs = [], profile = null, resumesCount = 0) {
   const lowerText = rawText.toLowerCase()
-  const userSkills = (profile?.skills?.length ? profile.skills : copilotState.skills) || DEFAULT_COPILOT.skills
+  const userSkills = [
+    ...new Set([
+      ...(Array.isArray(profile?.skills) ? profile.skills : []),
+      ...(Array.isArray(copilotState.skills) ? copilotState.skills : [])
+    ].filter(Boolean))
+  ]
   const nextMock = { ...copilotState.mockInterview }
   let filterKeywords = copilotState.filterKeywords || []
   let filterLabel = copilotState.filterLabel || ''
@@ -228,11 +304,18 @@ export function buildCopilotReply(rawText, copilotState, jobs = [], profile = nu
   }
 
   if (lowerText.includes('ats') || lowerText.includes('resume') || lowerText.includes('skill gap') || lowerText.includes('score')) {
+    const atsAudit = computeRuleBasedAtsFromProfile(
+      { ...(profile || {}), skills: userSkills },
+      jobs,
+      resumesCount
+    )
     return makeResult(
       buildBotMessage('ats_audit', {
-        score: copilotState.atsScore || 86,
-        strongSkills: userSkills.slice(0, 5),
-        missingKeywords: (copilotState.missingSkills || DEFAULT_COPILOT.missingSkills).slice(0, 4)
+        score: atsAudit.score,
+        hasResumeData: atsAudit.hasResumeData,
+        explanation: atsAudit.explanation,
+        strongSkills: atsAudit.strongSkills,
+        missingKeywords: atsAudit.missingKeywords
       })
     )
   }
@@ -245,14 +328,16 @@ export function buildCopilotReply(rawText, copilotState, jobs = [], profile = nu
           lowerText.includes((job.company || '').toLowerCase())
       ) ||
       jobs[0] || {
-        title: 'Frontend Engineer',
-        company: 'Northwind Labs',
-        pay: '₹6–8 LPA',
-        match: 92
+        title: 'Software Engineer',
+        company: 'Hiring Team',
+        pay: 'Competitive',
+        match: null
       }
 
-    const candidateName = profile?.name || 'Aarav Mehta'
-    const pitch = `Hi ${targetJob.company} Hiring Team,\n\nI'm ${candidateName}, a Software Engineer specializing in ${userSkills.slice(0, 3).join(', ')}. I noticed your ${targetJob.title} opening (${targetJob.pay || 'INR Competitive'}) and achieved a ${targetJob.match || 90}% skill match.\n\nI've shipped production React & Node.js applications and would love to contribute to your engineering team!\n\nBest regards,\n${candidateName}`
+    const candidateName = resolveAssistantProfileName(profile) || 'Applicant'
+    const skillsText = userSkills.length ? userSkills.slice(0, 3).join(', ') : 'software engineering'
+    const matchPhrase = targetJob.matchScore || targetJob.match ? ` (${targetJob.matchScore || targetJob.match}% skill match)` : ''
+    const pitch = `Hi ${targetJob.company} Hiring Team,\n\nI'm ${candidateName}, a Software Engineer specializing in ${skillsText}. I noticed your ${targetJob.title} opening (${targetJob.pay || 'Competitive'})${matchPhrase} and would love to contribute to your engineering team.\n\nBest regards,\n${candidateName}`
 
     return makeResult(
       buildBotMessage('pitch', {
@@ -389,31 +474,44 @@ function CopilotMessageBubble({ message, apps, copiedId, onCopy, onApplyJob, onA
   if (message.type === 'ats_audit') {
     return (
       <div style={{ ...COPILOT_CARD_STYLE, border: '1px solid #BAE6FD' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <strong style={{ fontSize: 12.5, color: '#101828' }}>Instant ATS &amp; Skill Gap Audit</strong>
-          <span className="rc-badge ok">{message.score}/100</span>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+          <strong style={{ fontSize: 12.5, color: '#101828' }}>Rule-Based ATS &amp; Skill Gap Audit</strong>
+          {message.score !== null && message.score !== undefined ? (
+            <span className="rc-badge ok">{message.score}/100</span>
+          ) : (
+            <span className="rc-badge warn">No Data</span>
+          )}
         </div>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
-          {(message.strongSkills || []).map((skill) => (
-            <span key={skill} className="rc-badge ok" style={{ fontSize: 10.5 }}>
-              ✓ {skill}
-            </span>
-          ))}
-        </div>
-        <div style={{ fontSize: 11, fontWeight: 700, color: '#B54708' }}>Missing Keywords (click to add):</div>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
-          {(message.missingKeywords || []).map((keyword) => (
-            <button
-              key={keyword}
-              type="button"
-              className="rc-skill-chip"
-              style={{ fontSize: 10.5, cursor: 'pointer' }}
-              onClick={() => onAddSkill && onAddSkill(keyword)}
-            >
-              + {keyword}
-            </button>
-          ))}
-        </div>
+        {message.explanation && (
+          <div style={{ fontSize: 11.5, color: '#475467', lineHeight: 1.4 }}>{message.explanation}</div>
+        )}
+        {(message.strongSkills || []).length > 0 && (
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
+            {message.strongSkills.map((skill) => (
+              <span key={skill} className="rc-badge ok" style={{ fontSize: 10.5 }}>
+                ✓ {skill}
+              </span>
+            ))}
+          </div>
+        )}
+        {(message.missingKeywords || []).length > 0 && (
+          <>
+            <div style={{ fontSize: 11, fontWeight: 700, color: '#B54708' }}>Missing Keywords (click to add):</div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
+              {message.missingKeywords.map((keyword) => (
+                <button
+                  key={keyword}
+                  type="button"
+                  className="rc-skill-chip"
+                  style={{ fontSize: 10.5, cursor: 'pointer' }}
+                  onClick={() => onAddSkill && onAddSkill(keyword)}
+                >
+                  + {keyword}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
         <button type="button" className="rc-btn sm primary" onClick={() => navigate('/resume-studio')}>
           Open Resume Studio &amp; ATS
         </button>
@@ -623,9 +721,16 @@ export function CopilotThread({ copilotState, onSendPrompt, apps = [], onApplyJo
    Floating Copilot Widget Shell
    ========================================================================== */
 
-export default function AICopilotWidget({ jobs = [], apps = [], apply, profile }) {
+export default function AICopilotWidget({ jobs = [], apps = [], apply, profile, resumesCount = 0 }) {
   const navigate = useNavigate()
-  const [copilotState, setCopilotState] = useState(loadCopilotState)
+  const [copilotState, setCopilotState] = useState(() => loadCopilotState(profile))
+
+  useEffect(() => {
+    setCopilotState((prev) => ({
+      ...prev,
+      messages: prev.messages.map((m) => (m.id === 'welcome-1' ? { ...m, text: buildCopilotGreeting(profile) } : m))
+    }))
+  }, [profile?.name, profile?.email])
 
   useEffect(() => {
     const handleSync = (event) => {
@@ -653,7 +758,8 @@ export default function AICopilotWidget({ jobs = [], apps = [], apply, profile }
       promptText,
       stateWithUser,
       jobs,
-      profile
+      profile,
+      resumesCount
     )
     updateAndSync({
       ...stateWithUser,
@@ -668,8 +774,7 @@ export default function AICopilotWidget({ jobs = [], apps = [], apply, profile }
     updateAndSync((prevState) => ({
       ...prevState,
       skills: prevState.skills.includes(skill) ? prevState.skills : [...prevState.skills, skill],
-      missingSkills: prevState.missingSkills.filter((item) => item !== skill),
-      atsScore: Math.min(98, (prevState.atsScore || 86) + 3)
+      missingSkills: prevState.missingSkills.filter((item) => item !== skill)
     }))
   }
 
@@ -759,7 +864,7 @@ export default function AICopilotWidget({ jobs = [], apps = [], apply, profile }
           </span>
           <div>
             <div style={{ fontSize: 13, fontWeight: 750 }}>7C AI Assistant</div>
-            <div style={{ fontSize: 10.5, opacity: 0.8 }}>Synced with Smart Matches AI</div>
+            <div style={{ fontSize: 10.5, opacity: 0.8 }}>Rule-based Assistant · No external LLM</div>
           </div>
         </div>
         <div style={{ display: 'flex', gap: 6 }}>

@@ -3,6 +3,7 @@ import { sendPaginatedOrArray } from '../utils/pagination.js'
 import {
   listNotifications,
   toggleNotificationRead,
+  setNotificationReadState,
   markAllNotificationsRead,
   deleteNotificationRecord
 } from '../services/recruiterService.js'
@@ -16,6 +17,16 @@ export const getNotifications = wrap(async (req, res) => {
 // POST /api/notifications/:id/toggle
 export const toggleNotification = wrap(async (req, res) => {
   return res.json(await toggleNotificationRead(req.params.id, req.user))
+})
+
+// PATCH|POST /api/notifications/:id/read
+export const markNotificationRead = wrap(async (req, res) => {
+  return res.json(await setNotificationReadState(req.params.id, true, req.user))
+})
+
+// PATCH|POST /api/notifications/:id/unread
+export const markNotificationUnread = wrap(async (req, res) => {
+  return res.json(await setNotificationReadState(req.params.id, false, req.user))
 })
 
 // POST /api/notifications/read-all

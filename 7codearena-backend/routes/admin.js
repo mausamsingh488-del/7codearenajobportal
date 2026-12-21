@@ -8,6 +8,8 @@ import {
   moderateJob,
   triggerJobExpirySweep,
   getExpirySchedulerHealth,
+  triggerJobAlertSweep,
+  getAlertSchedulerHealth,
   getAdminRecruiters,
   getAdminJobSeekers,
   moderateApplication,
@@ -51,6 +53,8 @@ router.get('/pending-companies', getPendingCompanies)
 router.get('/jobs', getAdminJobs)
 router.get('/jobs/scheduler-status', getExpirySchedulerHealth)
 router.post('/jobs/run-expiry-sweep', triggerJobExpirySweep)
+router.get('/alerts/scheduler-status', getAlertSchedulerHealth)
+router.post('/alerts/run-sweep', triggerJobAlertSweep)
 router.patch('/jobs/:jobId/moderate', validateBody(moderateJobSchema), moderateJob)
 router.get('/recruiters', getAdminRecruiters)
 router.get('/job-seekers', getAdminJobSeekers)

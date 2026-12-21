@@ -1,5 +1,6 @@
 import { Router } from 'express'
-import { getCompany, updateCompany, verifyCompany } from '../controllers/companyController.js'
+import { getCompany, updateCompany, uploadCompanyLogo, verifyCompany } from '../controllers/companyController.js'
+import upload from '../middlewares/uploadMiddleware.js'
 import {
   getTeamMembers,
   inviteTeamMember,
@@ -28,6 +29,7 @@ const router = Router()
 
 router.get('/', recruiterMiddleware, getCompany)
 router.put('/', recruiterMiddleware, requirePermission(PERMISSIONS.COMPANY_UPDATE), validateBody(updateCompanySchema), updateCompany)
+router.post('/logo', recruiterMiddleware, requirePermission(PERMISSIONS.COMPANY_UPDATE), upload.fields([{ name: 'logo', maxCount: 1 }]), uploadCompanyLogo)
 router.post('/verify', recruiterMiddleware, validateBody(verifyCompanySchema), verifyCompany)
 
 router.get('/team', recruiterMiddleware, getTeamMembers)

@@ -98,6 +98,8 @@ applicationSchema.index({ job: 1, status: 1, appliedAt: -1 })
 applicationSchema.index({ jobId: 1, status: 1, createdAt: -1 })
 applicationSchema.index({ userId: 1, createdAt: -1 })
 applicationSchema.index({ companyId: 1, status: 1, createdAt: -1 })
+applicationSchema.index({ companyOwnerUid: 1, status: 1, createdAt: -1 })
+applicationSchema.index({ email: 1, createdAt: -1 })
 applicationSchema.index({ applicant: 1, appliedAt: -1 })
 
 const Application = mongoose.models.Application || mongoose.model('Application', applicationSchema)

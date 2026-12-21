@@ -94,11 +94,12 @@ export default function SeekerShell({
 
   const unreadCount = notifications.filter(n => !n.read).length
 
-  const toggleNotif = async (id) => {
+  const markNotifState = async (id, nextRead) => {
     const prevList = notifications
-    setNotifications(prev => prev.map(n => (n.id === id ? { ...n, read: !n.read } : n)))
+    setNotifications(prev => prev.map(n => (n.id === id ? { ...n, read: nextRead } : n)))
     try {
-      await api.toggleNotification(id)
+      if (nextRead) await api.markNotificationRead(id)
+      else await api.markNotificationUnread(id)
     } catch {
       setNotifications(prevList)
     }
@@ -288,14 +289,10 @@ export default function SeekerShell({
                       notifications.slice(0, 6).map(n => (
                         <div
                           key={n.id}
-                          role="button"
-                          tabIndex={0}
                           className="rc-notif-item"
                           style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}
-                          onClick={() => toggleNotif(n.id)}
-                          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') toggleNotif(n.id) }}
                         >
-                          <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start', textAlign: 'left' }}>
+                          <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start', textAlign: 'left', flex: 1 }}>
                             <span className={`rc-notif-dot ${n.read ? 'read' : ''}`} />
                             <div>
                               <div style={{ fontSize: 12.5, fontWeight: n.read ? 500 : 700, color: '#101828' }}>
@@ -304,15 +301,25 @@ export default function SeekerShell({
                               <div style={{ fontSize: 11, color: '#667085' }}>{n.time}</div>
                             </div>
                           </div>
-                          <button
-                            type="button"
-                            aria-label={`Delete alert ${n.id}`}
-                            title="Dismiss"
-                            onClick={(e) => deleteNotif(e, n.id)}
-                            style={{ background: 'none', border: 0, cursor: 'pointer', color: '#98A2B3', fontSize: 12, padding: '0 4px' }}
-                          >
-                            ✕
-                          </button>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                            <button
+                              type="button"
+                              aria-label={n.read ? `Mark alert ${n.id} unread` : `Mark alert ${n.id} read`}
+                              onClick={() => markNotifState(n.id, !n.read)}
+                              style={{ background: 'none', border: '1px solid #D0D5DD', borderRadius: 6, cursor: 'pointer', color: '#344054', fontSize: 10.5, padding: '2px 6px' }}
+                            >
+                              {n.read ? 'Unread' : 'Read'}
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={`Delete alert ${n.id}`}
+                              title="Dismiss"
+                              onClick={(e) => deleteNotif(e, n.id)}
+                              style={{ background: 'none', border: 0, cursor: 'pointer', color: '#98A2B3', fontSize: 12, padding: '0 4px' }}
+                            >
+                              ✕
+                            </button>
+                          </div>
                         </div>
                       ))
                     )}

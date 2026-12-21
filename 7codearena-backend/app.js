@@ -1,6 +1,4 @@
 import express from 'express'
-import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import cors from 'cors'
 import helmet from 'helmet'
 import ENV from './config/env.js'
@@ -34,11 +32,11 @@ import seekerRoutes from './routes/seeker.js'
 import resumeStudioRoutes from './routes/resumeStudio.js'
 import referralsRoutes from './routes/referrals.js'
 import faqsRoutes from './routes/faqs.js'
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url))
+import filesRoutes from './routes/files.js'
 
 export function createApp() {
   const app = express()
+  app.set('trust proxy', ENV.TRUST_PROXY)
 
   // Security headers aligned with Seven Code Arena
   app.use(helmet({ crossOriginResourcePolicy: false }))
@@ -57,7 +55,8 @@ export function createApp() {
 
   app.use(express.json({ limit: '5mb' }))
   app.use(express.urlencoded({ extended: true, limit: '5mb' }))
-  app.use('/uploads', express.static(path.join(__dirname, 'uploads')))
+  app.use('/api/files', filesRoutes)
+  app.use('/uploads', filesRoutes)
 
   // Rate limiting on auth and public discovery endpoints
   const discoveryLimiter = createPublicDiscoveryLimiter()

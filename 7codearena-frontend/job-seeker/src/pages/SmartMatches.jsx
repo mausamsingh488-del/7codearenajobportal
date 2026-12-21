@@ -21,7 +21,7 @@ export default function SmartMatches() {
   const [modeFilter, setModeFilter] = useState('All')
   const [page, setPage] = useState(1)
   const PAGE_SIZE = 6
-  const [copilotState, setCopilotState] = useState(loadCopilotState)
+  const [copilotState, setCopilotState] = useState(() => loadCopilotState(profile))
 
   useEffect(() => {
     const onSync = (e) => {

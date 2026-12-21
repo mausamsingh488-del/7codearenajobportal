@@ -14,6 +14,7 @@ import {
 import { isPrivilegedAdmin } from '../utils/ownership.js'
 import { findByAnyId, updateByAnyId, deleteByAnyId } from './storageService.js'
 import { loadAllJobs } from './jobService.js'
+import { isJobPubliclyVisible, withExpiryMetadata } from '../utils/jobExpiry.js'
 
 const DEFAULT_REVIEWS = [
   {
@@ -57,15 +58,16 @@ const DEFAULT_REVIEWS = [
   }
 ]
 
-function countMatchingJobs(jobs, alert) {
+export function filterMatchingJobsForAlert(jobs, alert) {
   const kw = String(alert.keyword || '').trim().toLowerCase()
   const loc = String(alert.location || '').trim().toLowerCase()
   const jt = String(alert.jobType || 'All').toLowerCase()
   const wm = String(alert.workMode || 'All').toLowerCase()
   const minSal = Number(alert.minSalary) || 0
 
-  return jobs.filter((job) => {
-    if (job.status && !['active', 'open'].includes(job.status.toLowerCase())) return false
+  return jobs.filter((rawJob) => {
+    const job = withExpiryMetadata(rawJob)
+    if (!isJobPubliclyVisible(job)) return false
     if (kw) {
       const hay = `${job.title} ${job.company} ${(job.skills || []).join(' ')} ${job.category || ''}`.toLowerCase()
       if (!hay.includes(kw)) return false
@@ -77,7 +79,11 @@ function countMatchingJobs(jobs, alert) {
     if (wm !== 'all' && String(job.mode || '').toLowerCase() !== wm) return false
     if (minSal > 0 && getAnnualSalaryNumber(job) < minSal) return false
     return true
-  }).length
+  })
+}
+
+function countMatchingJobs(jobs, alert) {
+  return filterMatchingJobsForAlert(jobs, alert).length
 }
 
 export async function getSavedJobIds(user = null) {

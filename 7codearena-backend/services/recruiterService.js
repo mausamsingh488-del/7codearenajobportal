@@ -33,6 +33,8 @@ import {
 import ENV from '../config/env.js'
 import { isRecruiterOrAdminRole } from '../config/roles.js'
 import { createInCollection, findByAnyId, listCollection, sameId, updateByAnyId, deleteByAnyId } from './storageService.js'
+import { emitNotification } from './notificationService.js'
+import { saveUploadedFile, deleteStoredFile } from './storage/storageAdapter.js'
 import { isJobPubliclyVisible, withExpiryMetadata } from '../utils/jobExpiry.js'
 import { assertValidInterviewTransition } from '../utils/statusTransitions.js'
 import { logAdminAction } from '../utils/auditLogger.js'
@@ -213,19 +215,21 @@ export async function updateCandidateDetails(id, body = {}, user = null) {
         if (numericId === 1) {
           await Application.updateMany({ candidateId: 1 }, { $set: { status: cleanUpdates.status, next: nextStep, updated: 'Today' } }, { strict: false })
         }
-        await Notification.create({
-          id: Date.now(),
-          recipientUid: targetRecipientUid,
-          title: `Application status updated: You are now ${cleanUpdates.status}`,
-          read: false,
-          time: 'Just now'
-        })
       } catch {}
     } else if (numericId === 1) {
       const apps = getLocalCollection('applications').map((app) =>
         app.candidateId === 1 ? { ...app, status: cleanUpdates.status, next: nextStep, updated: 'Today' } : app
       )
       saveLocalCollection('applications', apps)
+    }
+    if (targetRecipientUid) {
+      await emitNotification({
+        recipientUid: targetRecipientUid,
+        companyId: updated.companyId || null,
+        type: 'application_status',
+        dedupKey: `cand-status:${numericId}:${cleanUpdates.status}`,
+        title: `Application status updated: You are now ${cleanUpdates.status}`
+      }).catch(() => {})
     }
   }
   return updated
@@ -322,17 +326,31 @@ export async function createInterviewRecord(body = {}, user = null) {
     createdAt: new Date().toISOString()
   }
   const created = await createInCollection(Interview, 'interviews', newInterview, { prepend: true })
-  try {
-    const allNotifs = await listCollection(Notification, 'notifications', { newest: true })
-    const maxNotifId = allNotifs.reduce((m, n) => Math.max(m, Number(n.id) || 0), 0)
-    await createInCollection(Notification, 'notifications', {
-      id: maxNotifId + 1,
-      recipientUid: candidateUid || user.uid,
-      title: `Interview scheduled: ${newInterview.name} · ${newInterview.round} (${newInterview.date})`,
-      read: false,
-      time: 'Just now'
-    }, { prepend: true })
-  } catch {}
+  const interviewId = created?.id ?? created?._id ?? newInterview.id
+  await emitNotification({
+    recipientUid: candidateUid || user.uid,
+    companyId: newInterview.companyId || null,
+    type: 'interview',
+    category: 'interview',
+    dedupKey: `interview-scheduled:${interviewId}`,
+    title: `Interview scheduled: ${newInterview.name} · ${newInterview.round} (${newInterview.date})`,
+    email: candidateEmail
+      ? {
+          to: candidateEmail,
+          template: 'interview_invite',
+          category: 'interview',
+          data: {
+            candidateName: newInterview.name,
+            company: newInterview.company,
+            role: newInterview.role,
+            date: newInterview.date,
+            time: newInterview.time,
+            mode: newInterview.mode,
+            link: newInterview.link
+          }
+        }
+      : null
+  }).catch(() => {})
   return created
 }
 
@@ -404,6 +422,17 @@ export async function respondToInterviewRecord(id, body = {}, user = null) {
   }
   const updated = await updateByAnyId(Interview, 'interviews', id, updates)
   if (!updated) throw new AppError('Interview not found', 404)
+  if (existing.ownerUid && String(existing.ownerUid) !== String(user.uid)) {
+    const respStatus = updates.status || 'Responded'
+    await emitNotification({
+      recipientUid: existing.ownerUid,
+      companyId: existing.companyId || null,
+      type: 'interview_response',
+      category: 'interview',
+      dedupKey: `interview-resp:${existing.id ?? id}:${respStatus}:${updates.candidateNote || ''}`,
+      title: `Candidate responded to interview (${existing.role || 'Role'}): ${respStatus}`
+    }).catch(() => {})
+  }
   if (usedOverride) {
     await logAdminAction({
       action: 'STATUS_TRANSITION_OVERRIDE',
@@ -713,7 +742,20 @@ export async function createDirectMessageRecord(body = {}, user = null) {
     date: 'Today',
     read: false
   }
-  return createInCollection(Message, 'messages', newMsg, { prepend: false })
+  const createdMsg = await createInCollection(Message, 'messages', newMsg, { prepend: false })
+  const notifyTargetUid = recipientUid && String(recipientUid) !== String(user.uid)
+    ? recipientUid
+    : (isRecruiter ? candidateUid : ownerUid)
+  if (notifyTargetUid && String(notifyTargetUid) !== String(user.uid)) {
+    await emitNotification({
+      recipientUid: notifyTargetUid,
+      companyId: companyId || null,
+      type: 'message',
+      dedupKey: `msg:${createdMsg?.id ?? createdMsg?._id ?? newMsg.id}`,
+      title: `New message from ${newMsg.senderName}: "${String(newMsg.text).slice(0, 72)}"`
+    }).catch(() => {})
+  }
+  return createdMsg
 }
 
 export async function listCampusDrives(user = null, filters = {}) {
@@ -840,6 +882,20 @@ export async function updateCompanyProfile(body = {}, user = null) {
   return setSetting(Setting, `company_${user.uid}`, merged)
 }
 
+export async function uploadCompanyLogoRecord(file = null, user = null) {
+  if (!user?.uid) throw new AppError('Authentication required.', 401)
+  if (!file) throw new AppError('Logo image file is required.', 400)
+  const stored = await saveUploadedFile(file, { kind: 'logo', prefix: 'logo' })
+  return updateCompanyProfile(
+    {
+      logoUrl: stored.fileUrl,
+      logoStorageProvider: stored.storageProvider,
+      logoStorageKey: stored.storageKey
+    },
+    user
+  )
+}
+
 export async function submitCompanyVerification(body = {}, user = null) {
   if (!user?.uid) throw new AppError('Authentication required.', 401)
   const current = await getCompanyProfile(user)
@@ -874,17 +930,24 @@ export async function submitCompanyVerification(body = {}, user = null) {
     } catch {}
   }
 
-  try {
-    const allNotifs = await listCollection(Notification, 'notifications', { newest: true })
-    const maxNotifId = allNotifs.reduce((m, n) => Math.max(m, Number(n.id) || 0), 0)
-    await createInCollection(Notification, 'notifications', {
-      id: maxNotifId + 1,
-      recipientUid: user.uid,
-      title: `Verification submitted for ${payload.name}`,
-      read: false,
-      time: 'Just now'
-    }, { prepend: true })
-  } catch {}
+  await emitNotification({
+    recipientUid: user.uid,
+    companyId: payload.companyId || null,
+    type: 'verification',
+    dedupKey: `company-verify:${user.uid}:${payload.verificationSubmittedAt}`,
+    title: `Verification submitted for ${payload.name}`,
+    email: payload.hrEmail
+      ? {
+          to: payload.hrEmail,
+          template: 'verification',
+          data: {
+            recipientName: user.name || 'Recruiter',
+            targetName: payload.name,
+            status: 'Submitted for Review'
+          }
+        }
+      : null
+  }).catch(() => {})
 
   return setSetting(Setting, `company_${user.uid}`, payload)
 }
@@ -906,6 +969,18 @@ export async function listNotifications(user = null, filters = {}) {
     list = list.filter((item) => `${item.title || ''} ${item.type || ''} ${item.time || ''}`.toLowerCase().includes(q))
   }
   return list
+}
+
+export async function setNotificationReadState(id, readState, user = null) {
+  if (!user?.uid) throw new AppError('Authentication required.', 401)
+  const existing = await findByAnyId(Notification, 'notifications', id)
+  if (!existing) throw new AppError('Notification not found', 404)
+  if (!isPrivilegedAdmin(user) && String(existing.recipientUid) !== String(user.uid)) {
+    throw new AppError('Access denied: you can only modify your own notifications.', 403)
+  }
+  const updated = await updateByAnyId(Notification, 'notifications', id, { read: Boolean(readState) })
+  if (!updated) throw new AppError('Notification not found', 404)
+  return updated
 }
 
 export async function toggleNotificationRead(id, user = null) {
@@ -959,16 +1034,19 @@ export async function createResumeRecord(body = {}, file = null, user = null) {
   const all = await listCollection(Resume, 'resumes', { newest: false })
   const userList = all.filter((r) => String(r.ownerUid) === String(user.uid))
   const maxId = all.reduce((m, item) => Math.max(m, Number(item.id) || 0), 0)
+  const stored = file ? await saveUploadedFile(file, { kind: 'resume', prefix: 'resume' }) : null
   const sizeLabel = file
     ? `${(file.size / (1024 * 1024) >= 1 ? (file.size / (1024 * 1024)).toFixed(2) + ' MB' : Math.max(1, Math.round(file.size / 1024)) + ' KB')}`
     : (body.size || '1.0 MB')
   const newResume = {
     id: maxId + 1,
     ownerUid: user.uid,
-    name: file?.originalname || body.name || 'Resume_v1.pdf',
+    name: stored?.originalName || file?.originalname || body.name || 'Resume_v1.pdf',
     size: sizeLabel,
-    fileUrl: file ? `/uploads/applications/${file.filename}` : (body.fileUrl || null),
-    mimeType: file?.mimetype || 'application/pdf',
+    storageProvider: stored?.storageProvider || null,
+    storageKey: stored?.storageKey || null,
+    fileUrl: stored?.fileUrl || (body.fileUrl || null),
+    mimeType: stored?.mimeType || file?.mimetype || 'application/pdf',
     uploaded: new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }),
     status: body.status || 'Verified',
     isDefault: Boolean(body.isDefault) || userList.length === 0,
@@ -1013,6 +1091,9 @@ export async function deleteResumeRecord(id, user = null) {
   }
   const deleted = await deleteByAnyId(Resume, 'resumes', id)
   if (!deleted) throw new AppError('Resume not found', 404)
+  if (existing.storageKey) {
+    await deleteStoredFile(existing.storageKey, { provider: existing.storageProvider || null }).catch(() => {})
+  }
   return deleted
 }
 
@@ -1364,13 +1445,31 @@ export async function buildSeekerOverview(user = null) {
   const doneCount = checklist.filter((item) => item.done).length
   const profileCompletion = Math.round((doneCount / checklist.length) * 100)
 
-  let resumeScore = 0
-  if (resumes.length > 0) resumeScore += 35
-  if (profile.name && profile.email && profile.headline) resumeScore += 15
-  if (Array.isArray(profile.skills) && profile.skills.length >= 4) resumeScore += 20
-  if (Array.isArray(profile.projects) && profile.projects.length > 0) resumeScore += 15
-  if (profile.links?.github || profile.links?.portfolio) resumeScore += 15
-  resumeScore = Math.min(100, resumeScore)
+  const hasProjects = Array.isArray(profile.projects) && profile.projects.length > 0
+  const hasResumeData = resumes.length > 0 || (Array.isArray(profile.skills) && profile.skills.length > 0) || hasProjects
+  let resumeScore = null
+  const scoreParts = []
+  if (hasResumeData) {
+    let rawScore = 0
+    if (resumes.length > 0) { rawScore += 35; scoreParts.push('resume uploaded') }
+    if (profile.name && profile.email && profile.headline) { rawScore += 15; scoreParts.push('complete contact & headline') }
+    if (Array.isArray(profile.skills) && profile.skills.length >= 4) { rawScore += 20; scoreParts.push('4+ verified skills') }
+    else if (Array.isArray(profile.skills) && profile.skills.length > 0) { rawScore += 10; scoreParts.push('skills listed') }
+    if (hasProjects) { rawScore += 15; scoreParts.push('projects added') }
+    if (profile.links?.github || profile.links?.portfolio || profile.links?.linkedin) { rawScore += 15; scoreParts.push('portfolio links') }
+    resumeScore = Math.min(100, rawScore)
+  }
+  const atsExplanation = hasResumeData
+    ? `Rule-based ATS score computed from ${scoreParts.join(', ')}.`
+    : 'Upload a resume or add skills/projects to compute your rule-based ATS score.'
+
+  const rawProfileName = String(profile.name || '').trim()
+  const rawUserName = String(user.name || '').trim()
+  const resolvedDisplayName =
+    (rawProfileName && rawProfileName.toLowerCase() !== 'user' ? rawProfileName : '') ||
+    (rawUserName && rawUserName.toLowerCase() !== 'user' ? rawUserName : '') ||
+    String(user.email || '').split('@')[0] ||
+    'Member'
 
   const userSkills = (profile.skills || []).map((s) => String(s).toLowerCase())
   const prefLocs = String(profile.preferredLocations || profile.city || '')
@@ -1426,7 +1525,7 @@ export async function buildSeekerOverview(user = null) {
 
   return {
     profileSummary: {
-      name: profile.name || 'Candidate',
+      name: resolvedDisplayName,
       headline: profile.headline || 'Software Engineer',
       city: profile.city || '',
       college: profile.education?.college || '',
@@ -1434,6 +1533,9 @@ export async function buildSeekerOverview(user = null) {
       completion: profileCompletion,
       checklist,
       resumeScore,
+      hasResumeData,
+      atsExplanation,
+      aiEngine: 'rule-based',
       resumesCount: resumes.length
     },
     applicationStats: {

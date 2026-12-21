@@ -51,7 +51,10 @@ export default function Dashboard({ basePath = '/recruiter' }) {
 
   useEffect(() => {
     loadCommandCenter()
-    const timer = setInterval(loadCommandCenter, 10000)
+    const timer = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return
+      loadCommandCenter()
+    }, 30000)
     return () => clearInterval(timer)
   }, [loadCommandCenter])
 
