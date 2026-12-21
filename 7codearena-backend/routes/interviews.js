@@ -20,8 +20,8 @@ const router = Router()
 
 router.get('/', userMiddleware, getInterviews)
 router.post('/', recruiterMiddleware, requirePermission(PERMISSIONS.INTERVIEW_MANAGE), validateBody(createInterviewSchema), createInterview)
-router.patch('/:id(\\d+)/respond', userMiddleware, validateBody(respondInterviewSchema), respondInterview)
-router.put('/:id(\\d+)', recruiterMiddleware, requirePermission(PERMISSIONS.INTERVIEW_MANAGE), validateBody(updateInterviewSchema), updateInterview)
-router.patch('/:id(\\d+)', recruiterMiddleware, requirePermission(PERMISSIONS.INTERVIEW_MANAGE), validateBody(updateInterviewSchema), updateInterview)
+router.patch('/:id/respond', userMiddleware, validateBody(respondInterviewSchema), respondInterview)
+router.put('/:id', recruiterMiddleware, requirePermission(PERMISSIONS.INTERVIEW_MANAGE), validateBody(updateInterviewSchema), updateInterview)
+router.patch('/:id', recruiterMiddleware, requirePermission(PERMISSIONS.INTERVIEW_MANAGE), validateBody(updateInterviewSchema), updateInterview)
 
 export default router

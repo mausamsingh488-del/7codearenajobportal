@@ -59,7 +59,20 @@ test.before(async () => {
   seed.notifications = [
     ...(seed.notifications || []),
     { id: 9501, recipientUid: 'p5_seek_1', title: 'Interview invite from Alpha Systems', type: 'interview', read: false, time: 'Just now' },
-    { id: 9502, recipientUid: 'p5_seek_2', title: 'Application received for Backend Intern', type: 'application', read: true, time: '1h ago' }
+    { id: 9502, recipientUid: 'p5_seek_2', title: 'Application received for Backend Intern', type: 'application', read: true, time: '1h ago' },
+    { _id: '657f1f77bcf86cd799439011', recipientUid: 'p5_seek_1', title: 'Mongo ObjectId Notification', type: 'system', read: false, time: 'Just now' }
+  ]
+  seed.jobAlerts = [
+    ...(seed.jobAlerts || []),
+    { _id: '657f1f77bcf86cd799439022', userId: 'p5_seek_1', title: 'ObjectId Alert', keyword: 'React', location: 'Remote', active: true }
+  ]
+  seed.referrals = [
+    ...(seed.referrals || []),
+    { _id: '657f1f77bcf86cd799439033', referrerUid: 'p5_seek_1', candidateName: 'ObjectId Peer', candidateEmail: 'oid@example.com', role: 'SWE', status: 'Invited' }
+  ]
+  seed.resumeProfiles = [
+    ...(seed.resumeProfiles || []),
+    { _id: '657f1f77bcf86cd799439044', userId: 'p5_seek_1', title: 'ObjectId Resume', targetRole: 'Backend Dev', template: 'modern' }
   ]
   fs.writeFileSync(TEMP_DB_JSON, JSON.stringify(seed, null, 2))
   process.env.DB_JSON_PATH = TEMP_DB_JSON
@@ -267,15 +280,52 @@ test('3. Job alerts filters/edit/ownership & notifications filter + delete owner
   const filteredAlertsJson = await filterAlerts.json()
   assert.ok(filteredAlertsJson.jobAlerts.some((a) => a.id === alertObj.id))
 
-  // Notifications: Seeker 1 sees only own, filter by unread, and Seeker 2 cannot delete 9501
+  // Notifications: Seeker 1 sees only own, filter by unread, and Seeker 2 cannot delete 9501 or ObjectId
   const n1Res = await fetch(`${baseUrl}/api/notifications?read=unread`, {
     headers: { Authorization: SEEKER1_TOK }
   })
   assert.equal(n1Res.status, 200)
   const n1List = await n1Res.json()
   assert.ok(n1List.some((n) => n.id === 9501))
+  assert.ok(n1List.some((n) => n._id === '657f1f77bcf86cd799439011'))
   assert.ok(!n1List.some((n) => n.id === 9502))
 
+  // Toggle + Delete with MongoDB ObjectId string id
+  const hijackToggleOid = await fetch(`${baseUrl}/api/notifications/657f1f77bcf86cd799439011/toggle`, {
+    method: 'POST',
+    headers: { Authorization: SEEKER2_TOK }
+  })
+  assert.equal(hijackToggleOid.status, 403)
+
+  const toggleOid = await fetch(`${baseUrl}/api/notifications/657f1f77bcf86cd799439011/toggle`, {
+    method: 'POST',
+    headers: { Authorization: SEEKER1_TOK }
+  })
+  assert.equal(toggleOid.status, 200)
+  const toggledOidJson = await toggleOid.json()
+  assert.equal(toggledOidJson.read, true)
+
+  const hijackOidDel = await fetch(`${baseUrl}/api/notifications/657f1f77bcf86cd799439011`, {
+    method: 'DELETE',
+    headers: { Authorization: SEEKER2_TOK }
+  })
+  assert.equal(hijackOidDel.status, 403)
+
+  const ownOidDel = await fetch(`${baseUrl}/api/notifications/657f1f77bcf86cd799439011`, {
+    method: 'DELETE',
+    headers: { Authorization: SEEKER1_TOK }
+  })
+  assert.equal(ownOidDel.status, 200)
+
+  // Verify ObjectId string IDs also work with ownership across job-alerts, referrals & resume-profiles
+  assert.equal((await fetch(`${baseUrl}/api/job-alerts/657f1f77bcf86cd799439022`, { method: 'PATCH', headers: { Authorization: SEEKER2_TOK, 'Content-Type': 'application/json' }, body: JSON.stringify({ active: false }) })).status, 403)
+  assert.equal((await fetch(`${baseUrl}/api/job-alerts/657f1f77bcf86cd799439022`, { method: 'DELETE', headers: { Authorization: SEEKER1_TOK } })).status, 200)
+  assert.equal((await fetch(`${baseUrl}/api/referrals/657f1f77bcf86cd799439033`, { method: 'DELETE', headers: { Authorization: SEEKER2_TOK } })).status, 403)
+  assert.equal((await fetch(`${baseUrl}/api/referrals/657f1f77bcf86cd799439033`, { method: 'DELETE', headers: { Authorization: SEEKER1_TOK } })).status, 200)
+  assert.equal((await fetch(`${baseUrl}/api/resume-profiles/657f1f77bcf86cd799439044`, { method: 'PUT', headers: { Authorization: SEEKER2_TOK, 'Content-Type': 'application/json' }, body: JSON.stringify({ title: 'Hijack' }) })).status, 403)
+  assert.equal((await fetch(`${baseUrl}/api/resume-profiles/657f1f77bcf86cd799439044`, { method: 'DELETE', headers: { Authorization: SEEKER1_TOK } })).status, 200)
+
+  // Delete with numeric id
   const hijackNotifDel = await fetch(`${baseUrl}/api/notifications/9501`, {
     method: 'DELETE',
     headers: { Authorization: SEEKER2_TOK }
@@ -376,4 +426,113 @@ test('4. Seeker assessments (submit & my-submissions), referrals, FAQs & prefere
     headers: { Authorization: ADMIN_TOK }
   })
   assert.equal(admRes.status, 200)
+})
+
+test('5. GET /api/assessments/questions strips all answer keys and grades only on backend', async () => {
+  const qRes = await fetch(`${baseUrl}/api/assessments/questions`, {
+    headers: { Authorization: SEEKER1_TOK }
+  })
+  assert.equal(qRes.status, 200)
+  const questions = await qRes.json()
+  assert.ok(Array.isArray(questions) && questions.length > 0)
+
+  const forbiddenAnswerFields = [
+    'a', 'ans', 'answer', 'correct', 'correctAnswer',
+    'correctOption', 'solution', 'explanation', 'expectedOutput'
+  ]
+  for (const item of questions) {
+    for (const key of forbiddenAnswerFields) {
+      assert.equal(Object.prototype.hasOwnProperty.call(item, key), false, `Answer field "${key}" leaked to seeker`)
+    }
+  }
+
+  // Server-side grading computes score accurately from stored answer keys (right > wrong)
+  const wrongSubmit = await fetch(`${baseUrl}/api/assessments/submit`, {
+    method: 'POST',
+    headers: { Authorization: SEEKER1_TOK, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      testId: 1,
+      answers: { '1': '0', '2': '0', '3': '0', '4': '0', '5': '0' }
+    })
+  })
+  assert.equal(wrongSubmit.status, 201)
+  const wrongJson = await wrongSubmit.json()
+
+  const rightSubmit = await fetch(`${baseUrl}/api/assessments/submit`, {
+    method: 'POST',
+    headers: { Authorization: SEEKER1_TOK, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      testId: 1,
+      answers: { '1': '1', '2': '1', '3': '2', '4': '1', '5': '1' }
+    })
+  })
+  assert.equal(rightSubmit.status, 201)
+  const rightJson = await rightSubmit.json()
+  assert.ok(rightJson.score > wrongJson.score, `Expected right score (${rightJson.score}) > wrong score (${wrongJson.score})`)
+  assert.equal(rightJson.score, 100)
+})
+
+test('6. With PII_ENCRYPTION_KEY unset in non-production, raw Aadhaar is never stored or returned in plain form', async () => {
+  const prevKey = process.env.PII_ENCRYPTION_KEY
+  delete process.env.PII_ENCRYPTION_KEY
+
+  try {
+    // 1. Create a fresh active job for application check
+    const jobCreate = await fetch(`${baseUrl}/job/create`, {
+      method: 'POST',
+      headers: { Authorization: REC_TOK, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title: 'P5 Aadhaar Encryption Check Job',
+        company: 'Alpha Systems',
+        location: 'Remote',
+        pay: '₹14 LPA',
+        status: 'Active',
+        expiryDurationDays: 30
+      })
+    })
+    assert.equal(jobCreate.status, 201)
+    const testJob = (await jobCreate.json()).job
+
+    // 2. Save profile Aadhaar & submit job application Aadhaar while PII_ENCRYPTION_KEY is unset
+    const profRes = await fetch(`${baseUrl}/api/profile`, {
+      method: 'PUT',
+      headers: { Authorization: SEEKER2_TOK, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: 'Rohan NoKey',
+        email: 'rohan@campus.io',
+        aadhaarNumber: '776655443322'
+      })
+    })
+    assert.equal(profRes.status, 200)
+    const profBody = await profRes.json()
+    assert.equal(profBody.aadhaarMasked, 'XXXX-XXXX-3322')
+    assert.ok(!JSON.stringify(profBody).includes('776655443322'))
+
+    const appRes = await fetch(`${baseUrl}/job/application/apply`, {
+      method: 'POST',
+      headers: { Authorization: SEEKER2_TOK, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        jobId: testJob.id,
+        fullName: 'Rohan NoKey',
+        aadhaarNumber: '889977665544'
+      })
+    })
+    assert.equal(appRes.status, 201)
+    const appBody = await appRes.json()
+    assert.equal(appBody.aadhaarMasked, 'XXXX-XXXX-5544')
+    assert.ok(!JSON.stringify(appBody).includes('889977665544'))
+
+    // 3. Inspect persisted storage directly: no plain 12-digit numbers on disk, only enc:v1: ciphertext + masked display
+    const persistedRaw = fs.readFileSync(TEMP_DB_JSON, 'utf8')
+    assert.ok(!persistedRaw.includes('776655443322'), 'Raw profile Aadhaar stored in plain form')
+    assert.ok(!persistedRaw.includes('889977665544'), 'Raw application Aadhaar stored in plain form')
+    const parsedDb = JSON.parse(persistedRaw)
+    assert.match(String(parsedDb.profile_p5_seek_2?.aadhaarEncrypted || ''), /^enc:v1:/)
+    const storedApp = (parsedDb.applications || []).find((a) => String(a.id) === String(appBody.application.id))
+    assert.match(String(storedApp?.aadhaarEncrypted || ''), /^enc:v1:/)
+  } finally {
+    if (prevKey !== undefined) {
+      process.env.PII_ENCRYPTION_KEY = prevKey
+    }
+  }
 })

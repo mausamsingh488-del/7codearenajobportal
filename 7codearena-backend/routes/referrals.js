@@ -8,6 +8,6 @@ const router = Router()
 
 router.get('/', userMiddleware, getReferrals)
 router.post('/', userMiddleware, validateBody(createReferralSchema), createReferral)
-router.delete('/:id(\\d+)', userMiddleware, deleteReferral)
+router.delete('/:id', userMiddleware, deleteReferral)
 
 export default router

@@ -25,8 +25,8 @@ const router = Router()
 // Job Alerts (Job Seeker)
 router.get('/job-alerts', userMiddleware, getJobAlerts)
 router.post('/job-alerts', userMiddleware, validateBody(createJobAlertSchema), createJobAlert)
-router.patch('/job-alerts/:id(\\d+)', userMiddleware, validateBody(updateJobAlertSchema), updateJobAlert)
-router.delete('/job-alerts/:id(\\d+)', userMiddleware, deleteJobAlert)
+router.patch('/job-alerts/:id', userMiddleware, validateBody(updateJobAlertSchema), updateJobAlert)
+router.delete('/job-alerts/:id', userMiddleware, deleteJobAlert)
 
 // Company Reviews & Ratings
 router.get('/reviews', getCompanyReviews)

@@ -372,8 +372,7 @@ export async function updateInterviewRecord(id, body = {}, user = null) {
 
 export async function respondToInterviewRecord(id, body = {}, user = null) {
   if (!user) throw new AppError('Authentication required.', 401)
-  const numericId = parseInt(id, 10)
-  const existing = await findByAnyId(Interview, 'interviews', numericId)
+  const existing = await findByAnyId(Interview, 'interviews', id)
   if (!existing) throw new AppError('Interview not found', 404)
 
   let isOwner = isPrivilegedAdmin(user) || doesRecordBelongToUser(existing, user)
@@ -403,7 +402,7 @@ export async function respondToInterviewRecord(id, body = {}, user = null) {
   if (typeof body.candidateNote === 'string') {
     updates.candidateNote = body.candidateNote.trim().slice(0, 500)
   }
-  const updated = await updateByAnyId(Interview, 'interviews', numericId, updates)
+  const updated = await updateByAnyId(Interview, 'interviews', id, updates)
   if (!updated) throw new AppError('Interview not found', 404)
   if (usedOverride) {
     await logAdminAction({
@@ -414,7 +413,7 @@ export async function respondToInterviewRecord(id, body = {}, user = null) {
       reason: updates.candidateNote || 'Admin override of interview response transition',
       metadata: {
         entityType: 'Interview',
-        entityId: existing.id ?? existing._id ?? numericId,
+        entityId: existing.id ?? existing._id ?? id,
         fromStatus: existing.status || 'Scheduled',
         toStatus: body.status
       }
@@ -443,6 +442,26 @@ export async function listAssessments(user = null, filters = {}) {
   return list
 }
 
+const ANSWER_KEY_FIELDS = [
+  'a',
+  'ans',
+  'answer',
+  'correct',
+  'correctAnswer',
+  'correctOption',
+  'solution',
+  'explanation',
+  'expectedOutput'
+]
+
+function sanitizeAssessmentQuestion(question = {}) {
+  const safe = { ...question }
+  for (const field of ANSWER_KEY_FIELDS) {
+    delete safe[field]
+  }
+  return safe
+}
+
 export async function listAssessmentQuestions(filters = {}) {
   let list = await listCollection(Question, 'questions', { newest: false })
   if (filters.testId !== undefined && filters.testId !== null && String(filters.testId).trim() !== '') {
@@ -454,7 +473,7 @@ export async function listAssessmentQuestions(filters = {}) {
   if (search) {
     list = list.filter((q) => `${q.q || q.prompt || q.title || ''}`.toLowerCase().includes(search))
   }
-  return list
+  return list.map(sanitizeAssessmentQuestion)
 }
 
 export async function listAssessmentSubmissions(user = null, filters = {}) {
@@ -505,23 +524,32 @@ export async function submitAssessmentAttempt(body = {}, user = null) {
   const scopedQuestions = questions.filter((q) => String(q.testId || '') === String(body.testId))
   const evalQuestions = scopedQuestions.length > 0 ? scopedQuestions : questions
 
+  const gradable = evalQuestions.filter((q) =>
+    ['a', 'ans', 'correctAnswer', 'answer', 'correctOption'].some((k) => q[k] !== undefined && q[k] !== null)
+  )
+
   let earnedScore = 0
-  let maxScore = 100
-  if (evalQuestions.length > 0 && evalQuestions.some((q) => q.ans !== undefined || q.correctAnswer !== undefined)) {
-    const gradable = evalQuestions.filter((q) => q.ans !== undefined || q.correctAnswer !== undefined)
+  const maxScore = 100
+  if (gradable.length > 0) {
     let correctCount = 0
     for (const qItem of gradable) {
       const qKey = String(qItem.id ?? qItem._id ?? '')
-      const submittedVal = answers[qKey] ?? answers[qItem.title] ?? ''
-      const expected = qItem.ans ?? qItem.correctAnswer
-      if (String(submittedVal).trim() !== '' && String(submittedVal) === String(expected)) {
+      const submittedRaw = answers[qKey] ?? answers[qItem.title]
+      if (submittedRaw === undefined || submittedRaw === null || String(submittedRaw).trim() === '') continue
+      const submittedVal = String(submittedRaw).trim()
+      const expected = qItem.a ?? qItem.ans ?? qItem.correctAnswer ?? qItem.answer ?? qItem.correctOption
+      const options = qItem.opts || qItem.options || qItem.o || []
+      const expectedOptionText = (typeof expected === 'number' && Array.isArray(options) && options[expected] !== undefined)
+        ? String(options[expected]).trim()
+        : null
+      if (submittedVal === String(expected).trim() || (expectedOptionText !== null && submittedVal === expectedOptionText)) {
         correctCount += 1
       }
     }
-    const answeredCount = Object.values(answers).filter((v) => String(v ?? '').trim().length > 0).length
+    const answeredCount = Object.values(answers).filter((v) => v !== undefined && v !== null && String(v).trim().length > 0).length
     const mcqScore = Math.round((correctCount / gradable.length) * 100)
-    const freeformBoost = body.code && String(body.code).trim().length >= 30 ? 15 : 0
-    earnedScore = Math.min(100, answeredCount > 0 ? Math.max(mcqScore, freeformBoost ? Math.min(100, mcqScore + freeformBoost) : mcqScore) : 0)
+    const freeformBoost = body.code && String(body.code).trim().length >= 30 ? 10 : 0
+    earnedScore = Math.min(100, answeredCount > 0 ? Math.min(100, mcqScore + freeformBoost) : (freeformBoost ? 35 : 0))
   } else {
     const answerEntries = Object.values(answers).filter((v) => String(v ?? '').trim().length > 0)
     const codeLen = String(body.code || '').trim().length
@@ -882,38 +910,14 @@ export async function listNotifications(user = null, filters = {}) {
 
 export async function toggleNotificationRead(id, user = null) {
   if (!user?.uid) throw new AppError('Authentication required.', 401)
-  const numericId = parseInt(id, 10)
-  let existing = null
-  if (isConnected) {
-    try {
-      const doc = await Notification.findOne({ id: numericId })
-      if (doc) existing = clean(doc)
-    } catch {}
-  }
-  const list = getLocalCollection('notifications')
-  if (!existing) {
-    existing = list.find((item) => item.id === numericId) || null
-  }
+  const existing = await findByAnyId(Notification, 'notifications', id)
   if (!existing) throw new AppError('Notification not found', 404)
   if (!isPrivilegedAdmin(user) && String(existing.recipientUid) !== String(user.uid)) {
     throw new AppError('Access denied: you can only modify your own notifications.', 403)
   }
-
-  if (isConnected) {
-    try {
-      const doc = await Notification.findOne({ id: numericId })
-      if (doc) {
-        doc.set('read', !doc.get('read'))
-        await doc.save()
-        return clean(doc)
-      }
-    } catch {}
-  }
-  const notif = list.find((item) => item.id === numericId)
-  if (!notif) throw new AppError('Notification not found', 404)
-  notif.read = !notif.read
-  saveLocalCollection('notifications', list)
-  return notif
+  const updated = await updateByAnyId(Notification, 'notifications', id, { read: !existing.read })
+  if (!updated) throw new AppError('Notification not found', 404)
+  return updated
 }
 
 export async function markAllNotificationsRead(user = null) {
@@ -935,13 +939,12 @@ export async function markAllNotificationsRead(user = null) {
 
 export async function deleteNotificationRecord(id, user = null) {
   if (!user?.uid) throw new AppError('Authentication required.', 401)
-  const numericId = parseInt(id, 10)
-  const existing = await findByAnyId(Notification, 'notifications', numericId)
+  const existing = await findByAnyId(Notification, 'notifications', id)
   if (!existing) throw new AppError('Notification not found', 404)
   if (!isPrivilegedAdmin(user) && String(existing.recipientUid) !== String(user.uid)) {
     throw new AppError('Access denied: you can only delete your own notifications.', 403)
   }
-  return deleteByAnyId(Notification, 'notifications', numericId)
+  return deleteByAnyId(Notification, 'notifications', id)
 }
 
 export async function listResumes(user = null) {
@@ -976,8 +979,7 @@ export async function createResumeRecord(body = {}, file = null, user = null) {
 
 export async function setDefaultResumeRecord(id, user = null) {
   if (!user?.uid) throw new AppError('Authentication required.', 401)
-  const numericId = parseInt(id, 10)
-  const existing = await findByAnyId(Resume, 'resumes', numericId)
+  const existing = await findByAnyId(Resume, 'resumes', id)
   if (!existing) throw new AppError('Resume not found', 404)
   if (!isPrivilegedAdmin(user) && String(existing.ownerUid) !== String(user.uid)) {
     throw new AppError('Access denied: you can only modify your own resumes.', 403)
@@ -993,13 +995,13 @@ export async function setDefaultResumeRecord(id, user = null) {
     if (String(item.ownerUid) !== String(targetOwnerUid)) return item
     return {
       ...item,
-      isDefault: Number(item.id) === numericId || sameId(item.id, id)
+      isDefault: sameId(item.id, id) || sameId(item._id, id)
     }
   })
   saveLocalCollection('resumes', local)
 
-  const updated = await updateByAnyId(Resume, 'resumes', numericId, { isDefault: true })
-  return updated || local.find((r) => Number(r.id) === numericId)
+  const updated = await updateByAnyId(Resume, 'resumes', id, { isDefault: true })
+  return updated || local.find((r) => sameId(r.id, id) || sameId(r._id, id))
 }
 
 export async function deleteResumeRecord(id, user = null) {

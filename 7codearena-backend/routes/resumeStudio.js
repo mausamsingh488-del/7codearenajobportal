@@ -14,8 +14,8 @@ const router = Router()
 
 router.get('/resume-profiles', userMiddleware, getResumeProfiles)
 router.post('/resume-profiles', userMiddleware, createResumeProfile)
-router.put('/resume-profiles/:id(\\d+)', userMiddleware, updateResumeProfile)
-router.delete('/resume-profiles/:id(\\d+)', userMiddleware, deleteResumeProfile)
+router.put('/resume-profiles/:id', userMiddleware, updateResumeProfile)
+router.delete('/resume-profiles/:id', userMiddleware, deleteResumeProfile)
 router.post('/resume-profiles/ai-generate', userMiddleware, aiGenerateResumeContent)
 
 router.post('/ats/analyze', userMiddleware, analyzeAtsResume)

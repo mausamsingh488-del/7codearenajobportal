@@ -11,7 +11,7 @@ const router = Router()
 
 router.get('/', userMiddleware, getNotifications)
 router.post('/read-all', userMiddleware, readAllNotifications)
-router.post('/:id(\\d+)/toggle', userMiddleware, toggleNotification)
-router.delete('/:id(\\d+)', userMiddleware, deleteNotification)
+router.post('/:id/toggle', userMiddleware, toggleNotification)
+router.delete('/:id', userMiddleware, deleteNotification)
 
 export default router

@@ -3,6 +3,7 @@ import { Job, Resume, ResumeProfile, Setting, Submission } from '../models/index
 import { isConnected } from '../config/db.js'
 import { AppError } from '../utils/errors.js'
 import { clean, cleanAll, NEWEST_FIRST, getLocalCollection, saveLocalCollection, getSetting, readDbJson } from '../utils/helpers.js'
+import { findByAnyId, updateByAnyId, deleteByAnyId, sameId } from './storageService.js'
 import { isPrivilegedAdmin } from '../utils/ownership.js'
 
 const resumeProfileSchema = z.object({
@@ -131,22 +132,12 @@ export async function createResumeProfileRecord(body = {}, user = null) {
 
 export async function updateResumeProfileRecord(id, body = {}, user = null) {
   if (!user?.uid) throw new AppError('Authentication required.', 401)
-  const numericId = parseInt(id, 10)
   const parsed = resumeProfileSchema.partial().safeParse(body)
   if (!parsed.success) {
     throw new AppError('Invalid resume update', 400, parsed.error.flatten().fieldErrors)
   }
 
-  let existingDoc = null
-  if (isConnected) {
-    try {
-      existingDoc = clean(await ResumeProfile.findOne({ id: numericId }).lean())
-    } catch {}
-  }
-  const allLocal = getLocalCollection('resumeProfiles')
-  if (!existingDoc) {
-    existingDoc = allLocal.find((item) => item.id === numericId) || null
-  }
+  const existingDoc = await findByAnyId(ResumeProfile, 'resumeProfiles', id)
   if (!existingDoc) throw new AppError('Resume profile not found', 404)
   if (String(existingDoc.userId) !== String(user.uid) && !isPrivilegedAdmin(user)) {
     throw new AppError('Access denied: you can only modify your own resume profile.', 403)
@@ -158,51 +149,29 @@ export async function updateResumeProfileRecord(id, body = {}, user = null) {
     if (isConnected) {
       try { await ResumeProfile.updateMany({ userId: existingDoc.userId }, { $set: { isDefault: false } }) } catch {}
     }
+    const allLocal = getLocalCollection('resumeProfiles')
     allLocal.forEach((item) => {
       if (String(item.userId) === String(existingDoc.userId)) item.isDefault = false
     })
-  }
-
-  const idx = allLocal.findIndex((item) => item.id === numericId)
-  const updated = { ...existingDoc, ...updates }
-  if (idx !== -1) {
-    allLocal[idx] = updated
     saveLocalCollection('resumeProfiles', allLocal)
   }
 
-  if (isConnected) {
-    try {
-      const dbDoc = await ResumeProfile.findOneAndUpdate({ id: numericId }, { $set: updates }, { new: true, strict: false }).lean()
-      if (dbDoc) return clean(dbDoc)
-    } catch {}
-  }
-
+  const updated = await updateByAnyId(ResumeProfile, 'resumeProfiles', id, updates)
+  if (!updated) throw new AppError('Resume profile not found', 404)
   return updated
 }
 
 export async function deleteResumeProfileRecord(id, user = null) {
   if (!user?.uid) throw new AppError('Authentication required.', 401)
-  const numericId = parseInt(id, 10)
-  let existingDoc = null
-  if (isConnected) {
-    try {
-      existingDoc = clean(await ResumeProfile.findOne({ id: numericId }).lean())
-    } catch {}
-  }
-  const allLocal = getLocalCollection('resumeProfiles')
-  if (!existingDoc) {
-    existingDoc = allLocal.find((item) => item.id === numericId) || null
-  }
+  const existingDoc = await findByAnyId(ResumeProfile, 'resumeProfiles', id)
   if (!existingDoc) throw new AppError('Resume profile not found', 404)
   if (String(existingDoc.userId) !== String(user.uid) && !isPrivilegedAdmin(user)) {
     throw new AppError('Access denied: you can only delete your own resume profile.', 403)
   }
 
-  if (isConnected) {
-    try { await ResumeProfile.findOneAndDelete({ id: numericId }) } catch {}
-  }
-  saveLocalCollection('resumeProfiles', allLocal.filter((item) => item.id !== numericId))
-  return { deleted: true, id: numericId }
+  const deleted = await deleteByAnyId(ResumeProfile, 'resumeProfiles', id)
+  if (!deleted) throw new AppError('Resume profile not found', 404)
+  return { deleted: true, id }
 }
 
 export async function synthesizeResumeContent(body = {}) {

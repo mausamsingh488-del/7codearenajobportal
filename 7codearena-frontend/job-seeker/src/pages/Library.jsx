@@ -318,7 +318,9 @@ export function Certificates() {
           <form onSubmit={handleSubmitAttempt} className="stack" style={{ gap: 14 }}>
             {questions.slice(0, 6).map((item, idx) => {
               const qKey = String(item.id || idx)
-              const opts = Array.isArray(item.opts) ? item.opts : (Array.isArray(item.options) ? item.options : [])
+              const opts = Array.isArray(item.opts)
+                ? item.opts
+                : (Array.isArray(item.options) ? item.options : (Array.isArray(item.o) ? item.o : []))
               return (
                 <div key={qKey} style={{ padding: 12, borderRadius: 10, border: '1px solid #EAEEF2', background: '#FAFAFC' }}>
                   <div style={{ fontWeight: 600, fontSize: 13.5, marginBottom: 8 }}>

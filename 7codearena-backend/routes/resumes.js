@@ -12,7 +12,7 @@ const router = Router()
 
 router.get('/', userMiddleware, getResumes)
 router.post('/', userMiddleware, upload.fields([{ name: 'resume', maxCount: 1 }]), createResume)
-router.patch('/:id(\\d+)/default', userMiddleware, setDefaultResume)
-router.delete('/:id(\\d+)', userMiddleware, deleteResume)
+router.patch('/:id/default', userMiddleware, setDefaultResume)
+router.delete('/:id', userMiddleware, deleteResume)
 
 export default router

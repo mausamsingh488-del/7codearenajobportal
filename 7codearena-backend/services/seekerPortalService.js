@@ -12,6 +12,7 @@ import {
   setSetting
 } from '../utils/helpers.js'
 import { isPrivilegedAdmin } from '../utils/ownership.js'
+import { findByAnyId, updateByAnyId, deleteByAnyId } from './storageService.js'
 import { loadAllJobs } from './jobService.js'
 
 const DEFAULT_REVIEWS = [
@@ -168,67 +169,29 @@ export async function createJobAlertRecord(data = {}, user = null) {
 
 export async function updateJobAlertRecord(id, updates = {}, user = null) {
   if (!user?.uid) throw new AppError('Authentication required.', 401)
-  const numericId = parseInt(id, 10)
-  const { userId: _ignoreOwner, id: _ignoreId, ...safeUpdates } = updates
+  const { userId: _ignoreOwner, id: _ignoreId, _id: _ignoreMongoId, ...safeUpdates } = updates
 
-  let existingAlert = null
-  if (isConnected) {
-    try {
-      existingAlert = await JobAlert.findOne({ id: numericId }).lean()
-    } catch {}
-  }
-  const existing = getLocalCollection('jobAlerts')
-  if (!existingAlert) {
-    existingAlert = existing.find((item) => item.id === numericId) || null
-  }
+  const existingAlert = await findByAnyId(JobAlert, 'jobAlerts', id)
   if (!existingAlert) throw new AppError('Job alert not found', 404)
   if (String(existingAlert.userId) !== String(user.uid) && !isPrivilegedAdmin(user)) {
     throw new AppError('Access denied: you can only modify your own job alerts.', 403)
   }
 
-  if (isConnected) {
-    try {
-      const updated = await JobAlert.findOneAndUpdate(
-        { id: numericId },
-        { $set: safeUpdates },
-        { new: true, strict: false }
-      ).lean()
-      if (updated) return clean(updated)
-    } catch {}
-  }
-
-  const idx = existing.findIndex((item) => item.id === numericId)
-  if (idx === -1) throw new AppError('Job alert not found', 404)
-  existing[idx] = { ...existing[idx], ...safeUpdates }
-  saveLocalCollection('jobAlerts', existing)
-  return existing[idx]
+  const updated = await updateByAnyId(JobAlert, 'jobAlerts', id, safeUpdates)
+  if (!updated) throw new AppError('Job alert not found', 404)
+  return updated
 }
 
 export async function deleteJobAlertRecord(id, user = null) {
   if (!user?.uid) throw new AppError('Authentication required.', 401)
-  const numericId = parseInt(id, 10)
-  let existingAlert = null
-  if (isConnected) {
-    try {
-      existingAlert = await JobAlert.findOne({ id: numericId }).lean()
-    } catch {}
-  }
-  const existing = getLocalCollection('jobAlerts')
-  if (!existingAlert) {
-    existingAlert = existing.find((item) => item.id === numericId) || null
-  }
+  const existingAlert = await findByAnyId(JobAlert, 'jobAlerts', id)
   if (!existingAlert) throw new AppError('Job alert not found', 404)
   if (String(existingAlert.userId) !== String(user.uid) && !isPrivilegedAdmin(user)) {
     throw new AppError('Access denied: you can only delete your own job alerts.', 403)
   }
 
-  if (isConnected) {
-    try {
-      await JobAlert.findOneAndDelete({ id: numericId })
-    } catch {}
-  }
-  saveLocalCollection('jobAlerts', existing.filter((item) => item.id !== numericId))
-  return { deleted: true, id: numericId }
+  await deleteByAnyId(JobAlert, 'jobAlerts', id)
+  return { deleted: true, id }
 }
 
 export async function listCompanyReviews(companyFilter = '', filters = {}) {
