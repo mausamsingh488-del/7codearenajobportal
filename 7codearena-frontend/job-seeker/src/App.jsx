@@ -11,6 +11,8 @@ import Profile from './pages/Profile.jsx'
 import ResumeStudio from './pages/ResumeStudio.jsx'
 import PublicProfile from './pages/PublicProfile.jsx'
 import { FindJobs, SavedJobs } from './pages/Jobs.jsx'
+import JobDetail from './pages/JobDetail.jsx'
+import Companies from './pages/Companies.jsx'
 import SmartMatches from './pages/SmartMatches.jsx'
 import JobAlerts from './pages/JobAlerts.jsx'
 import SalaryAndReviews from './pages/SalaryAndReviews.jsx'
@@ -248,7 +250,9 @@ export default function App() {
         <Route path="portfolio" element={<PublicProfile />} />
         <Route path="u/:slug" element={<PublicProfile />} />
         <Route path="jobs" element={<FindJobs />} />
-        <Route path="jobs/:jobId" element={<FindJobs />} />
+        <Route path="jobs/:jobId" element={<JobDetail />} />
+        <Route path="companies" element={<Companies />} />
+        <Route path="companies/:slug" element={<Companies />} />
         <Route path="smart-matches" element={<SmartMatches />} />
         <Route path="job-alerts" element={<ProtectedRoute><JobAlerts /></ProtectedRoute>} />
         <Route path="salary-insights" element={<SalaryAndReviews />} />

@@ -1,7 +1,15 @@
 import { useState, useEffect, useMemo, useRef } from 'react'
-import { useOutletContext, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useOutletContext, useParams, useSearchParams } from 'react-router-dom'
 import { Card, PageHead, Btn, Status, Modal, Field, Empty } from '../components/UI.jsx'
 import { api, getAuthToken } from '../utils/api.js'
+
+function slugifyCompany(name = '') {
+  return String(name || '')
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+}
 
 // Helper to calculate normalized annual salary number in INR for consistent comparisons
 function getSalaryNumber(j) {
@@ -618,25 +626,31 @@ export function JobCard({ j, openDetails, onApply, showToast }) {
 
   const handleShare = (e) => {
     e.stopPropagation()
-    const url = window.location.origin + '/?job=' + j.id
-    if (navigator.clipboard) {
+    const origin = typeof window !== 'undefined' ? window.location.origin : ''
+    const url = origin + '/jobs/' + j.id
+    if (typeof navigator !== 'undefined' && navigator.clipboard) {
       navigator.clipboard.writeText(url)
-      showToast(`Link for "${j.title}" copied!`)
+      showToast(`Shareable link for "${j.title}" copied!`)
     } else {
       showToast(`Link ready: ${url}`)
     }
   }
 
-  const handleSaveToggle = (e) => {
+  const handleSaveToggle = async (e) => {
     e.stopPropagation()
-    toggleSave(j.id)
-    showToast(isSaved ? 'Job removed from bookmarks' : 'Job saved to bookmarks!')
+    try {
+      await toggleSave(j.id)
+      showToast(isSaved ? 'Job removed from bookmarks' : 'Job saved to bookmarks!')
+    } catch (err) {
+      showToast(err.message || 'Sign in to bookmark jobs!')
+    }
   }
 
   // Company logo monogram background colors aligned with 7CodeArena palette
   const colors = ['#3A0F34', '#0B557A', '#4F1647', '#067647', '#B54708', '#344054']
   const colorIndex = (j.company || '').split('').reduce((acc, c) => acc + c.charCodeAt(0), 0) % colors.length
   const logoBg = colors[colorIndex]
+  const companySlug = j.companySlug || slugifyCompany(j.company)
 
   return (
     <article className="enhanced-job-card" onClick={() => openDetails(j)}>
@@ -649,15 +663,22 @@ export function JobCard({ j, openDetails, onApply, showToast }) {
         <div className="card-header-info">
           <div className="title-row">
             <h3 className="job-title-text" title={j.title}>{j.title}</h3>
-            {j.match && (
+            {(j.matchScore || j.match) && (
               <span className="match-tag" title="Profile Match Score">
-                {j.match}% Match
+                {j.matchScore || j.match}% Match
               </span>
             )}
           </div>
 
           <div className="company-sub-row">
-            <span className="company-name-text">{j.company}</span>
+            <Link
+              to={`/companies/${companySlug}`}
+              onClick={(e) => e.stopPropagation()}
+              className="company-name-text"
+              style={{ color: '#344054', textDecoration: 'underline', textDecorationColor: '#D0D5DD' }}
+            >
+              {j.company}
+            </Link>
             {j.verified && (
               <span className="verified-check" title="Verified Employer">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="#0284c7">
@@ -775,8 +796,16 @@ export function JobCard({ j, openDetails, onApply, showToast }) {
             </svg>
           </button>
 
+          <Link
+            to={`/jobs/${j.id}`}
+            onClick={(e) => e.stopPropagation()}
+            className="btn sm"
+          >
+            View Page
+          </Link>
+
           <Btn v="sm" onClick={() => openDetails(j)}>
-            Details
+            Quick Apply
           </Btn>
 
           <Btn
@@ -907,16 +936,40 @@ export function FindJobs() {
     ]
   }, [filterMeta])
 
-  // Filter state
-  const [filters, setFilters] = useState(initialFilters)
-  const [sort, setSort] = useState('match')
+  const [searchParams, setSearchParams] = useSearchParams()
+  const { jobId: paramJobId } = useParams()
+
+  // Initialize filter state from URL query params for shareable search links
+  const [filters, setFilters] = useState(() => {
+    const csv = (k) => {
+      const val = searchParams.get(k)
+      return val ? val.split(',').map((s) => s.trim()).filter(Boolean) : []
+    }
+    return {
+      ...initialFilters,
+      keyword: searchParams.get('q') || '',
+      location: searchParams.get('location') || '',
+      workModes: csv('mode'),
+      categories: csv('category'),
+      jobTypes: csv('type'),
+      experienceLevels: csv('exp'),
+      skills: csv('skills'),
+      salaryMin: Number(searchParams.get('minSalary')) || 0,
+      salaryMax: Number(searchParams.get('maxSalary')) || 4000000,
+      datePosted: searchParams.get('posted') || 'Any Time',
+      companyName: searchParams.get('company') || '',
+      verifiedOnly: searchParams.get('verified') === 'true',
+      easyApplyOnly: searchParams.get('easyApply') === 'true',
+      ppoAvailable: searchParams.get('ppo') === 'true'
+    }
+  })
+  const [sort, setSort] = useState(() => searchParams.get('sort') || 'match')
   const [viewMode, setViewMode] = useState('grid') // 'grid' | 'compact'
   const [selectedJob, setSelectedJob] = useState(null)
   const [expiredNoticeJob, setExpiredNoticeJob] = useState(null)
-  const [searchParams, setSearchParams] = useSearchParams()
-  const { jobId: paramJobId } = useParams()
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false)
   const [toastMsg, setToastMsg] = useState('')
+  const [serverState, setServerState] = useState({ jobs: null, total: 0, totalPages: 1, loading: false, error: '' })
 
   useEffect(() => {
     const targetId = paramJobId || searchParams.get('job')
@@ -949,9 +1002,9 @@ export function FindJobs() {
       })
   }, [paramJobId, searchParams, jobs])
 
-  // Search input and autocomplete state
-  const [keywordInput, setKeywordInput] = useState('')
-  const [locationInput, setLocationInput] = useState('')
+  // Search input and autocomplete state (initialized from URL params if present)
+  const [keywordInput, setKeywordInput] = useState(() => searchParams.get('q') || '')
+  const [locationInput, setLocationInput] = useState(() => searchParams.get('location') || '')
   const [autoOpen, setAutoOpen] = useState(false)
   const [recentSearches, setRecentSearches] = useState(() => {
     try {
@@ -1369,17 +1422,102 @@ export function FindJobs() {
   }, [jobs, filters, sort])
 
   const PAGE_SIZE = 12
-  const [page, setPage] = useState(1)
-  const totalPages = Math.max(1, Math.ceil(filteredJobs.length / PAGE_SIZE))
+  const [page, setPage] = useState(() => Math.max(1, parseInt(searchParams.get('page') || '1', 10) || 1))
+
+  // Sync filters, sort & page into shareable URLSearchParams
+  useEffect(() => {
+    const next = new URLSearchParams()
+    if (filters.keyword.trim()) next.set('q', filters.keyword.trim())
+    if (filters.location.trim()) next.set('location', filters.location.trim())
+    if (filters.workModes.length) next.set('mode', filters.workModes.join(','))
+    if (filters.categories.length) next.set('category', filters.categories.join(','))
+    if (filters.jobTypes.length) next.set('type', filters.jobTypes.join(','))
+    if (filters.experienceLevels.length) next.set('exp', filters.experienceLevels.join(','))
+    if (filters.skills.length) next.set('skills', filters.skills.join(','))
+    if (filters.salaryMin > 0) next.set('minSalary', String(filters.salaryMin))
+    if (filters.salaryMax < 4000000) next.set('maxSalary', String(filters.salaryMax))
+    if (filters.datePosted && filters.datePosted !== 'Any Time') next.set('posted', filters.datePosted)
+    if (filters.companyName.trim()) next.set('company', filters.companyName.trim())
+    if (filters.verifiedOnly) next.set('verified', 'true')
+    if (filters.easyApplyOnly) next.set('easyApply', 'true')
+    if (filters.ppoAvailable) next.set('ppo', 'true')
+    if (sort && sort !== 'match') next.set('sort', sort)
+    if (page > 1) next.set('page', String(page))
+    const preservedJob = searchParams.get('job')
+    if (preservedJob) next.set('job', preservedJob)
+    if (next.toString() !== searchParams.toString()) {
+      setSearchParams(next, { replace: true })
+    }
+  }, [filters, sort, page])
+
+  // Server-side search/filter/sort query using shared pagination utility
+  const [reloadTick, setReloadTick] = useState(0)
+  useEffect(() => {
+    let active = true
+    const params = {
+      page,
+      limit: PAGE_SIZE,
+      sort: sort === 'match' ? 'relevance' : sort
+    }
+    if (filters.keyword.trim()) params.q = filters.keyword.trim()
+    if (filters.location.trim()) params.location = filters.location.trim()
+    if (filters.workModes.length) params.mode = filters.workModes.join(',')
+    if (filters.categories.length) params.category = filters.categories.join(',')
+    if (filters.jobTypes.length) params.type = filters.jobTypes.join(',')
+    if (filters.experienceLevels.length) params.exp = filters.experienceLevels.join(',')
+    if (filters.skills.length) params.skills = filters.skills.join(',')
+    if (filters.salaryMin > 0) params.minSalary = filters.salaryMin
+    if (filters.salaryMax < 4000000) params.maxSalary = filters.salaryMax
+    if (filters.datePosted && filters.datePosted !== 'Any Time') params.posted = filters.datePosted
+    if (filters.companyName.trim()) params.company = filters.companyName.trim()
+    if (filters.verifiedOnly) params.verified = 'true'
+    if (filters.easyApplyOnly) params.easyApply = 'true'
+    if (filters.ppoAvailable) params.ppo = 'true'
+
+    setServerState(prev => ({ ...prev, loading: true, error: '' }))
+    api.getJobs(params)
+      .then((res) => {
+        if (!active) return
+        if (Array.isArray(res)) {
+          setServerState({ jobs: res, total: res.length, totalPages: 1, loading: false, error: '' })
+        } else if (res && Array.isArray(res.jobs)) {
+          setServerState({
+            jobs: res.jobs,
+            total: res.pagination?.total ?? res.total ?? res.jobs.length,
+            totalPages: res.pagination?.totalPages ?? 1,
+            loading: false,
+            error: ''
+          })
+        } else {
+          setServerState(prev => ({ ...prev, loading: false }))
+        }
+      })
+      .catch((err) => {
+        if (!active) return
+        setServerState(prev => ({
+          ...prev,
+          loading: false,
+          error: err.message || 'Could not load jobs from server.'
+        }))
+      })
+    return () => { active = false }
+  }, [filters, sort, page, reloadTick])
+
+  const useServerList = Array.isArray(serverState.jobs)
+  const displayedTotal = useServerList ? serverState.total : filteredJobs.length
+  const totalPages = useServerList
+    ? Math.max(1, serverState.totalPages)
+    : Math.max(1, Math.ceil(filteredJobs.length / PAGE_SIZE))
   const safePage = Math.min(page, totalPages)
   const paginatedJobs = useMemo(() => {
+    if (useServerList) return serverState.jobs
     const start = (safePage - 1) * PAGE_SIZE
     return filteredJobs.slice(start, start + PAGE_SIZE)
-  }, [filteredJobs, safePage])
+  }, [useServerList, serverState.jobs, filteredJobs, safePage])
 
   useEffect(() => {
     setPage(1)
-  }, [filteredJobs.length, sort])
+  }, [filters, sort])
 
   // Count active filters for badge
   const activeFilterCount = useMemo(() => {
@@ -2219,7 +2357,7 @@ export function FindJobs() {
 
             {/* Results count text */}
             <div className="results-count-text">
-              Showing <strong>{filteredJobs.length}</strong> {filteredJobs.length === 1 ? 'job' : 'jobs'}
+              Showing <strong>{displayedTotal}</strong> {displayedTotal === 1 ? 'job' : 'jobs'}
               {filters.keyword && <span> for "<em>{filters.keyword}</em>"</span>}
               {filters.location && <span> in "<em>{filters.location}</em>"</span>}
             </div>
@@ -2367,8 +2505,21 @@ export function FindJobs() {
             </div>
           )}
 
+          {/* LOADING & SERVER ERROR STATES */}
+          {serverState.error && (
+            <div className="rc-badge bad" role="alert" style={{ marginBottom: 12, padding: '8px 14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+              <span>{serverState.error}</span>
+              <Btn v="sm" onClick={() => setReloadTick(t => t + 1)}>Retry</Btn>
+            </div>
+          )}
+
           {/* JOBS LIST / GRID */}
-          {filteredJobs.length > 0 ? (
+          {serverState.loading && !paginatedJobs.length ? (
+            <div className="empty-jobs-state" role="status">
+              <h3>Searching live opportunities...</h3>
+              <p>Fetching verified active jobs matching your filters.</p>
+            </div>
+          ) : paginatedJobs.length > 0 ? (
             <>
               <div className={viewMode === 'grid' ? 'jobs-grid-container' : 'jobs-compact-container'}>
                 {paginatedJobs.map(j => (
@@ -2384,7 +2535,7 @@ export function FindJobs() {
               {totalPages > 1 && (
                 <div className="pagination-bar" role="navigation" aria-label="Job results pagination">
                   <span className="muted" style={{ fontSize: 13 }}>
-                    Showing {(safePage - 1) * PAGE_SIZE + 1}–{Math.min(safePage * PAGE_SIZE, filteredJobs.length)} of {filteredJobs.length} opportunities
+                    Showing {(safePage - 1) * PAGE_SIZE + 1}–{Math.min(safePage * PAGE_SIZE, displayedTotal)} of {displayedTotal} opportunities
                   </span>
                   <div className="row" style={{ gap: 8 }}>
                     <Btn v="sm" disabled={safePage <= 1} onClick={() => setPage(p => Math.max(1, p - 1))}>
@@ -2398,6 +2549,12 @@ export function FindJobs() {
                 </div>
               )}
             </>
+          ) : jobs.length === 0 && activeFilterCount === 0 ? (
+            <div className="empty-jobs-state">
+              <h3>No active openings published yet</h3>
+              <p>Verified companies will appear here as soon as new roles go live. Check Companies directory or Salary Insights in the meantime.</p>
+              <Link to="/companies" className="rc-btn primary">Browse Companies</Link>
+            </div>
           ) : (
             <div className="empty-jobs-state">
               <div className="empty-icon-circle">
@@ -2457,7 +2614,7 @@ export function FindJobs() {
                 className="btn-drawer-apply"
                 onClick={() => setMobileDrawerOpen(false)}
               >
-                Show {filteredJobs.length} {filteredJobs.length === 1 ? 'Job' : 'Jobs'}
+                Show {displayedTotal} {displayedTotal === 1 ? 'Job' : 'Jobs'}
               </button>
             </div>
           </div>

@@ -161,9 +161,22 @@ export const api = {
 
   // Jobs
   getJobs: (params = {}) => {
-    const query = new URLSearchParams(params).toString()
+    const cleanParams = Object.fromEntries(
+      Object.entries(params || {}).filter(([, v]) => v !== undefined && v !== null && v !== '')
+    )
+    const query = new URLSearchParams(cleanParams).toString()
     return request(`/jobs${query ? `?${query}` : ''}`)
   },
+  getSimilarJobs: (id) => request(`/jobs/${encodeURIComponent(id)}/similar`),
+  getRecommendedJobs: () => request('/jobs/recommended'),
+  getCompanies: (params = {}) => {
+    const cleanParams = Object.fromEntries(
+      Object.entries(params || {}).filter(([, v]) => v !== undefined && v !== null && v !== '')
+    )
+    const query = new URLSearchParams(cleanParams).toString()
+    return request(`/companies${query ? `?${query}` : ''}`)
+  },
+  getCompanyBySlug: (slug) => request(`/companies/${encodeURIComponent(slug)}`),
   getAdminJobsMain: (params = {}) => {
     const query = new URLSearchParams(params).toString()
     return request(`/job/admin/getalljobs${query ? `?${query}` : ''}`)

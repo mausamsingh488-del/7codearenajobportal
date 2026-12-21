@@ -41,41 +41,114 @@ const DEFAULT_JOB_FILTERS = {
   popularCities: ['Bengaluru', 'Hyderabad', 'Pune', 'Mumbai', 'Delhi NCR', 'Kolkata', 'Chennai', 'Remote']
 }
 
+export function toCompanySlug(name = '') {
+  return String(name || '')
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+}
+
+const PRIVATE_JOB_FIELDS = [
+  'createdBy',
+  'ownerUid',
+  'moderatedBy',
+  'moderatedAt',
+  'rejectionReason',
+  'expiryRemindersSent',
+  'adminNotes',
+  'renewalHistory',
+  '_phase2Snapshot',
+  'phase2Migrated'
+]
+
+/**
+ * Strips internal recruiter/admin moderation and audit fields from jobs
+ * returned on public discovery endpoints.
+ */
+export function sanitizePublicJob(job) {
+  if (!job || typeof job !== 'object') return job
+  const copy = { ...job }
+  for (const field of PRIVATE_JOB_FIELDS) {
+    delete copy[field]
+  }
+  copy.companySlug = copy.companySlug || toCompanySlug(copy.company)
+  return copy
+}
+
 export async function loadAllJobs() {
   const rows = await listCollection(Job, 'jobs', { newest: true })
-  return rows.map((job) => withExpiryMetadata(job))
+  return rows.map((job) => withExpiryMetadata({ ...job, companySlug: job.companySlug || toCompanySlug(job.company) }))
+}
+
+function computeSearchRelevance(job, rawQuery) {
+  const q = String(rawQuery || '').trim().toLowerCase()
+  if (!q) return Number(job.match || 0)
+  const tokens = q.split(/\s+/).filter(Boolean)
+  const title = String(job.title || '').toLowerCase()
+  const company = String(job.company || '').toLowerCase()
+  const category = `${job.category || ''} ${job.dept || ''}`.toLowerCase()
+  const loc = `${job.loc || job.location || ''} ${job.state || ''} ${job.mode || job.workMode || ''}`.toLowerCase()
+  const skillsStr = (job.skills || []).map((s) => String(s).toLowerCase()).join(' ')
+  const desc = String(job.desc || job.description || '').toLowerCase()
+
+  let score = 0
+  if (title === q) score += 60
+  else if (title.includes(q)) score += 35
+
+  for (const token of tokens) {
+    if (title.includes(token)) score += 16
+    if (skillsStr.includes(token)) score += 12
+    if (company.includes(token)) score += 8
+    if (category.includes(token)) score += 6
+    if (loc.includes(token)) score += 5
+    if (desc.includes(token)) score += 2
+  }
+  if (job.verified) score += 2
+  if (job.featured) score += 2
+  return score
 }
 
 export function filterAndSortJobs(rawJobs, query = {}, { includeInactive = false } = {}) {
-  let jobs = [...(rawJobs || [])].map((job) => withExpiryMetadata(job))
+  let jobs = [...(rawJobs || [])].map((job) => withExpiryMetadata({ ...job, companySlug: job.companySlug || toCompanySlug(job.company) }))
   if (!includeInactive) {
     jobs = jobs.filter((job) => isJobPubliclyVisible(job))
   }
   const {
     q,
+    search,
+    keyword,
     title,
     category,
     mode,
+    workMode,
     type,
+    jobType,
+    employmentType,
     exp,
+    experience,
+    experienceLevel,
     location,
     loc,
     skills,
     minSalary,
     maxSalary,
     posted,
+    datePosted,
     verified,
     easyApply,
     ppo,
     duration,
     company,
+    companySlug,
     companyType,
     status,
     sort
   } = query
 
-  if (q && q.trim()) {
-    const tokens = q.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  const keywordQuery = String(q || search || keyword || '').trim()
+  if (keywordQuery) {
+    const tokens = keywordQuery.toLowerCase().split(/\s+/).filter(Boolean)
     jobs = jobs.filter((job) => {
       const corpus = [
         job.title || '',
@@ -84,6 +157,7 @@ export function filterAndSortJobs(rawJobs, query = {}, { includeInactive = false
         job.loc || job.location || '',
         job.state || '',
         job.dept || '',
+        job.mode || job.workMode || '',
         job.desc || job.description || '',
         ...(job.skills || [])
       ].join(' ').toLowerCase()
@@ -97,34 +171,37 @@ export function filterAndSortJobs(rawJobs, query = {}, { includeInactive = false
   }
 
   if (category && category !== 'All') {
-    const categories = category.split(',').map((item) => item.trim().toLowerCase()).filter(Boolean)
+    const categories = String(category).split(',').map((item) => item.trim().toLowerCase()).filter(Boolean)
     if (categories.length) {
       jobs = jobs.filter((job) => {
-        const val = (job.category || job.dept || '').toLowerCase()
+        const val = `${job.category || ''} ${job.dept || ''}`.toLowerCase()
         return categories.some((cat) => val.includes(cat) || cat.includes(val))
       })
     }
   }
 
-  if (mode && mode !== 'All') {
-    const modes = mode.split(',').map((item) => item.trim().toLowerCase()).filter(Boolean)
+  const rawMode = mode || workMode
+  if (rawMode && rawMode !== 'All') {
+    const modes = String(rawMode).split(',').map((item) => item.trim().toLowerCase()).filter(Boolean)
     if (modes.length) {
       jobs = jobs.filter((job) => modes.includes((job.mode || job.workMode || '').toLowerCase()))
     }
   }
 
-  if (type && type !== 'All') {
-    const types = type.split(',').map((item) => item.trim().toLowerCase()).filter(Boolean)
+  const rawType = type || jobType || employmentType
+  if (rawType && rawType !== 'All') {
+    const types = String(rawType).split(',').map((item) => item.trim().toLowerCase()).filter(Boolean)
     if (types.length) {
       jobs = jobs.filter((job) => {
-        const jobType = (job.type || job.employmentType || '').toLowerCase()
-        return types.some((item) => jobType.includes(item) || (item === 'intern' && jobType.includes('intern')))
+        const jType = (job.type || job.employmentType || '').toLowerCase()
+        return types.some((item) => jType.includes(item) || (item.includes('intern') && jType.includes('intern')))
       })
     }
   }
 
-  if (exp && exp !== 'All') {
-    const exps = exp.split(',').map((item) => item.trim().toLowerCase()).filter(Boolean)
+  const rawExp = exp || experience || experienceLevel
+  if (rawExp && rawExp !== 'All') {
+    const exps = String(rawExp).split(',').map((item) => item.trim().toLowerCase()).filter(Boolean)
     if (exps.length) {
       jobs = jobs.filter((job) => {
         const expVal = (job.expLevel || job.experienceLevel || job.exp || '').toLowerCase()
@@ -133,15 +210,15 @@ export function filterAndSortJobs(rawJobs, query = {}, { includeInactive = false
     }
   }
 
-  const targetLocation = (location || loc || '').trim().toLowerCase()
+  const targetLocation = String(location || loc || '').trim().toLowerCase()
   if (targetLocation && targetLocation !== 'all') {
     jobs = jobs.filter((job) =>
-      `${job.loc || job.location || ''} ${job.state || ''} ${job.country || ''}`.toLowerCase().includes(targetLocation)
+      `${job.loc || job.location || ''} ${job.state || ''} ${job.country || ''} ${job.mode || job.workMode || ''}`.toLowerCase().includes(targetLocation)
     )
   }
 
-  if (skills && skills.trim()) {
-    const skillList = skills.split(',').map((item) => item.trim().toLowerCase()).filter(Boolean)
+  if (skills && String(skills).trim()) {
+    const skillList = String(skills).split(',').map((item) => item.trim().toLowerCase()).filter(Boolean)
     if (skillList.length) {
       jobs = jobs.filter((job) => {
         const jobSkills = (job.skills || []).map((item) => String(item).toLowerCase())
@@ -159,15 +236,16 @@ export function filterAndSortJobs(rawJobs, query = {}, { includeInactive = false
     jobs = jobs.filter((job) => getAnnualSalaryNumber(job) <= maxVal)
   }
 
-  if (posted && posted !== 'Any Time' && posted !== 'all') {
+  const rawPosted = posted || datePosted
+  if (rawPosted && rawPosted !== 'Any Time' && rawPosted !== 'all') {
     const maxHours =
-      posted === '24h' || posted === 'Last 24 Hours' ? 24 :
-      posted === '3d' || posted === 'Last 3 Days' ? 72 :
-      posted === '7d' || posted === 'Last 7 Days' ? 168 :
-      posted === '15d' || posted === 'Last 15 Days' ? 360 :
-      posted === '30d' || posted === 'Last 30 Days' ? 720 : Infinity
+      rawPosted === '24h' || rawPosted === 'Last 24 Hours' ? 24 :
+      rawPosted === '3d' || rawPosted === 'Last 3 Days' ? 72 :
+      rawPosted === '7d' || rawPosted === 'Last 7 Days' ? 168 :
+      rawPosted === '15d' || rawPosted === 'Last 15 Days' ? 360 :
+      rawPosted === '30d' || rawPosted === 'Last 30 Days' ? 720 : Infinity
     if (maxHours !== Infinity) {
-      jobs = jobs.filter((job) => (job.postedHours || 24) <= maxHours)
+      jobs = jobs.filter((job) => (job.postedHours ?? 24) <= maxHours)
     }
   }
 
@@ -179,11 +257,15 @@ export function filterAndSortJobs(rawJobs, query = {}, { includeInactive = false
   if (verified === 'true' || verified === true) jobs = jobs.filter((job) => job.verified === true)
   if (easyApply === 'true' || easyApply === true) jobs = jobs.filter((job) => job.easyApply === true)
   if (company && company !== 'All') {
-    const compTerm = company.trim().toLowerCase()
+    const compTerm = String(company).trim().toLowerCase()
     jobs = jobs.filter((job) => (job.company || '').toLowerCase().includes(compTerm))
   }
+  if (companySlug && String(companySlug).trim()) {
+    const targetSlug = toCompanySlug(companySlug)
+    jobs = jobs.filter((job) => toCompanySlug(job.companySlug || job.company) === targetSlug)
+  }
   if (companyType && companyType !== 'All') {
-    const normalizedType = companyType.toLowerCase()
+    const normalizedType = String(companyType).toLowerCase()
     jobs = jobs.filter((job) => (job.companyType || '').toLowerCase() === normalizedType)
   }
   if (status && status !== 'All') {
@@ -195,15 +277,20 @@ export function filterAndSortJobs(rawJobs, query = {}, { includeInactive = false
     }
   }
 
-  const sortBy = sort || 'match'
-  if (sortBy === 'match' || sortBy === 'relevance') {
-    jobs.sort((a, b) => (b.match || 0) - (a.match || 0))
+  const sortBy = String(sort || 'relevance').toLowerCase()
+  if (sortBy === 'match' || sortBy === 'relevance' || sortBy === 'salary' || sortBy === 'salary_high') {
+    if (sortBy === 'salary' || sortBy === 'salary_high') {
+      jobs.sort((a, b) => getAnnualSalaryNumber(b) - getAnnualSalaryNumber(a))
+    } else if (keywordQuery) {
+      const scoreMap = new Map(jobs.map((j) => [j, computeSearchRelevance(j, keywordQuery)]))
+      jobs.sort((a, b) => (scoreMap.get(b) - scoreMap.get(a)) || ((b.match || 0) - (a.match || 0)) || ((a.postedHours || 999) - (b.postedHours || 999)))
+    } else {
+      jobs.sort((a, b) => (b.match || 0) - (a.match || 0) || ((a.postedHours || 999) - (b.postedHours || 999)))
+    }
   } else if (sortBy === 'latest' || sortBy === 'newest') {
-    jobs.sort((a, b) => (a.postedHours || 999) - (b.postedHours || 999) || ((b.id || 0) - (a.id || 0)))
+    jobs.sort((a, b) => (a.postedHours || 999) - (b.postedHours || 999) || ((Number(b.id) || 0) - (Number(a.id) || 0)))
   } else if (sortBy === 'oldest') {
-    jobs.sort((a, b) => (b.postedHours || 0) - (a.postedHours || 0) || ((a.id || 0) - (b.id || 0)))
-  } else if (sortBy === 'salary_high') {
-    jobs.sort((a, b) => getAnnualSalaryNumber(b) - getAnnualSalaryNumber(a))
+    jobs.sort((a, b) => (b.postedHours || 0) - (a.postedHours || 0) || ((Number(a.id) || 0) - (Number(b.id) || 0)))
   } else if (sortBy === 'salary_low') {
     jobs.sort((a, b) => getAnnualSalaryNumber(a) - getAnnualSalaryNumber(b))
   } else if (sortBy === 'popular') {
@@ -289,7 +376,10 @@ export async function getJobByIdAndIncrementViews(rawId, { user = null } = {}) {
         { $inc: { views: 1, totalViews: 1 } },
         { new: true, strict: false }
       ).lean()
-      if (updated) return withExpiryMetadata(clean(updated))
+      if (updated) {
+        const result = withExpiryMetadata({ ...clean(updated), companySlug: updated.companySlug || toCompanySlug(updated.company) })
+        return isOwnerOrAdmin ? result : sanitizePublicJob(result)
+      }
     } catch {}
   }
 
@@ -298,9 +388,10 @@ export async function getJobByIdAndIncrementViews(rawId, { user = null } = {}) {
     const nextViews = (Number(localJobs[idx].views ?? localJobs[idx].totalViews) || 0) + 1
     localJobs[idx] = { ...localJobs[idx], views: nextViews, totalViews: nextViews }
     saveLocalCollection('jobs', localJobs)
-    return withExpiryMetadata(localJobs[idx])
+    const result = withExpiryMetadata({ ...localJobs[idx], companySlug: localJobs[idx].companySlug || toCompanySlug(localJobs[idx].company) })
+    return isOwnerOrAdmin ? result : sanitizePublicJob(result)
   }
-  return enriched
+  return isOwnerOrAdmin ? enriched : sanitizePublicJob(enriched)
 }
 
 async function assertRecruiterActiveJobQuota(user, platformSettings, excludeJobId = null) {
@@ -775,34 +866,94 @@ export async function updateJobFilterMetadata(updates = {}) {
 
 export async function getFeaturedJobsList() {
   const jobs = await loadAllJobs()
-  return jobs.filter((job) => isJobPubliclyVisible(job) && (job.featured || (job.match || 0) >= 85)).slice(0, 12)
+  return jobs
+    .filter((job) => isJobPubliclyVisible(job) && (job.featured || (job.match || 0) >= 85))
+    .slice(0, 12)
+    .map(sanitizePublicJob)
 }
 
 export async function getRecommendedJobsList(user = null) {
   const jobs = (await loadAllJobs()).filter((job) => isJobPubliclyVisible(job))
-  const skills = Array.isArray(user?.skills) ? user.skills.map((item) => item.toLowerCase()) : []
+  const savedProfile = user?.uid ? await getSetting(Setting, `profile_${user.uid}`, null) : null
+  const rawSkills = [
+    ...(Array.isArray(savedProfile?.skills) ? savedProfile.skills : []),
+    ...(Array.isArray(user?.skills) ? user.skills : [])
+  ]
+  const userSkills = Array.from(new Set(rawSkills.map((s) => String(s).trim().toLowerCase()).filter(Boolean)))
+  const prefLocs = String(savedProfile?.preferredLocations || savedProfile?.city || user?.location || '')
+    .toLowerCase()
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
+  const headlineTokens = String(savedProfile?.headline || user?.work || '')
+    .toLowerCase()
+    .split(/\W+/)
+    .filter((t) => t.length >= 3)
+
   return jobs
     .map((job) => {
-      const overlap = (job.skills || []).filter((item) => skills.includes(String(item).toLowerCase())).length
-      return { ...job, matchScore: Math.min(99, (job.match || 75) + overlap * 4) }
+      const jobSkills = Array.isArray(job.skills) ? job.skills : []
+      const matchedSkills = jobSkills.filter((sk) =>
+        userSkills.some((us) => sk.toLowerCase().includes(us) || us.includes(sk.toLowerCase()))
+      )
+      const missingSkills = jobSkills.filter((sk) => !matchedSkills.includes(sk))
+      const skillRatio = jobSkills.length > 0 ? matchedSkills.length / jobSkills.length : 0
+      const skillPoints = userSkills.length > 0 ? Math.round(skillRatio * 55) : 25
+
+      const locMatch = prefLocs.some(
+        (pl) =>
+          (job.loc || job.location || '').toLowerCase().includes(pl) ||
+          (job.mode || job.workMode || '').toLowerCase().includes(pl) ||
+          (job.mode || job.workMode || '').toLowerCase() === 'remote'
+      )
+      const locPoints = prefLocs.length > 0 ? (locMatch ? 20 : 5) : ((job.mode || '').toLowerCase() === 'remote' ? 15 : 10)
+
+      const roleText = `${job.title || ''} ${job.category || ''} ${job.dept || ''}`.toLowerCase()
+      const headlineHits = headlineTokens.filter((tk) => roleText.includes(tk)).length
+      const rolePoints = headlineTokens.length > 0 ? Math.min(15, headlineHits * 7 + 3) : 8
+
+      const trustPoints = job.verified ? 10 : 4
+      const matchScore = Math.min(99, Math.max(45, skillPoints + locPoints + rolePoints + trustPoints))
+
+      const reasons = []
+      if (matchedSkills.length > 0) reasons.push(`Matches your ${matchedSkills.slice(0, 3).join(', ')} skill(s)`)
+      if (headlineHits > 0) reasons.push(`Aligns with ${savedProfile?.headline || user?.work || job.category} target role`)
+      if ((job.mode || '').toLowerCase() === 'remote' || locMatch) reasons.push(`Fits ${job.loc || job.location || 'Remote'} (${job.mode || 'Remote'}) preference`)
+      if (job.verified) reasons.push('Verified employer')
+
+      return {
+        ...sanitizePublicJob(job),
+        matchScore,
+        matchedSkills,
+        missingSkills,
+        matchReason: reasons.join(' · ') || job.why || 'Aligned with public hiring trends'
+      }
     })
     .sort((a, b) => (b.matchScore || 0) - (a.matchScore || 0))
     .slice(0, 15)
 }
 
 export async function getSimilarJobsList(rawId) {
-  const jobs = await loadAllJobs()
-  const base = jobs.find((job) => sameId(job.id, rawId) || sameId(job._id, rawId))
-  if (!base) return jobs.slice(0, 6)
+  const publicJobs = (await loadAllJobs()).filter((job) => isJobPubliclyVisible(job))
+  const allJobs = await loadAllJobs()
+  const base = allJobs.find((job) => sameId(job.id, rawId) || sameId(job._id, rawId))
+  if (!base) return publicJobs.slice(0, 6).map(sanitizePublicJob)
   const baseSkills = new Set((base.skills || []).map((item) => String(item).toLowerCase()))
-  return jobs
+  const baseCat = String(base.category || base.dept || '').toLowerCase()
+  const baseMode = String(base.mode || base.workMode || '').toLowerCase()
+
+  return publicJobs
     .filter((job) => !sameId(job.id, base.id) && !sameId(job._id, base._id))
-    .sort((a, b) => {
-      const overlapA = (a.skills || []).filter((item) => baseSkills.has(String(item).toLowerCase())).length
-      const overlapB = (b.skills || []).filter((item) => baseSkills.has(String(item).toLowerCase())).length
-      return overlapB - overlapA
+    .map((job) => {
+      const sharedSkills = (job.skills || []).filter((item) => baseSkills.has(String(item).toLowerCase()))
+      const sameCategory = baseCat && String(job.category || job.dept || '').toLowerCase() === baseCat
+      const sameMode = baseMode && String(job.mode || job.workMode || '').toLowerCase() === baseMode
+      const simScore = sharedSkills.length * 4 + (sameCategory ? 3 : 0) + (sameMode ? 1 : 0)
+      return { job, simScore }
     })
+    .sort((a, b) => b.simScore - a.simScore || ((b.job.match || 0) - (a.job.match || 0)))
     .slice(0, 6)
+    .map(({ job }) => sanitizePublicJob(job))
 }
 
 export async function validateBattleArenaEligibility(rawId, user = null) {

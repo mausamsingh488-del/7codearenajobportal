@@ -9,10 +9,13 @@ import {
   updateJobStatus,
   getExpiringJobs,
   getJobFilters,
-  updateJobFilters
+  updateJobFilters,
+  getRecommendedJobs,
+  getSimilarJobs
 } from '../controllers/jobController.js'
 import { PERMISSIONS } from '../config/permissions.js'
 import { optionalAuth } from '../middlewares/authMiddleware.js'
+import userMiddleware from '../middlewares/userMiddleware.js'
 import recruiterMiddleware from '../middlewares/recruiterMiddleware.js'
 import superAdminMiddleware from '../middlewares/superAdminMiddleware.js'
 import requirePermission from '../middlewares/requirePermissionMiddleware.js'
@@ -29,9 +32,11 @@ const router = Router()
 // Public job browsing & metadata (active & non-expired only unless authenticated recruiter/admin scope)
 router.get('/filters', getJobFilters)
 router.get('/metadata', getJobFilters)
+router.get('/recommended', userMiddleware, getRecommendedJobs)
 router.get('/expiring', recruiterMiddleware, requirePermission(PERMISSIONS.JOB_READ), getExpiringJobs)
 router.get('/', optionalAuth, getJobs)
-router.get('/:id(\\d+)', optionalAuth, getJobById)
+router.get('/:id/similar', optionalAuth, getSimilarJobs)
+router.get('/:id', optionalAuth, getJobById)
 
 // Super Admin dynamic filter configuration
 router.put('/filters', superAdminMiddleware, updateJobFilters)

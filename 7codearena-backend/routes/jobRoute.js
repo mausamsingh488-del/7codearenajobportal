@@ -4,6 +4,7 @@ import * as jobApplicationController from '../controllers/jobApplicationControll
 import { PERMISSIONS } from '../config/permissions.js'
 import recruiterMiddleware from '../middlewares/recruiterMiddleware.js'
 import userMiddleware from '../middlewares/userMiddleware.js'
+import { optionalAuth } from '../middlewares/authMiddleware.js'
 import requirePermission from '../middlewares/requirePermissionMiddleware.js'
 import upload from '../middlewares/uploadMiddleware.js'
 import { validateBody } from '../validators/validate.js'
@@ -17,12 +18,12 @@ import {
 const jobRouter = express.Router()
 
 // Public & Authenticated Seeker Routes
-jobRouter.get('/getalljobs', jobController.getAllJobsMain)
-jobRouter.get('/featured', userMiddleware, jobController.getFeaturedJobs)
+jobRouter.get('/getalljobs', optionalAuth, jobController.getAllJobsMain)
+jobRouter.get('/featured', optionalAuth, jobController.getFeaturedJobs)
 jobRouter.get('/recommended', userMiddleware, jobController.getRecommendedJobs)
-jobRouter.get('/search', userMiddleware, jobController.searchJobsMain)
-jobRouter.get('/details/:id', userMiddleware, jobController.getJobDetailsMain)
-jobRouter.get('/similar/:id', userMiddleware, jobController.getSimilarJobs)
+jobRouter.get('/search', optionalAuth, jobController.searchJobsMain)
+jobRouter.get('/details/:id', optionalAuth, jobController.getJobDetailsMain)
+jobRouter.get('/similar/:id', optionalAuth, jobController.getSimilarJobs)
 jobRouter.get('/applied', userMiddleware, jobApplicationController.getAppliedJobs)
 jobRouter.get('/saved', userMiddleware, jobController.getSavedJobsMain)
 jobRouter.get('/referrals', userMiddleware, jobController.getReferralJobs)

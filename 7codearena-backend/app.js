@@ -24,6 +24,7 @@ import messagesRoutes from './routes/messages.js'
 import notificationsRoutes from './routes/notifications.js'
 import profileRoutes from './routes/profile.js'
 import companyRoutes from './routes/company.js'
+import companiesRoutes from './routes/companies.js'
 import resumesRoutes from './routes/resumes.js'
 import ticketsRoutes from './routes/tickets.js'
 import statsRoutes from './routes/stats.js'
@@ -89,6 +90,7 @@ export function createApp() {
   app.use('/api/notifications', notificationsRoutes)
   app.use('/api/profile', profileRoutes)
   app.use('/api/company', companyRoutes)
+  app.use('/api/companies', companiesRoutes)
   app.use('/api/resumes', resumesRoutes)
   app.use('/api/tickets', ticketsRoutes)
   app.use('/api/stats', statsRoutes)

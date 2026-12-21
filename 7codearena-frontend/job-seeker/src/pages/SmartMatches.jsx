@@ -13,6 +13,7 @@ import {
 export default function SmartMatches() {
   const { jobs = [], apps = [], saved = [], toggleSave, apply, profile } = useOutletContext() || {}
   const [overview, setOverview] = useState(null)
+  const [recommendedList, setRecommendedList] = useState(null)
   const [loading, setLoading] = useState(Boolean(api.getAuthToken?.()))
   const [loadError, setLoadError] = useState('')
   const [actionMsg, setActionMsg] = useState('')
@@ -35,15 +36,21 @@ export default function SmartMatches() {
       setLoading(false)
       return
     }
-    api.getSeekerOverview()
-      .then(data => {
-        if (data) setOverview(data)
+    Promise.allSettled([
+      api.getSeekerOverview(),
+      api.getRecommendedJobs()
+    ]).then(([ovRes, recRes]) => {
+      if (ovRes.status === 'fulfilled' && ovRes.value) setOverview(ovRes.value)
+      if (recRes.status === 'fulfilled') {
+        const list = Array.isArray(recRes.value) ? recRes.value : (recRes.value?.jobs || [])
+        if (list.length) setRecommendedList(list)
+      }
+      if (ovRes.status === 'rejected' && recRes.status === 'rejected') {
+        setLoadError('Could not load personalized rule-based matches.')
+      } else {
         setLoadError('')
-      })
-      .catch((err) => {
-        setLoadError(err.message || 'Could not load personalized AI matches.')
-      })
-      .finally(() => setLoading(false))
+      }
+    }).finally(() => setLoading(false))
   }, [])
 
   const updateAndSync = (updater) => {
@@ -78,15 +85,26 @@ export default function SmartMatches() {
   }
 
   const baseMatches = useMemo(() => {
-    const source = overview?.recommendedJobs?.length
-      ? overview.recommendedJobs
-      : jobs.filter(j => j.status !== 'Closed').map(j => ({
-          ...j,
-          matchScore: j.match || 85,
-          matchReason: j.why || `Matches your ${(j.skills || []).slice(0, 2).join(' & ')} skills`,
-          matchedSkills: (j.skills || []).filter(s => (copilotState.skills || []).some(us => us.toLowerCase() === s.toLowerCase())),
-          missingSkills: (j.skills || []).filter(s => !(copilotState.skills || []).some(us => us.toLowerCase() === s.toLowerCase()))
-        }))
+    const source = recommendedList?.length
+      ? recommendedList
+      : overview?.recommendedJobs?.length
+        ? overview.recommendedJobs
+        : jobs.filter(j => j.status !== 'Closed').map(j => {
+            const profileSkills = Array.isArray(profile?.skills) && profile.skills.length
+              ? profile.skills
+              : (copilotState.skills || [])
+            const matchedSkills = (j.skills || []).filter(s => profileSkills.some(us => us.toLowerCase() === s.toLowerCase() || s.toLowerCase().includes(us.toLowerCase())))
+            const missingSkills = (j.skills || []).filter(s => !matchedSkills.includes(s))
+            return {
+              ...j,
+              matchScore: matchedSkills.length ? Math.min(98, 60 + matchedSkills.length * 12) : (j.match || 75),
+              matchReason: matchedSkills.length
+                ? `Matches your ${matchedSkills.slice(0, 3).join(', ')} skill(s)`
+                : (j.why || `Matches ${(j.skills || []).slice(0, 2).join(' & ')} criteria`),
+              matchedSkills,
+              missingSkills
+            }
+          })
 
     let list = source.filter(j =>
       modeFilter === 'All' || (j.mode || '').toLowerCase() === modeFilter.toLowerCase()
@@ -106,7 +124,7 @@ export default function SmartMatches() {
       if (filtered.length > 0) list = filtered
     }
     return list
-  }, [overview, jobs, modeFilter, copilotState.filterKeywords, copilotState.skills])
+  }, [recommendedList, overview, jobs, modeFilter, copilotState.filterKeywords, copilotState.skills, profile?.skills])
 
   return (
     <div className="rc-animate-in" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
@@ -214,7 +232,9 @@ export default function SmartMatches() {
                       </div>
 
                       <div style={{ fontSize: 13.5, fontWeight: 750, color: '#3A0F34' }}>{j.pay}</div>
-                      <div style={{ fontSize: 12, color: '#344054' }}>{j.matchReason || j.why}</div>
+                      <div style={{ fontSize: 12, color: '#344054' }}>
+                        <strong>Why this matches:</strong> {j.matchReason || j.why || 'Rule-based skill & mode alignment'}
+                      </div>
 
                       <div className="rc-skill-row">
                         {(j.matchedSkills || j.skills || []).slice(0, 3).map(sk => (

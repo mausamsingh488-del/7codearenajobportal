@@ -5,6 +5,7 @@ import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, paginateItems, sendPaginatedOrArray }
 import {
   loadAllJobs,
   filterAndSortJobs,
+  sanitizePublicJob,
   getJobByIdAndIncrementViews,
   createJobRecord,
   updateJobRecord,
@@ -34,6 +35,9 @@ export const getJobs = wrap(async (req, res) => {
   if (includeInactive && req.user && !isAdminRole(req.user.role) && !isSuperAdminRole(req.user.role)) {
     const uid = String(req.user.uid || req.user._id || '')
     list = list.filter((j) => !j.createdBy || j.createdBy === 'seed_company_uid' || String(j.createdBy) === uid)
+  }
+  if (!includeInactive) {
+    list = list.map(sanitizePublicJob)
   }
   return sendPaginatedOrArray(req, res, list, { itemKey: 'jobs' })
 })
@@ -82,7 +86,7 @@ export const updateJobFilters = wrap(async (req, res) => {
 
 export const getAllJobsMain = wrap(async (req, res) => {
   const allJobs = await loadAllJobs()
-  const activeJobs = filterAndSortJobs(allJobs, req.query, { includeInactive: false })
+  const activeJobs = filterAndSortJobs(allJobs, req.query, { includeInactive: false }).map(sanitizePublicJob)
   const hasPaging = req.query?.page !== undefined || req.query?.limit !== undefined
   const paged = paginateItems(activeJobs, req.query || {}, {
     defaultLimit: hasPaging ? DEFAULT_PAGE_SIZE : MAX_PAGE_SIZE,
@@ -185,7 +189,7 @@ export const getRecommendedJobs = wrap(async (req, res) => {
 
 export const searchJobsMain = wrap(async (req, res) => {
   const allJobs = await loadAllJobs()
-  const jobs = filterAndSortJobs(allJobs, req.query)
+  const jobs = filterAndSortJobs(allJobs, req.query, { includeInactive: false }).map(sanitizePublicJob)
   const hasPaging = req.query?.page !== undefined || req.query?.limit !== undefined
   const paged = paginateItems(jobs, req.query || {}, {
     defaultLimit: hasPaging ? DEFAULT_PAGE_SIZE : MAX_PAGE_SIZE,

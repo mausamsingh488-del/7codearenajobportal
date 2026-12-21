@@ -14,6 +14,7 @@ const SEEKER_NAV_GROUPS = [
       { to: '/smart-matches', label: 'Smart Matches', icon: 'sparkles', badge: 'AI' },
       { to: '/saved', label: 'Saved Jobs', icon: 'award' },
       { to: '/job-alerts', label: 'Job Alerts', icon: 'bell' },
+      { to: '/companies', label: 'Companies', icon: 'building' },
       { to: '/salary-insights', label: 'Salary & Reviews', icon: 'chart' }
     ]
   },
