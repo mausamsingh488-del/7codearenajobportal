@@ -423,3 +423,89 @@ test('Dev preview bypasses login gates only when Vite DEV=true while preserving 
   assert.ok(recruiterLayoutHtml.includes('Recruiter Overview Content'))
   assert.ok(recruiterLayoutHtml.includes('Sign In'))
 })
+
+test('Collapsed icon rail renders short labels, dividers instead of truncated headings, aria-current, pinned profile/settings, hidden nav stays hidden, and state persists safely', async () => {
+  const seekerAuth = {
+    currentUser: { uid: 'sk_1', email: 'priya@campus.io', emailVerified: true },
+    userProfile: { name: 'Priya Sharma', role: 'user', status: 'approved' },
+    role: 'user',
+    status: 'approved',
+    isRecruiter: false,
+    isAdmin: false,
+    isSuperAdmin: false,
+    loading: false
+  }
+  const [seekerMod, recruiterMod, stateMod] = await Promise.all([
+    bundleAndImport(path.join(srcDir, 'components/seeker/SeekerShell.jsx'), seekerAuth),
+    bundleAndImport(path.join(srcDir, 'components/recruiter/RecruiterShell.jsx'), seekerAuth),
+    bundleAndImport(path.join(srcDir, 'utils/sidebarState.js'))
+  ])
+
+  // 1. SeekerShell collapsed rail
+  const seekerCollapsedHtml = renderToStaticMarkup(
+    React.createElement(
+      MemoryRouter,
+      { initialEntries: ['/'] },
+      React.createElement(
+        seekerMod.default,
+        { initialCollapsed: true, jobs: [], apps: [], profile: null },
+        React.createElement('div', null, 'Dashboard Body')
+      )
+    )
+  )
+  assert.match(seekerCollapsedHtml, /class="rc-sidebar collapsed /)
+  assert.match(seekerCollapsedHtml, /aria-label="Job Seeker Navigation"/)
+  assert.match(seekerCollapsedHtml, /<a[^>]*data-tooltip="Dashboard"[^>]*aria-current="page"/)
+  assert.match(seekerCollapsedHtml, /class="rc-nav-divider"/)
+  assert.match(seekerCollapsedHtml, /class="rc-sidebar-foot"/)
+  for (const shortLabel of ['Home', 'Jobs', 'Matches', 'Saved', 'Alerts', 'Companies', 'Salaries', 'Applied', 'Interview', 'Chat', 'Portfolio', 'Docs', 'Certs', 'Guidance', 'Referrals', 'Help', 'Profile', 'Settings']) {
+    assert.ok(seekerCollapsedHtml.includes(`>${shortLabel}<`), `Expected SeekerShell collapsed shortLabel "${shortLabel}"`)
+  }
+  for (const truncated of ['>DISC<', '>APPL<', '>PORT<', '>ACCO<']) {
+    assert.equal(seekerCollapsedHtml.includes(truncated), false, `Must not render truncated group label ${truncated}`)
+  }
+  assert.equal(seekerCollapsedHtml.includes('/resume-studio'), false)
+  assert.equal(seekerCollapsedHtml.includes('>Resume<'), false)
+
+  // 2. RecruiterShell collapsed rail with active /recruiter/jobs and Governance Admin item
+  const recruiterCollapsedHtml = renderToStaticMarkup(
+    React.createElement(
+      MemoryRouter,
+      { initialEntries: ['/recruiter/jobs'] },
+      React.createElement(
+        recruiterMod.default,
+        { initialCollapsed: true, basePath: '/recruiter', isSuperAdmin: true, isAdmin: true, candidates: [], jobs: [] },
+        React.createElement('div', null, 'Recruiter Jobs Body')
+      )
+    )
+  )
+  assert.match(recruiterCollapsedHtml, /aria-label="Recruiter Navigation"/)
+  assert.match(recruiterCollapsedHtml, /<a[^>]*data-tooltip="Manage Jobs"[^>]*aria-current="page"/)
+  assert.match(recruiterCollapsedHtml, /class="rc-nav-divider"/)
+  assert.match(recruiterCollapsedHtml, /class="rc-sidebar-foot"/)
+  for (const shortLabel of ['Home', 'Post Job', 'Jobs', 'Applicants', 'Pipeline', 'Talent', 'Pool', 'Tests', 'Campus', 'Interview', 'Chat', 'Analytics', 'Team', 'Billing', 'Admin', 'Company', 'Settings']) {
+    assert.ok(recruiterCollapsedHtml.includes(`>${shortLabel}<`), `Expected RecruiterShell collapsed shortLabel "${shortLabel}"`)
+  }
+  for (const truncated of ['>WORK<', '>TALE<', '>COMM<', '>INSI<', '>COMP<', '>GOVE<']) {
+    assert.equal(recruiterCollapsedHtml.includes(truncated), false, `Must not render truncated group label ${truncated}`)
+  }
+
+  // 3. Persistence helper & responsive default behavior (1440px expanded vs 1024px collapsed)
+  const testKey = '7ca_test_sidebar_persist'
+  localStorage.removeItem(testKey)
+  const origWindow = globalThis.window
+  try {
+    globalThis.window = { innerWidth: 1440 }
+    assert.equal(stateMod.readSidebarCollapsed(testKey), false)
+    globalThis.window = { innerWidth: 1024 }
+    assert.equal(stateMod.readSidebarCollapsed(testKey), true)
+    stateMod.writeSidebarCollapsed(testKey, false)
+    assert.equal(stateMod.readSidebarCollapsed(testKey), false)
+    stateMod.writeSidebarCollapsed(testKey, true)
+    assert.equal(stateMod.readSidebarCollapsed(testKey), true)
+  } finally {
+    if (origWindow === undefined) delete globalThis.window
+    else globalThis.window = origWindow
+    localStorage.removeItem(testKey)
+  }
+})

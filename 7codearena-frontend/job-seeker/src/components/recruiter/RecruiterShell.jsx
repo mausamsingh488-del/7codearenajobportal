@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from 'react'
 import { NavLink, Link, useNavigate } from 'react-router-dom'
 import { api } from '../../utils/api.js'
+import { readSidebarCollapsed, writeSidebarCollapsed } from '../../utils/sidebarState.js'
 import { RIcon } from './RecruiterIcons.jsx'
 import PortalFooter from '../PortalFooter.jsx'
 
@@ -10,42 +11,42 @@ export function getNavGroups(basePath = '/recruiter', isSuperAdmin = false, isAd
     {
       label: 'WORKSPACE',
       items: [
-        { to: p || '/', label: 'Dashboard', icon: 'dashboard', end: true },
-        { to: `${p}/post-job`, label: 'Post a Job', icon: 'plusCircle' },
-        { to: `${p}/jobs`, label: 'Manage Jobs', icon: 'briefcase' },
-        { to: `${p}/applicants`, label: 'Applicants', icon: 'users' },
-        { to: `${p}/shortlisted`, label: 'Hiring Pipeline', icon: 'pipeline' }
+        { to: p || '/', label: 'Dashboard', shortLabel: 'Home', icon: 'dashboard', end: true },
+        { to: `${p}/post-job`, label: 'Post a Job', shortLabel: 'Post Job', icon: 'plusCircle' },
+        { to: `${p}/jobs`, label: 'Manage Jobs', shortLabel: 'Jobs', icon: 'briefcase' },
+        { to: `${p}/applicants`, label: 'Applicants', shortLabel: 'Applicants', icon: 'users' },
+        { to: `${p}/shortlisted`, label: 'Hiring Pipeline', shortLabel: 'Pipeline', icon: 'pipeline' }
       ]
     },
     {
       label: 'TALENT',
       items: [
-        { to: `${p}/find-candidates`, label: 'Find Candidates', icon: 'search' },
-        { to: `${p}/talent-pool`, label: 'Talent Pool', icon: 'layers' },
-        { to: `${p}/assessments`, label: 'Assessments', icon: 'code' },
-        { to: `${p}/campus-hiring`, label: 'Campus Hiring', icon: 'campus', badge: 'Hub' }
+        { to: `${p}/find-candidates`, label: 'Find Candidates', shortLabel: 'Talent', icon: 'search' },
+        { to: `${p}/talent-pool`, label: 'Talent Pool', shortLabel: 'Pool', icon: 'layers' },
+        { to: `${p}/assessments`, label: 'Assessments', shortLabel: 'Tests', icon: 'code' },
+        { to: `${p}/campus-hiring`, label: 'Campus Hiring', shortLabel: 'Campus', icon: 'campus', badge: 'Hub' }
       ]
     },
     {
       label: 'COMMUNICATION',
       items: [
-        { to: `${p}/interviews`, label: 'Interviews', icon: 'calendar' },
-        { to: `${p}/messages`, label: 'Messages', icon: 'message' }
+        { to: `${p}/interviews`, label: 'Interviews', shortLabel: 'Interview', icon: 'calendar' },
+        { to: `${p}/messages`, label: 'Messages', shortLabel: 'Chat', icon: 'message' }
       ]
     },
     {
       label: 'INSIGHTS',
       items: [
-        { to: `${p}/analytics`, label: 'Analytics & Reports', icon: 'chart' }
+        { to: `${p}/analytics`, label: 'Analytics & Reports', shortLabel: 'Analytics', icon: 'chart' }
       ]
     },
     {
       label: 'COMPANY',
       items: [
-        { to: `${p}/company`, label: 'Company Profile', icon: 'building' },
-        { to: `${p}/team`, label: 'Team Members', icon: 'team' },
-        { to: `${p}/subscription`, label: 'Subscription', icon: 'creditCard' },
-        { to: `${p}/settings`, label: 'Settings', icon: 'settings' }
+        { to: `${p}/company`, label: 'Company Profile', shortLabel: 'Company', icon: 'building', pinBottom: true },
+        { to: `${p}/team`, label: 'Team Members', shortLabel: 'Team', icon: 'team' },
+        { to: `${p}/subscription`, label: 'Subscription', shortLabel: 'Billing', icon: 'creditCard' },
+        { to: `${p}/settings`, label: 'Settings', shortLabel: 'Settings', icon: 'settings', pinBottom: true }
       ]
     }
   ]
@@ -54,7 +55,7 @@ export function getNavGroups(basePath = '/recruiter', isSuperAdmin = false, isAd
     groups.push({
       label: 'GOVERNANCE',
       items: [
-        { to: `${p}/superadmin`, label: 'Admin Panel', icon: 'shield', badge: isSuperAdmin ? 'Master' : 'Admin' }
+        { to: `${p}/superadmin`, label: 'Admin Panel', shortLabel: 'Admin', icon: 'shield', badge: isSuperAdmin ? 'Master' : 'Admin' }
       ]
     })
   }
@@ -70,10 +71,13 @@ export default function RecruiterShell({
   authSlot = null,
   isSuperAdmin = false,
   isAdmin = false,
-  companyStatusBanner = null
+  companyStatusBanner = null,
+  initialCollapsed = null
 }) {
   const navigate = useNavigate()
-  const [collapsed, setCollapsed] = useState(() => localStorage.getItem('7ca_sidebar_collapsed') === 'true')
+  const [collapsed, setCollapsed] = useState(() =>
+    typeof initialCollapsed === 'boolean' ? initialCollapsed : readSidebarCollapsed('7ca_sidebar_collapsed')
+  )
   const [mobileOpen, setMobileOpen] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
   const [searchFocused, setSearchFocused] = useState(false)
@@ -85,7 +89,7 @@ export default function RecruiterShell({
   const navGroups = useMemo(() => getNavGroups(basePath, isSuperAdmin, isAdmin), [basePath, isSuperAdmin, isAdmin])
 
   useEffect(() => {
-    localStorage.setItem('7ca_sidebar_collapsed', String(collapsed))
+    writeSidebarCollapsed('7ca_sidebar_collapsed', collapsed)
   }, [collapsed])
 
   useEffect(() => {
@@ -165,26 +169,60 @@ export default function RecruiterShell({
         </div>
 
         <nav className="rc-sidebar-scroll" aria-label="Recruiter Navigation">
-          {navGroups.map((group) => (
-            <div key={group.label} className="rc-nav-group">
-              <div className="rc-nav-group-label">{collapsed ? group.label.slice(0, 4) : group.label}</div>
-              {group.items.map((item) => (
-                <NavLink
-                  key={item.to}
-                  to={item.to}
-                  end={item.end}
-                  data-tooltip={item.label}
-                  className={({ isActive }) => `rc-nav-link ${isActive ? 'active' : ''}`}
-                  onClick={() => setMobileOpen(false)}
-                >
-                  <span className="rc-nav-icon"><RIcon name={item.icon} size={17} /></span>
-                  <span className="rc-nav-label">{item.label}</span>
-                  {item.badge && <span className="rc-nav-badge">{item.badge}</span>}
-                </NavLink>
-              ))}
-            </div>
-          ))}
+          {navGroups.map((group, groupIdx) => {
+            const scrollItems = group.items.filter((item) => !item.pinBottom)
+            if (scrollItems.length === 0) return null
+            return (
+              <div key={group.label} className="rc-nav-group">
+                {collapsed ? (
+                  groupIdx > 0 && (
+                    <div
+                      className="rc-nav-divider"
+                      data-group-tooltip={group.label}
+                      title={group.label}
+                      aria-hidden="true"
+                    />
+                  )
+                ) : (
+                  <div className="rc-nav-group-label">{group.label}</div>
+                )}
+                {scrollItems.map((item) => (
+                  <NavLink
+                    key={item.to}
+                    to={item.to}
+                    end={item.end}
+                    data-tooltip={item.label}
+                    title={collapsed ? item.label : undefined}
+                    className={({ isActive }) => `rc-nav-link ${isActive ? 'active' : ''}`}
+                    onClick={() => setMobileOpen(false)}
+                  >
+                    <span className="rc-nav-icon"><RIcon name={item.icon} size={collapsed ? 22 : 17} /></span>
+                    <span className="rc-nav-label">{collapsed ? (item.shortLabel || item.label) : item.label}</span>
+                    {!collapsed && item.badge && <span className="rc-nav-badge">{item.badge}</span>}
+                  </NavLink>
+                ))}
+              </div>
+            )
+          })}
         </nav>
+
+        <div className="rc-sidebar-foot" aria-label="Company Profile and Settings">
+          {navGroups.flatMap((g) => g.items)
+            .filter((item) => item.pinBottom)
+            .map((item) => (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                data-tooltip={item.label}
+                title={collapsed ? item.label : undefined}
+                className={({ isActive }) => `rc-nav-link ${isActive ? 'active' : ''}`}
+                onClick={() => setMobileOpen(false)}
+              >
+                <span className="rc-nav-icon"><RIcon name={item.icon} size={collapsed ? 22 : 17} /></span>
+                <span className="rc-nav-label">{collapsed ? (item.shortLabel || item.label) : item.label}</span>
+              </NavLink>
+            ))}
+        </div>
       </aside>
 
       {/* Main Command Area */}

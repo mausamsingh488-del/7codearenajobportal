@@ -297,3 +297,122 @@ test('FindJobs renders static default filter options even when jobs list is empt
   }
   assert.match(html, /Showing\s*<strong>0<\/strong>\s*jobs/)
 })
+
+test('FindJobs split-view renders compact selected card, sticky detail panel, ?job selection, ?detail mobile sheet, safety note, and logged-out/expired states', async () => {
+  const guestAuth = {
+    currentUser: null,
+    userProfile: null,
+    role: 'user',
+    status: 'approved',
+    isRecruiter: false,
+    isAdmin: false,
+    isSuperAdmin: false,
+    loading: false
+  }
+  const [jobsMod, panelMod] = await Promise.all([
+    bundleAndImport(path.join(srcDir, 'pages/Jobs.jsx'), guestAuth),
+    bundleAndImport(path.join(srcDir, 'components/seeker/JobDetailPanel.jsx'), guestAuth)
+  ])
+
+  assert.equal(typeof jobsMod.JobModal, 'function')
+
+  const ctx = {
+    jobs: [
+      {
+        id: 701,
+        title: 'Frontend React Engineer',
+        company: 'Zenith Cloud',
+        companySlug: 'zenith-cloud',
+        loc: 'Bengaluru',
+        mode: 'Remote',
+        type: 'Full-time',
+        exp: '1-3 yrs',
+        pay: '₹14 LPA',
+        deadline: '30 Dec 2026',
+        openings: 3,
+        apps: 12,
+        skills: ['React', 'TypeScript', 'CSS', 'Vite'],
+        desc: 'Build accessible interfaces across our suite.',
+        status: 'Active',
+        verified: true,
+        easyApply: true
+      },
+      {
+        id: 702,
+        title: 'Backend Platform Engineer',
+        company: 'Orion Systems',
+        companySlug: 'orion-systems',
+        loc: 'Hyderabad',
+        mode: 'Hybrid',
+        type: 'Full-time',
+        exp: '3-5 yrs',
+        pay: '₹22 LPA',
+        skills: ['Node.js', 'MongoDB'],
+        desc: 'Scale APIs and MongoDB clusters.',
+        status: 'Active',
+        verified: true
+      }
+    ],
+    apps: [],
+    saved: [],
+    profile: { name: 'Riya Verma', skills: ['React', 'TypeScript'] },
+    apply: async () => 'APP-701',
+    toggleSave: async () => {}
+  }
+
+  // 1. Default render: first job auto-selected in compact list + right sticky detail panel
+  const splitHtml = renderRoute(jobsMod.FindJobs, ctx, '/jobs')
+  assert.match(splitHtml, /desktop-filter-toggle-btn/)
+  assert.match(splitHtml, /Hide Filters/)
+  assert.match(splitHtml, /role="listbox"/)
+  assert.match(splitHtml, /compact-split-card is-selected/)
+  assert.match(splitHtml, /jobs-detail-pane/)
+  assert.match(splitHtml, /Job details/)
+  assert.match(splitHtml, /About the role/)
+  assert.match(splitHtml, /Never pay recruiters/)
+  assert.match(splitHtml, /Sign in to apply/)
+  assert.ok(!splitHtml.includes('View Page'), 'Compact list card must not contain heavy View Page button')
+
+  // 2. ?job=702&detail=1 selects second job and opens mobile detail sheet with back bar
+  const selectedSecondHtml = renderRoute(jobsMod.FindJobs, ctx, '/jobs?job=702&detail=1')
+  assert.match(selectedSecondHtml, /mobile-detail-open/)
+  assert.match(selectedSecondHtml, /Back to jobs/)
+  assert.match(selectedSecondHtml, /data-job-id="702"[^>]*aria-selected="true"|aria-selected="true"[^>]*data-job-id="702"/)
+  assert.match(selectedSecondHtml, /Scale APIs and MongoDB clusters/)
+
+  // 3. Logged-in panel shows Match % & Why this matches + Apply Now + Quick Apply; expired job shows notice
+  const loggedInPanelHtml = renderToStaticMarkup(
+    React.createElement(
+      MemoryRouter,
+      null,
+      React.createElement(panelMod.default, {
+        job: ctx.jobs[0],
+        isLoggedIn: true,
+        profile: ctx.profile,
+        onApply: () => {},
+        onToggleSave: () => {},
+        onShare: () => {}
+      })
+    )
+  )
+  assert.match(loggedInPanelHtml, /Why this matches:/)
+  assert.match(loggedInPanelHtml, /Apply Now/)
+  assert.match(loggedInPanelHtml, /Quick Apply/)
+
+  const expiredPanelHtml = renderToStaticMarkup(
+    React.createElement(
+      MemoryRouter,
+      null,
+      React.createElement(panelMod.default, {
+        job: { ...ctx.jobs[0], status: 'Expired', effectiveStatus: 'Expired', expiryDate: '2026-12-01' },
+        expiredNoticeJob: { ...ctx.jobs[0], status: 'Expired', expiryDate: '2026-12-01' },
+        isLoggedIn: true,
+        onApply: () => {},
+        onToggleSave: () => {},
+        onShare: () => {}
+      })
+    )
+  )
+  assert.match(expiredPanelHtml, /Job Posting Expired/)
+  assert.match(expiredPanelHtml, /Job Expired/)
+})

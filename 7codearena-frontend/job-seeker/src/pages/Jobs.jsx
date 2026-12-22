@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useRef } from 'react'
-import { Link, useOutletContext, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router-dom'
 import { Card, PageHead, Btn, Status, Modal, Field, Empty } from '../components/UI.jsx'
+import JobDetailPanel from '../components/seeker/JobDetailPanel.jsx'
 import { api, getAuthToken } from '../utils/api.js'
 
 function slugifyCompany(name = '') {
@@ -169,9 +170,9 @@ const initialFilters = {
 // ============================================================================
 // ENHANCED JOB DETAILS MODAL
 // ============================================================================
-export function JobModal({ job, onClose }) {
+export function JobModal({ job, onClose, initialStep = 0 }) {
   const { apps, apply, saved, toggleSave, profile } = useOutletContext()
-  const [step, setStep] = useState(0), [id, setId] = useState(''), [ans, setAns] = useState('')
+  const [step, setStep] = useState(initialStep), [id, setId] = useState(''), [ans, setAns] = useState('')
   const [resumes, setResumes] = useState([])
   const [selectedResume, setSelectedResume] = useState('')
   const [resumeFile, setResumeFile] = useState(null)
@@ -699,24 +700,19 @@ export function JobModal({ job, onClose }) {
 }
 
 // ============================================================================
-// ENHANCED JOB LISTING CARD
+// COMPACT SPLIT-VIEW JOB LIST CARD
 // ============================================================================
-export function JobCard({ j, openDetails, onApply, showToast }) {
-  const { saved, toggleSave, apps } = useOutletContext()
-  const isApplied = apps.some((a) => a.jobId === j.id)
-  const isSaved = saved.includes(j.id)
-
-  const handleShare = (e) => {
-    e.stopPropagation()
-    const origin = typeof window !== 'undefined' ? window.location.origin : ''
-    const url = origin + '/jobs/' + j.id
-    if (typeof navigator !== 'undefined' && navigator.clipboard) {
-      navigator.clipboard.writeText(url)
-      showToast(`Shareable link for "${j.title}" copied!`)
-    } else {
-      showToast(`Link ready: ${url}`)
-    }
-  }
+export function JobCard({
+  j,
+  openDetails,
+  showToast,
+  isSelected = false,
+  onKeyDown,
+  cardIndex = 0
+}) {
+  const { saved = [], toggleSave, apps = [] } = useOutletContext()
+  const isApplied = apps.some((a) => String(a.jobId) === String(j.id))
+  const isSaved = saved.some((sid) => String(sid) === String(j.id))
 
   const handleSaveToggle = async (e) => {
     e.stopPropagation()
@@ -733,23 +729,40 @@ export function JobCard({ j, openDetails, onApply, showToast }) {
   const colorIndex = (j.company || '').split('').reduce((acc, c) => acc + c.charCodeAt(0), 0) % colors.length
   const logoBg = colors[colorIndex]
   const companySlug = j.companySlug || slugifyCompany(j.company)
+  const logoUrl = j.companyLogoUrl || j.logoUrl || ''
 
   return (
-    <article className="enhanced-job-card" onClick={() => openDetails(j)}>
-      {/* Top row: Logo, Title, Company, Save button */}
+    <article
+      className={`enhanced-job-card compact-split-card ${isSelected ? 'is-selected' : ''}`}
+      role="option"
+      aria-selected={isSelected}
+      tabIndex={0}
+      data-job-id={j.id || j._id || cardIndex}
+      data-job-idx={cardIndex}
+      onClick={() => openDetails(j)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault()
+          openDetails(j)
+          return
+        }
+        if (onKeyDown) onKeyDown(e, cardIndex)
+      }}
+    >
+      {/* Top row: Logo, Title, Company, Save icon */}
       <div className="card-top-row">
-        <div className="company-logo-avatar" style={{ backgroundColor: logoBg }}>
-          {(j.company || '7').slice(0, 2).toUpperCase()}
+        <div className="company-logo-avatar compact-avatar" style={{ backgroundColor: logoUrl ? '#FFFFFF' : logoBg }}>
+          {logoUrl ? (
+            <img src={logoUrl} alt={`${j.company || 'Company'} logo`} className="company-logo-img" />
+          ) : (
+            (j.company || '7').slice(0, 2).toUpperCase()
+          )}
         </div>
 
         <div className="card-header-info">
           <div className="title-row">
             <h3 className="job-title-text" title={j.title}>{j.title}</h3>
-            {(j.matchScore || j.match) && (
-              <span className="match-tag" title="Profile Match Score">
-                {j.matchScore || j.match}% Match
-              </span>
-            )}
+            {isApplied && <span className="applied-chip-mini">Applied ✓</span>}
           </div>
 
           <div className="company-sub-row">
@@ -769,7 +782,6 @@ export function JobCard({ j, openDetails, onApply, showToast }) {
                 <span className="verified-text">Verified</span>
               </span>
             )}
-            {j.companyType && <span className="company-type-pill">{j.companyType}</span>}
           </div>
         </div>
 
@@ -778,7 +790,8 @@ export function JobCard({ j, openDetails, onApply, showToast }) {
           className={'bookmark-btn ' + (isSaved ? 'saved' : '')}
           onClick={handleSaveToggle}
           title={isSaved ? 'Remove from Saved' : 'Save Job'}
-          aria-label="Bookmark Job"
+          aria-label={isSaved ? 'Remove Bookmark' : 'Bookmark Job'}
+          aria-pressed={isSaved}
         >
           <svg width="18" height="18" viewBox="0 0 24 24" fill={isSaved ? '#3A0F34' : 'none'} stroke="currentColor" strokeWidth="2">
             <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
@@ -786,117 +799,37 @@ export function JobCard({ j, openDetails, onApply, showToast }) {
         </button>
       </div>
 
-      {/* Meta Specs: Location, Mode, Type, Experience, Salary */}
-      <div className="job-specs-row">
-        <div className="spec-item">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      {/* Compact Meta Specs: Location, Work Mode, Job Type, Salary */}
+      <div className="job-specs-row compact-specs-row">
+        <span className="spec-item">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
             <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
             <circle cx="12" cy="10" r="3" />
           </svg>
-          <span>{j.loc}</span>
-        </div>
-
-        <div className="spec-item mode-tag">
+          <span>{j.loc || j.location || 'Remote'}</span>
+        </span>
+        <span className="spec-item mode-tag">
           <span className={'mode-dot ' + (j.mode || '').toLowerCase()} />
-          <span>{j.mode}</span>
-        </div>
-
-        <div className="spec-item">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-            <rect width="20" height="14" x="2" y="7" rx="2" />
-            <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" />
-          </svg>
-          <span>{j.type}</span>
-        </div>
-
-        <div className="spec-item">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-            <circle cx="12" cy="12" r="10" />
-            <polyline points="12 6 12 12 16 14" />
-          </svg>
-          <span>{j.exp || j.expLevel || 'Fresher'}</span>
-        </div>
-
-        <div className="spec-item salary-spec">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-            <rect x="2" y="4" width="20" height="16" rx="2" />
-            <line x1="12" y1="8" x2="12" y2="16" />
-            <path d="M9 10h5a1 1 0 0 1 1 1v1a1 1 0 0 1-1 1H9" />
-          </svg>
-          <strong>{j.pay}</strong>
-        </div>
+          <span>{j.mode || 'Remote'}</span>
+        </span>
+        <span className="spec-item">
+          <span>{j.type || 'Full-time'}</span>
+        </span>
+        <span className="spec-item salary-spec">
+          <strong>{j.pay || 'Best in Industry'}</strong>
+        </span>
       </div>
 
-      {/* Special Highlights Badges */}
-      <div className="special-badges-row">
-        {j.easyApply && <span className="badge-chip easy">⚡ Easy Apply</span>}
-        {j.ppo && <span className="badge-chip ppo">🎓 PPO Available</span>}
-        {j.certificate && <span className="badge-chip cert">📜 Certificate</span>}
-        {j.immediate && <span className="badge-chip imm">🚀 Immediate Joining</span>}
-        {j.openings && <span className="badge-chip openings">{j.openings} Openings</span>}
-        {j.status && <Status s={j.status} />}
-      </div>
-
-      {/* Skills Badges */}
-      <div className="skills-badge-list">
-        {(j.skills || []).slice(0, 4).map((s) => (
-          <span className="skill-pill" key={s}>{s}</span>
-        ))}
-        {(j.skills || []).length > 4 && (
-          <span className="skill-pill-more">+{j.skills.length - 4} more</span>
-        )}
-      </div>
-
-      {/* Card Footer: Posted date, Deadline, Applicants & Actions */}
-      <div className="card-footer-bar">
+      {/* Bottom meta: 2-3 Skill Chips + Posted Time */}
+      <div className="compact-card-bottom">
+        <div className="skills-badge-list">
+          {(j.skills || []).slice(0, 3).map((s) => (
+            <span className="skill-pill" key={s}>{s}</span>
+          ))}
+        </div>
         <div className="footer-meta-texts">
-          <span className="footer-meta-item">
-            {j.posted || 'Active'}
-          </span>
-          <span className="meta-bullet">·</span>
-          <span className="footer-meta-item">
-            Deadline: {j.deadline}
-          </span>
-          {typeof j.apps === 'number' && (
-            <>
-              <span className="meta-bullet">·</span>
-              <span className="footer-meta-item applicants-count">
-                {j.apps} applicants
-              </span>
-            </>
-          )}
-        </div>
-
-        <div className="card-btn-actions" onClick={(e) => e.stopPropagation()}>
-          <button type="button" className="action-btn-share" onClick={handleShare} title="Share Job">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <circle cx="18" cy="5" r="3" />
-              <circle cx="6" cy="12" r="3" />
-              <circle cx="18" cy="19" r="3" />
-              <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
-              <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
-            </svg>
-          </button>
-
-          <Link
-            to={`/jobs/${j.id}`}
-            onClick={(e) => e.stopPropagation()}
-            className="btn sm"
-          >
-            View Page
-          </Link>
-
-          <Btn v="sm" onClick={() => openDetails(j)}>
-            Quick Apply
-          </Btn>
-
-          <Btn
-            v="sm primary"
-            disabled={j.status === 'Closed' || isApplied}
-            onClick={() => onApply(j)}
-          >
-            {isApplied ? 'Applied ✓' : j.status === 'Closed' ? 'Closed' : 'Apply Now'}
-          </Btn>
+          {j.easyApply && <span className="badge-chip easy">⚡ Easy Apply</span>}
+          <span className="footer-meta-item">{j.posted || 'Active'}</span>
         </div>
       </div>
     </article>
@@ -907,7 +840,8 @@ export function JobCard({ j, openDetails, onApply, showToast }) {
 // MAIN PAGE: FIND JOBS (ADVANCED SEARCH & FILTERING SYSTEM)
 // ============================================================================
 export function FindJobs() {
-  const { jobs } = useOutletContext()
+  const navigate = useNavigate()
+  const { jobs = [], apps = [], saved = [], toggleSave, profile = null } = useOutletContext() || {}
 
   // Fetch dynamic metadata & filter options directly from the database
   const [filterMeta, setFilterMeta] = useState(null)
@@ -1049,27 +983,55 @@ export function FindJobs() {
   })
   const [sort, setSort] = useState(() => searchParams.get('sort') || 'match')
   const [viewMode, setViewMode] = useState('grid') // 'grid' | 'compact'
+  const [filtersCollapsed, setFiltersCollapsed] = useState(false)
   const [selectedJob, setSelectedJob] = useState(null)
+  const [applyModalJob, setApplyModalJob] = useState(null)
+  const [detailCache, setDetailCache] = useState({})
+  const [loadingDetail, setLoadingDetail] = useState(false)
+  const [similarJobs, setSimilarJobs] = useState([])
+  const [serverCheckedApplied, setServerCheckedApplied] = useState(false)
   const [expiredNoticeJob, setExpiredNoticeJob] = useState(null)
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false)
   const [toastMsg, setToastMsg] = useState('')
   const [serverState, setServerState] = useState({ jobs: null, total: 0, totalPages: 1, loading: false, error: '' })
+  const listContainerRef = useRef(null)
+  const deepLinkedFetchRef = useRef('')
 
-  useEffect(() => {
-    const targetId = paramJobId || searchParams.get('job')
-    if (!targetId) return
-    const existing = jobs.find((j) => String(j.id) === String(targetId) || String(j._id) === String(targetId))
-    if (existing) {
-      if ((existing.effectiveStatus || existing.status || 'Active') === 'Expired') {
-        setExpiredNoticeJob(existing)
-      } else {
-        setSelectedJob(existing)
-      }
-      return
+  const mobileDetailOpen = searchParams.get('detail') === '1'
+  const isLoggedIn = Boolean(getAuthToken())
+
+  const updateJobParam = (jobObj, { replace = true, mobileSheet = false } = {}) => {
+    const idVal = jobObj ? (jobObj.id ?? jobObj._id) : null
+    const next = new URLSearchParams(searchParams)
+    if (idVal !== null && idVal !== undefined && idVal !== '') {
+      next.set('job', String(idVal))
+    } else {
+      next.delete('job')
     }
+    if (mobileSheet) {
+      next.set('detail', '1')
+    } else {
+      next.delete('detail')
+    }
+    if (next.toString() !== searchParams.toString()) {
+      setSearchParams(next, { replace })
+    }
+  }
+
+  // Fetch full job details ONLY on explicit click or missing deep-linked job (never on hover or auto-select)
+  const fetchFullJobDetails = (targetId) => {
+    if (!targetId) return
+    setLoadingDetail(true)
     api.getJob(targetId)
       .then((res) => {
-        if (res) setSelectedJob(res)
+        if (res && typeof res === 'object') {
+          setDetailCache((prev) => ({ ...prev, [String(targetId)]: res }))
+          setSelectedJob((curr) =>
+            curr && (String(curr.id) === String(targetId) || String(curr._id) === String(targetId))
+              ? { ...curr, ...res }
+              : res
+          )
+        }
       })
       .catch((err) => {
         if (err?.status === 410 || err?.data?.details?.expired || err?.data?.details?.unavailable) {
@@ -1084,7 +1046,8 @@ export function FindJobs() {
           )
         }
       })
-  }, [paramJobId, searchParams, jobs])
+      .finally(() => setLoadingDetail(false))
+  }
 
   // Search input and autocomplete state (initialized from URL params if present)
   const [keywordInput, setKeywordInput] = useState(() => searchParams.get('q') || '')
@@ -1604,6 +1567,188 @@ export function FindJobs() {
     const start = (safePage - 1) * PAGE_SIZE
     return filteredJobs.slice(start, start + PAGE_SIZE)
   }, [useServerList, serverState.jobs, filteredJobs, safePage])
+
+  const urlJobId = paramJobId || searchParams.get('job')
+
+  const fallbackSelectedJob = useMemo(() => {
+    if (urlJobId) {
+      const fromPage = paginatedJobs.find((j) => String(j.id) === String(urlJobId) || String(j._id) === String(urlJobId))
+      if (fromPage) return fromPage
+      const fromCtx = jobs.find((j) => String(j.id) === String(urlJobId) || String(j._id) === String(urlJobId))
+      if (fromCtx) return fromCtx
+    }
+    return paginatedJobs[0] || null
+  }, [urlJobId, paginatedJobs, jobs])
+
+  const effectiveSelectedJob = useMemo(() => {
+    const base = selectedJob || fallbackSelectedJob
+    if (!base) return null
+    const key = String(base.id ?? base._id ?? '')
+    return detailCache[key] ? { ...base, ...detailCache[key] } : base
+  }, [selectedJob, fallbackSelectedJob, detailCache])
+
+  // Auto-select first job or resolve URL ?job=<id> cleanly without firing view-count hits
+  useEffect(() => {
+    if (urlJobId) {
+      const existing =
+        paginatedJobs.find((j) => String(j.id) === String(urlJobId) || String(j._id) === String(urlJobId)) ||
+        jobs.find((j) => String(j.id) === String(urlJobId) || String(j._id) === String(urlJobId))
+      if (existing) {
+        if ((existing.effectiveStatus || existing.status || 'Active') === 'Expired') {
+          setExpiredNoticeJob(existing)
+        } else {
+          setExpiredNoticeJob(null)
+          setSelectedJob(existing)
+        }
+        return
+      }
+      if (!serverState.loading && deepLinkedFetchRef.current !== String(urlJobId)) {
+        deepLinkedFetchRef.current = String(urlJobId)
+        fetchFullJobDetails(urlJobId)
+      }
+      return
+    }
+
+    if (paginatedJobs.length > 0) {
+      const first = paginatedJobs[0]
+      setExpiredNoticeJob(null)
+      setSelectedJob(first)
+      updateJobParam(first, { replace: true, mobileSheet: false })
+    } else if (!serverState.loading) {
+      setSelectedJob(null)
+    }
+  }, [urlJobId, paginatedJobs, jobs, serverState.loading])
+
+  // Load non-view-incrementing similar jobs and application check when selected job changes
+  useEffect(() => {
+    const activeId = effectiveSelectedJob?.id ?? effectiveSelectedJob?._id
+    setServerCheckedApplied(false)
+    if (!activeId) {
+      setSimilarJobs([])
+      return
+    }
+    let active = true
+    api.getSimilarJobs(activeId)
+      .then((res) => {
+        if (!active) return
+        const list = Array.isArray(res) ? res : (res?.jobs || [])
+        if (list.length > 0) {
+          setSimilarJobs(list)
+        } else {
+          setSimilarJobs(
+            jobs.filter((x) => String(x.id) !== String(activeId) && (x.status || 'Active') !== 'Closed').slice(0, 3)
+          )
+        }
+      })
+      .catch(() => {
+        if (!active) return
+        setSimilarJobs(
+          jobs.filter((x) => String(x.id) !== String(activeId) && (x.status || 'Active') !== 'Closed').slice(0, 3)
+        )
+      })
+    if (getAuthToken()) {
+      api.checkJobApplication(activeId)
+        .then((res) => {
+          if (active && res?.applied) setServerCheckedApplied(true)
+        })
+        .catch(() => {})
+    }
+    return () => { active = false }
+  }, [effectiveSelectedJob?.id, effectiveSelectedJob?._id, jobs])
+
+  // Prevent background page scroll when mobile detail sheet is open
+  useEffect(() => {
+    if (mobileDetailOpen && typeof document !== 'undefined') {
+      document.body.style.overflow = 'hidden'
+    } else if (!mobileDrawerOpen && typeof document !== 'undefined') {
+      document.body.style.overflow = ''
+    }
+  }, [mobileDetailOpen, mobileDrawerOpen])
+
+  const handleSelectJob = (job, { userClicked = true } = {}) => {
+    if (!job) return
+    const idVal = job.id ?? job._id
+    if ((job.effectiveStatus || job.status || 'Active') === 'Expired') {
+      setExpiredNoticeJob(job)
+    } else {
+      setExpiredNoticeJob(null)
+    }
+    setSelectedJob(job)
+    const isMobileViewport = typeof window !== 'undefined' && window.innerWidth < 1024
+    updateJobParam(job, {
+      replace: !isMobileViewport && !userClicked,
+      mobileSheet: Boolean(userClicked && isMobileViewport)
+    })
+    if (userClicked && idVal) {
+      fetchFullJobDetails(idVal)
+    }
+  }
+
+  const handleListKeyDown = (e, idx) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+    if (!paginatedJobs.length) return
+    e.preventDefault()
+    const nextIdx = e.key === 'ArrowDown'
+      ? Math.min(paginatedJobs.length - 1, idx + 1)
+      : Math.max(0, idx - 1)
+    const nextJob = paginatedJobs[nextIdx]
+    if (!nextJob) return
+    setExpiredNoticeJob(null)
+    setSelectedJob(nextJob)
+    updateJobParam(nextJob, { replace: true, mobileSheet: false })
+    const el = listContainerRef.current?.querySelector(`[data-job-idx="${nextIdx}"]`)
+    if (el) {
+      el.focus()
+      el.scrollIntoView?.({ block: 'nearest' })
+    }
+  }
+
+  const handleMobileBack = () => {
+    if (typeof window !== 'undefined' && searchParams.get('detail') === '1' && window.history.length > 1) {
+      navigate(-1)
+      return
+    }
+    const next = new URLSearchParams(searchParams)
+    next.delete('detail')
+    setSearchParams(next, { replace: true })
+  }
+
+  const handleDetailApply = (job) => {
+    if (!getAuthToken()) {
+      window.dispatchEvent(new CustomEvent('7ca-open-auth', { detail: { mode: 'login', defaultRole: 'user' } }))
+      showToast('Please sign in to apply for jobs.')
+      return
+    }
+    setApplyModalJob(job)
+  }
+
+  const handleDetailSave = async (job) => {
+    if (!getAuthToken()) {
+      window.dispatchEvent(new CustomEvent('7ca-open-auth', { detail: { mode: 'login', defaultRole: 'user' } }))
+      showToast('Sign in to bookmark jobs!')
+      return
+    }
+    const currentlySaved = saved.some((sid) => String(sid) === String(job.id))
+    try {
+      await toggleSave(job.id)
+      showToast(currentlySaved ? 'Job removed from bookmarks' : 'Job saved to bookmarks!')
+    } catch (err) {
+      showToast(err.message || 'Could not update bookmark.')
+    }
+  }
+
+  const handleDetailShare = (job) => {
+    const idVal = job?.id ?? job?._id
+    const shareUrl = typeof window !== 'undefined'
+      ? `${window.location.origin}/jobs?job=${encodeURIComponent(idVal)}`
+      : `/jobs?job=${idVal}`
+    if (typeof navigator !== 'undefined' && navigator.clipboard) {
+      navigator.clipboard.writeText(shareUrl)
+      showToast(`Shareable link for "${job.title}" copied!`)
+    } else {
+      showToast(`Share link: ${shareUrl}`)
+    }
+  }
 
   useEffect(() => {
     setPage(1)
@@ -2419,31 +2564,48 @@ export function FindJobs() {
         </div>
       </div>
 
-      {/* MAIN TWO-COLUMN BODY LAYOUT */}
-      <div className="jobs-main-layout">
-        {/* DESKTOP FILTER SIDEBAR */}
-        <aside className="desktop-filter-sidebar">
-          {FilterSidebarContent}
-        </aside>
+      {/* MAIN THREE-ZONE SPLIT BODY LAYOUT */}
+      <div className={`jobs-main-layout ${filtersCollapsed ? 'filters-collapsed' : ''}`}>
+        {/* ZONE 1: COLLAPSIBLE DESKTOP FILTER SIDEBAR */}
+        {!filtersCollapsed && (
+          <aside className="desktop-filter-sidebar" aria-label="Job Filters">
+            {FilterSidebarContent}
+          </aside>
+        )}
 
-        {/* JOB RESULTS COLUMN */}
+        {/* ZONE 2: JOB RESULTS LIST COLUMN */}
         <main className="job-results-column">
-          {/* Top Control Bar: Active chips, Mobile filter toggle, Sort dropdown */}
+          {/* Top Control Bar: Filter collapse toggle, Mobile filter trigger, Results count, Sort dropdown */}
           <div className="results-top-control-bar">
-            {/* Mobile Filter Button */}
-            <button
-              type="button"
-              className="mobile-filter-trigger-btn"
-              onClick={() => setMobileDrawerOpen(true)}
-            >
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
-              </svg>
-              <span>Filters</span>
-              {activeFilterCount > 0 && (
-                <span className="mobile-badge-num">{activeFilterCount}</span>
-              )}
-            </button>
+            <div className="row items-center" style={{ gap: 8 }}>
+              <button
+                type="button"
+                className="desktop-filter-toggle-btn"
+                aria-expanded={!filtersCollapsed}
+                onClick={() => setFiltersCollapsed((prev) => !prev)}
+                title={filtersCollapsed ? 'Show Filters' : 'Hide Filters'}
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
+                </svg>
+                <span>{filtersCollapsed ? 'Show Filters' : 'Hide Filters'}</span>
+              </button>
+
+              {/* Mobile Filter Button */}
+              <button
+                type="button"
+                className="mobile-filter-trigger-btn"
+                onClick={() => setMobileDrawerOpen(true)}
+              >
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
+                </svg>
+                <span>Filters</span>
+                {activeFilterCount > 0 && (
+                  <span className="mobile-badge-num">{activeFilterCount}</span>
+                )}
+              </button>
+            </div>
 
             {/* Results count text */}
             <div className="results-count-text">
@@ -2603,24 +2765,40 @@ export function FindJobs() {
             </div>
           )}
 
-          {/* JOBS LIST / GRID */}
+          {/* JOBS LIST / SPLIT CARDS */}
           {serverState.loading && !paginatedJobs.length ? (
-            <div className="empty-jobs-state" role="status">
-              <h3>Searching live opportunities...</h3>
-              <p>Fetching verified active jobs matching your filters.</p>
+            <div className="jobs-skeleton-list" role="status" aria-label="Loading jobs">
+              {[0, 1, 2, 3].map((sk) => (
+                <div key={sk} className="job-card-skeleton">
+                  <div className="skeleton-line lg" style={{ width: '58%' }} />
+                  <div className="skeleton-line md" style={{ width: '38%' }} />
+                  <div className="skeleton-line md" style={{ width: '80%' }} />
+                </div>
+              ))}
             </div>
           ) : paginatedJobs.length > 0 ? (
             <>
-              <div className={viewMode === 'grid' ? 'jobs-grid-container' : 'jobs-compact-container'}>
-                {paginatedJobs.map((j, idx) => (
-                  <JobCard
-                    key={j.id || j._id || idx}
-                    j={j}
-                    openDetails={setSelectedJob}
-                    onApply={(job) => setSelectedJob(job)}
-                    showToast={showToast}
-                  />
-                ))}
+              <div
+                ref={listContainerRef}
+                role="listbox"
+                aria-label="Job results list"
+                className={viewMode === 'grid' ? 'jobs-grid-container' : 'jobs-compact-container'}
+              >
+                {paginatedJobs.map((j, idx) => {
+                  const activeKey = effectiveSelectedJob ? String(effectiveSelectedJob.id ?? effectiveSelectedJob._id ?? '') : ''
+                  const rowKey = String(j.id ?? j._id ?? idx)
+                  return (
+                    <JobCard
+                      key={rowKey}
+                      j={j}
+                      cardIndex={idx}
+                      isSelected={Boolean(activeKey && activeKey === rowKey)}
+                      openDetails={(job) => handleSelectJob(job, { userClicked: true })}
+                      onKeyDown={handleListKeyDown}
+                      showToast={showToast}
+                    />
+                  )
+                })}
               </div>
               {totalPages > 1 && (
                 <div className="pagination-bar" role="navigation" aria-label="Job results pagination">
@@ -2664,6 +2842,31 @@ export function FindJobs() {
             </div>
           )}
         </main>
+
+        {/* ZONE 3: STICKY RIGHT DETAIL PANEL (DESKTOP) & FULL-SCREEN SHEET (MOBILE) */}
+        <JobDetailPanel
+          job={effectiveSelectedJob}
+          loadingList={serverState.loading && !paginatedJobs.length}
+          loadingDetail={loadingDetail}
+          expiredNoticeJob={expiredNoticeJob}
+          similarJobs={similarJobs}
+          onSelectSimilar={(sim) => handleSelectJob(sim, { userClicked: true })}
+          onApply={handleDetailApply}
+          onToggleSave={handleDetailSave}
+          onShare={handleDetailShare}
+          isApplied={Boolean(
+            effectiveSelectedJob &&
+            (serverCheckedApplied || apps.some((a) => String(a.jobId) === String(effectiveSelectedJob.id)))
+          )}
+          isSaved={Boolean(
+            effectiveSelectedJob &&
+            saved.some((sid) => String(sid) === String(effectiveSelectedJob.id))
+          )}
+          isLoggedIn={isLoggedIn}
+          profile={profile}
+          mobileOpen={mobileDetailOpen}
+          onMobileBack={handleMobileBack}
+        />
       </div>
 
       {/* MOBILE SLIDE-IN FILTER DRAWER */}
@@ -2711,51 +2914,13 @@ export function FindJobs() {
         </div>
       )}
 
-      {/* DETAILS / APPLY MODAL */}
-      {selectedJob && (
-        <JobModal job={selectedJob} onClose={() => setSelectedJob(null)} />
-      )}
-
-      {/* EXPIRED / UNAVAILABLE DIRECT LINK NOTICE */}
-      {expiredNoticeJob && (
-        <Modal
-          title="Job Posting No Longer Active"
-          onClose={() => {
-            setExpiredNoticeJob(null)
-            if (searchParams.get('job')) {
-              searchParams.delete('job')
-              setSearchParams(searchParams)
-            }
-          }}
-        >
-          <div className="stack" style={{ gap: 12 }}>
-            <span className="rc-badge bad" style={{ alignSelf: 'flex-start' }}>
-              {expiredNoticeJob.status || 'Expired'}
-            </span>
-            <h3 style={{ margin: 0 }}>{expiredNoticeJob.title}</h3>
-            <p className="muted" style={{ margin: 0 }}>
-              {expiredNoticeJob.company}
-              {expiredNoticeJob.expiryDate ? ` · Expired on ${String(expiredNoticeJob.expiryDate).slice(0, 10)}` : ''}
-            </p>
-            <p style={{ fontSize: 13.5, color: '#344054', lineHeight: 1.55 }}>
-              This job posting has expired and is no longer accepting new applications. Historical applications you already submitted remain saved in My Applications.
-            </p>
-            <div className="row end">
-              <Btn
-                v="primary"
-                onClick={() => {
-                  setExpiredNoticeJob(null)
-                  if (searchParams.get('job')) {
-                    searchParams.delete('job')
-                    setSearchParams(searchParams)
-                  }
-                }}
-              >
-                Browse Active Opportunities
-              </Btn>
-            </div>
-          </div>
-        </Modal>
+      {/* APPLY MODAL (OPENED ONLY FROM DETAIL PANEL APPLY ACTIONS) */}
+      {applyModalJob && (
+        <JobModal
+          job={applyModalJob}
+          initialStep={1}
+          onClose={() => setApplyModalJob(null)}
+        />
       )}
     </div>
   )
