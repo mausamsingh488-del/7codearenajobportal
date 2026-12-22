@@ -348,3 +348,78 @@ test('Option B Feature Flag: hides Resume Studio & ATS across sidebar, footer, d
   const appSource = fs.readFileSync(path.join(srcDir, 'App.jsx'), 'utf8')
   assert.match(appSource, /path="resume-studio"[\s\S]*?<Navigate to="\/dashboard" replace \/>/)
 })
+
+test('Dev preview bypasses login gates only when Vite DEV=true while preserving Login button and keeping production strict', async () => {
+  // 1. Default test/production env (DEV is falsy): isDevPreviewAuthActive() must be false
+  const prodFlagsMod = await bundleAndImport(path.join(srcDir, 'config/featureFlags.js'))
+  assert.equal(prodFlagsMod.isDevPreviewAuthActive(), false)
+
+  // 2. When bundled with DEV: true, ProtectedRoute & Layout allow access without login while keeping Login button
+  const devTempOut = async (entryFile, stubAuthValue) => {
+    const outFile = path.join(tempDir, 'dev-' + path.basename(entryFile, '.jsx') + '-' + Math.random().toString(36).slice(2) + '.mjs')
+    await build({
+      entryPoints: [entryFile],
+      outfile: outFile,
+      bundle: true,
+      platform: 'node',
+      format: 'esm',
+      jsx: 'automatic',
+      define: { 'import.meta.env': JSON.stringify({ DEV: true, VITE_API_URL: '' }) },
+      plugins: [{
+        name: 'stub-auth',
+        setup(b) {
+          b.onResolve({ filter: /AuthContext\.jsx$/ }, () => ({ path: 'stub-auth', namespace: 'stub-auth-ns' }))
+          b.onLoad({ filter: /.*/, namespace: 'stub-auth-ns' }, () => ({
+            contents: `export function useAuth() { return ${JSON.stringify(stubAuthValue)}; }`,
+            loader: 'js'
+          }))
+        }
+      }],
+      external: ['react', 'react-dom', 'react-router-dom']
+    })
+    return import(pathToFileURL(outFile).href)
+  }
+
+  const unauthState = {
+    currentUser: null,
+    userProfile: null,
+    role: 'user',
+    status: 'approved',
+    isRecruiter: false,
+    isAdmin: false,
+    isSuperAdmin: false,
+    loading: false
+  }
+  const [devGuardMod, devLayoutMod] = await Promise.all([
+    devTempOut(path.join(srcDir, 'components/ProtectedRoute.jsx'), unauthState),
+    devTempOut(path.join(srcDir, 'components/Layout.jsx'), unauthState)
+  ])
+
+  const protectedHtml = renderToStaticMarkup(
+    React.createElement(
+      MemoryRouter,
+      { initialEntries: ['/applications'] },
+      React.createElement(devGuardMod.default, { allowedRoles: ['recruiter'] }, React.createElement('div', null, 'Open Workspace'))
+    )
+  )
+  assert.ok(protectedHtml.includes('Open Workspace'))
+  assert.ok(!protectedHtml.includes('Sign In to Continue'))
+
+  const recruiterLayoutHtml = renderToStaticMarkup(
+    React.createElement(
+      MemoryRouter,
+      { initialEntries: ['/recruiter'] },
+      React.createElement(
+        Routes,
+        null,
+        React.createElement(
+          Route,
+          { element: React.createElement(devLayoutMod.default, { ctx: { jobs: [], apps: [], candidates: [] } }) },
+          React.createElement(Route, { path: '/recruiter', element: React.createElement('div', null, 'Recruiter Overview Content') })
+        )
+      )
+    )
+  )
+  assert.ok(recruiterLayoutHtml.includes('Recruiter Overview Content'))
+  assert.ok(recruiterLayoutHtml.includes('Sign In'))
+})

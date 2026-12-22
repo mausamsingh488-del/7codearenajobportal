@@ -15,6 +15,19 @@ import {
   onAuthStateChanged
 } from '../utils/firebase.js'
 import { api } from '../utils/api.js'
+import { isLocalDevAutoSessionActive } from '../config/featureFlags.js'
+
+const DEV_SIGNED_OUT_KEY = '7ca_dev_signed_out'
+const DEV_PREVIEW_USER = {
+  uid: 'usr_superadmin',
+  email: 'mausamsingh488@gmail.com',
+  name: 'Mausam Singh',
+  role: 'superadmin',
+  status: 'approved',
+  recruiterStatus: 'approved',
+  companyName: '7CodeArena Technologies',
+  emailVerified: true
+}
 
 const AuthContext = createContext(null)
 
@@ -81,7 +94,8 @@ export function AuthProvider({ children }) {
       if (cached) {
         try {
           const parsed = JSON.parse(cached)
-          const mockToken = `mock-token:${parsed.uid}:${parsed.email}:${parsed.role || 'user'}`
+          const verifiedFlag = parsed.emailVerified !== false ? 'verified' : 'unverified'
+          const mockToken = `mock-token:${parsed.uid}:${parsed.email}:${parsed.role || 'user'}:${verifiedFlag}`
           api.setAuthToken(mockToken)
           setCurrentUser({
             uid: parsed.uid,
@@ -93,6 +107,16 @@ export function AuthProvider({ children }) {
         } catch {
           localStorage.removeItem('7ca_mock_auth')
         }
+      } else if (isLocalDevAutoSessionActive() && localStorage.getItem(DEV_SIGNED_OUT_KEY) !== '1') {
+        const devToken = `mock-token:${DEV_PREVIEW_USER.uid}:${DEV_PREVIEW_USER.email}:${DEV_PREVIEW_USER.role}:verified`
+        api.setAuthToken(devToken)
+        setCurrentUser({
+          uid: DEV_PREVIEW_USER.uid,
+          email: DEV_PREVIEW_USER.email,
+          displayName: DEV_PREVIEW_USER.name,
+          emailVerified: true
+        })
+        setUserProfile(DEV_PREVIEW_USER)
       }
       setLoading(false)
     }
@@ -103,6 +127,7 @@ export function AuthProvider({ children }) {
   // 1. Sign Up with Email & Password
   const signup = async ({ email, password, name, role = 'user', companyName = '' }) => {
     setAuthError(null)
+    localStorage.removeItem(DEV_SIGNED_OUT_KEY)
 
     if (isFirebaseConfigured && auth) {
       try {
@@ -180,6 +205,7 @@ export function AuthProvider({ children }) {
   // 2. Login with Email & Password
   const login = async ({ email, password }) => {
     setAuthError(null)
+    localStorage.removeItem(DEV_SIGNED_OUT_KEY)
 
     if (isFirebaseConfigured && auth) {
       try {
@@ -282,6 +308,9 @@ export function AuthProvider({ children }) {
       } catch (err) {
         console.error('Logout error:', err)
       }
+    }
+    if (isLocalDevAutoSessionActive()) {
+      localStorage.setItem(DEV_SIGNED_OUT_KEY, '1')
     }
     api.setAuthToken(null)
     localStorage.removeItem('7ca_mock_auth')

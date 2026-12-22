@@ -1,6 +1,7 @@
 import React from 'react'
 import { Link, Navigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext.jsx'
+import { isDevPreviewAuthActive } from '../config/featureFlags.js'
 
 export default function ProtectedRoute({
   children,
@@ -28,6 +29,10 @@ export default function ProtectedRoute({
         <p className="muted">Authenticating session...</p>
       </div>
     )
+  }
+
+  if (isDevPreviewAuthActive() && status !== 'suspended') {
+    return children
   }
 
   if (!currentUser) {

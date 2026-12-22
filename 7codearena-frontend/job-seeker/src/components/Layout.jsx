@@ -3,6 +3,7 @@ import { Outlet, useNavigate, useLocation, Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext.jsx'
 import AuthModal from './AuthModal.jsx'
 import { api } from '../utils/api.js'
+import { isDevPreviewAuthActive } from '../config/featureFlags.js'
 import RecruiterShell from './recruiter/RecruiterShell.jsx'
 import SeekerShell from './seeker/SeekerShell.jsx'
 
@@ -37,9 +38,10 @@ export default function Layout({ ctx = {} }) {
       .catch(() => {})
   }, [])
 
+  const devPreviewMode = isDevPreviewAuthActive()
   const inRecruiterArea = location.pathname.startsWith('/recruiter')
-  const canAccessRecruiter = Boolean(currentUser && hasRecruiterRole)
-  const isJobSeekerBlocked = Boolean(currentUser && !hasRecruiterRole)
+  const canAccessRecruiter = Boolean((currentUser && hasRecruiterRole) || devPreviewMode)
+  const isJobSeekerBlocked = Boolean(!devPreviewMode && currentUser && !hasRecruiterRole)
 
   const openAuth = (mode = 'login', defaultRole = 'user') => {
     setAuthModalMode(mode)
@@ -116,7 +118,12 @@ export default function Layout({ ctx = {} }) {
   ) : null
 
   const authControls = currentUser ? (
-    <div style={{ position: 'relative' }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 8, position: 'relative' }}>
+      {devPreviewMode && (
+        <button type="button" onClick={() => openAuth('login')} className="rc-btn sm" title="Open Login / Switch Account Modal">
+          Login
+        </button>
+      )}
       <button
         type="button"
         onClick={() => setProfileDropdownOpen(!profileDropdownOpen)}
