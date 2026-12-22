@@ -18,7 +18,7 @@ async function bootstrapSuperAdmin() {
 
   try {
     const existing = await getUserByEmail(User, ENV.SUPERADMIN_EMAIL)
-    if (existing && (!isSuperAdminRole(existing.role) || existing.status !== 'approved')) {
+    if (existing && existing.emailVerified === true && (!isSuperAdminRole(existing.role) || existing.status !== 'approved')) {
       await upsertUser(User, existing.uid, { role: 'superadmin', status: 'approved' })
       console.log(`✔ Bootstrap: Promoted ${ENV.SUPERADMIN_EMAIL} to superadmin.`)
 

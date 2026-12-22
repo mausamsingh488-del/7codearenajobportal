@@ -119,7 +119,10 @@ export const getAllApplications = wrap(async (req, res) => {
 
 // DELETE /job/application/admin/:applicationId
 export const deleteAdminApplication = wrap(async (req, res) => {
-  const result = await removeApplicationById(req.params.applicationId, req.user, { requireOwnership: false })
+  const result = await removeApplicationById(req.params.applicationId, req.user, {
+    requireOwnership: false,
+    requireCompanyOwnership: true
+  })
   return res.json({ success: true, ...result })
 })
 

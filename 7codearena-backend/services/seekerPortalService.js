@@ -175,7 +175,11 @@ export async function createJobAlertRecord(data = {}, user = null) {
 
 export async function updateJobAlertRecord(id, updates = {}, user = null) {
   if (!user?.uid) throw new AppError('Authentication required.', 401)
-  const { userId: _ignoreOwner, id: _ignoreId, _id: _ignoreMongoId, ...safeUpdates } = updates
+  const allowedFields = ['title', 'keyword', 'location', 'jobType', 'workMode', 'minSalary', 'frequency', 'channels', 'active']
+  const safeUpdates = {}
+  for (const field of allowedFields) {
+    if (updates[field] !== undefined) safeUpdates[field] = updates[field]
+  }
 
   const existingAlert = await findByAnyId(JobAlert, 'jobAlerts', id)
   if (!existingAlert) throw new AppError('Job alert not found', 404)

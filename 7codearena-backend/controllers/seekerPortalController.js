@@ -26,7 +26,7 @@ export const createJobAlert = wrap(async (req, res) => {
 
 // PATCH /api/job-alerts/:id
 export const updateJobAlert = wrap(async (req, res) => {
-  const updated = await updateJobAlertRecord(req.params.id, req.body || {}, req.user)
+  const updated = await updateJobAlertRecord(req.params.id, req.validatedBody || req.body || {}, req.user)
   return res.json(updated)
 })
 

@@ -16,5 +16,5 @@ export const createCampusDrive = wrap(async (req, res) => {
 
 // PATCH/PUT /api/campus-drives/:id
 export const updateCampusDrive = wrap(async (req, res) => {
-  return res.json(await updateCampusDriveRecord(req.params.id, req.body || {}, req.user))
+  return res.json(await updateCampusDriveRecord(req.params.id, req.validatedBody || req.body || {}, req.user))
 })

@@ -15,5 +15,5 @@ export const getCandidateById = wrap(async (req, res) => {
 
 // PUT/PATCH /api/candidates/:id
 export const updateCandidate = wrap(async (req, res) => {
-  return res.json(await updateCandidateDetails(req.params.id, req.body || {}, req.user))
+  return res.json(await updateCandidateDetails(req.params.id, req.validatedBody || req.body || {}, req.user))
 })

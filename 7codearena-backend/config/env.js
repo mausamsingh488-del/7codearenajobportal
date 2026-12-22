@@ -31,7 +31,10 @@ export const ENV = {
   get CORS_ORIGINS() {
     const raw = process.env.CLIENT_URL || process.env.FRONTEND_URL || ''
     if (raw) {
-      return raw.split(',').map((origin) => origin.trim()).filter(Boolean)
+      return raw
+        .split(',')
+        .map((origin) => origin.trim())
+        .filter((origin) => Boolean(origin) && origin !== '*')
     }
     return [
       'http://localhost:5173',
@@ -84,8 +87,11 @@ export function validateProductionEnvReport(env = process.env) {
   if (!hasFirebase && !String(env.JWT_SECRET_KEY || '').trim()) {
     warnings.push('Neither Firebase Admin credentials nor JWT_SECRET_KEY is set')
   }
-  if (!String(env.CLIENT_URL || env.FRONTEND_URL || '').trim()) {
+  const rawCors = String(env.CLIENT_URL || env.FRONTEND_URL || '').trim()
+  if (!rawCors) {
     warnings.push('CLIENT_URL / FRONTEND_URL is unset')
+  } else if (rawCors.split(',').some((o) => o.trim() === '*')) {
+    missingRequired.push('CORS wildcard (*) is forbidden when credentials are enabled')
   }
 
   return {

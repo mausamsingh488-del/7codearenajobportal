@@ -8,5 +8,5 @@ export const getProfile = wrap(async (req, res) => {
 
 // PUT/POST /api/profile
 export const updateProfile = wrap(async (req, res) => {
-  return res.json(await updateCandidateProfileSetting(req.body || {}, req.user))
+  return res.json(await updateCandidateProfileSetting(req.validatedBody || req.body || {}, req.user))
 })

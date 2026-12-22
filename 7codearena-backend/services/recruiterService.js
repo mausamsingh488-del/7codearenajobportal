@@ -203,7 +203,10 @@ export async function updateCandidateDetails(id, body = {}, user = null) {
     }
   }
 
-  const cleanUpdates = stripId(body)
+  const cleanUpdates = {}
+  if (body.status !== undefined) cleanUpdates.status = body.status
+  if (body.notes !== undefined) cleanUpdates.notes = body.notes
+  if (body.ai !== undefined) cleanUpdates.ai = Number(body.ai)
   const updated = await updateByAnyId(Candidate, 'candidates', numericId, cleanUpdates)
   if (!updated) throw new AppError('Candidate not found', 404)
 
@@ -361,10 +364,13 @@ export async function updateInterviewRecord(id, body = {}, user = null) {
   if (!isPrivilegedAdmin(user) && !doesRecordBelongToCompany(existing, user)) {
     throw new AppError('Access denied: interview belongs to another company.', 403)
   }
-  const cleanUpdates = stripId(body)
+  const cleanUpdates = {}
+  for (const field of ['date', 'time', 'round', 'mode', 'duration', 'link', 'notes', 'status']) {
+    if (body[field] !== undefined) cleanUpdates[field] = body[field]
+  }
   let usedOverride = false
   if (cleanUpdates.status) {
-    const allowOverride = Boolean(isPrivilegedAdmin(user) && cleanUpdates.override)
+    const allowOverride = Boolean(isPrivilegedAdmin(user) && body.override)
     assertValidInterviewTransition(existing.status || 'Scheduled', cleanUpdates.status, { allowOverride })
     usedOverride = Boolean(allowOverride && String(existing.status || 'Scheduled') !== String(cleanUpdates.status))
   }
@@ -508,7 +514,10 @@ export async function listAssessmentQuestions(filters = {}) {
 export async function listAssessmentSubmissions(user = null, filters = {}) {
   let list = await listCollection(Submission, 'submissions', { newest: true })
   if (user && !isPrivilegedAdmin(user)) {
-    list = list.filter((s) => !s.companyOwnerUid || String(s.companyOwnerUid) === String(user.uid) || doesRecordBelongToCompany(s, user))
+    list = list.filter((s) =>
+      (s.companyOwnerUid && String(s.companyOwnerUid) === String(user.uid)) ||
+      ((s.companyOwnerUid || s.companyId) && doesRecordBelongToCompany(s, user))
+    )
   }
   const flagsFilter = String(filters.flags || '').trim()
   if (flagsFilter && flagsFilter.toLowerCase() !== 'all') {
@@ -680,11 +689,17 @@ export async function createDirectMessageRecord(body = {}, user = null) {
   const existing = getLocalCollection('messages')
   const isRecruiter = isRecruiterOrAdminRole(user.role)
 
-  let candidateUid = body.candidateUid || null
-  let ownerUid = body.ownerUid || (isRecruiter ? user.uid : null)
-  let companyName = body.companyName || (isRecruiter ? (user.companyName || '') : '')
-  let companyId = isRecruiter ? (user.companyId || null) : null
   const applicationId = body.applicationId || null
+  if (isRecruiter && !isPrivilegedAdmin(user) && !applicationId && !body.candidateId && !body.recipientUid && !body.candidateUid) {
+    throw new AppError('applicationId, candidateId, or an applicant recipientUid is required for recruiter messages.', 400)
+  }
+
+  let candidateUid = isPrivilegedAdmin(user) ? (body.candidateUid || null) : null
+  let ownerUid = isPrivilegedAdmin(user)
+    ? (body.ownerUid || user.uid)
+    : (isRecruiter ? user.uid : null)
+  let companyName = isRecruiter ? (user.companyName || '') : ''
+  let companyId = isRecruiter ? (user.companyId || null) : null
 
   if (applicationId) {
     const apps = await listCollection(Application, 'applications')
@@ -711,16 +726,23 @@ export async function createDirectMessageRecord(body = {}, user = null) {
       }
       candidateUid = candidateUid || targetCand.ownerUid || targetCand.userId || null
     }
+  } else if (isRecruiter && !isPrivilegedAdmin(user) && (body.recipientUid || body.candidateUid)) {
+    const targetUid = String(body.recipientUid || body.candidateUid)
+    const { candidateUids } = await getRecruiterCompanyApplicantContext(user)
+    if (!candidateUids.has(targetUid)) {
+      throw new AppError('Access denied: cannot message recipient outside your company applicants.', 403)
+    }
+    candidateUid = targetUid
   }
 
   if (!isRecruiter) {
-    candidateUid = candidateUid || user.uid
-    if (String(candidateUid) !== String(user.uid)) {
+    if (body.candidateUid && String(body.candidateUid) !== String(user.uid)) {
       throw new AppError('Access denied: cannot send messages as another candidate.', 403)
     }
+    candidateUid = user.uid
   }
 
-  const recipientUid = body.recipientUid || (isRecruiter ? candidateUid : ownerUid) || null
+  const recipientUid = (isPrivilegedAdmin(user) ? body.recipientUid : null) || (isRecruiter ? candidateUid : ownerUid) || null
   const participantUids = [...new Set([user.uid, recipientUid, candidateUid, ownerUid].filter(Boolean).map(String))]
 
   const newMsg = {
@@ -760,9 +782,9 @@ export async function createDirectMessageRecord(body = {}, user = null) {
 
 export async function listCampusDrives(user = null, filters = {}) {
   const drives = await listCollection(CampusDrive, 'campusDrives', { newest: true })
-  let list = drives.length ? drives : DEFAULT_DRIVES
+  let list = drives.length ? drives : (ENV.ALLOW_DEMO_DATA ? DEFAULT_DRIVES : [])
   if (user && !isPrivilegedAdmin(user) && isRecruiterOrAdminRole(user.role)) {
-    list = list.filter((d) => !d.ownerUid || doesRecordBelongToCompany(d, user))
+    list = list.filter((d) => doesRecordBelongToCompany(d, user))
   }
   const modeFilter = String(filters.mode || '').trim()
   if (modeFilter && modeFilter.toLowerCase() !== 'all') {
@@ -821,10 +843,29 @@ export async function updateCampusDriveRecord(id, body = {}, user = null) {
   const numericId = parseInt(id, 10)
   const existing = await findByAnyId(CampusDrive, 'campusDrives', numericId)
   if (!existing) throw new AppError('Campus drive not found', 404)
-  if (user && !isPrivilegedAdmin(user) && existing.ownerUid && !doesRecordBelongToCompany(existing, user)) {
-    throw new AppError('Access denied: campus drive belongs to another company.', 403)
+  if (user && !isPrivilegedAdmin(user)) {
+    if ((!existing.ownerUid && !existing.companyId) || !doesRecordBelongToCompany(existing, user)) {
+      throw new AppError('Access denied: campus drive belongs to another company.', 403)
+    }
   }
-  const updated = await updateByAnyId(CampusDrive, 'campusDrives', numericId, stripId(body))
+  const allowedFields = [
+    'title',
+    'colleges',
+    'targetRoles',
+    'minCgpa',
+    'maxBacklogs',
+    'driveDate',
+    'mode',
+    'status',
+    'currentRound',
+    'registeredStudents',
+    'rounds'
+  ]
+  const cleanUpdates = {}
+  for (const field of allowedFields) {
+    if (body[field] !== undefined) cleanUpdates[field] = body[field]
+  }
+  const updated = await updateByAnyId(CampusDrive, 'campusDrives', numericId, cleanUpdates)
   if (!updated) throw new AppError('Campus drive not found', 404)
   return updated
 }
@@ -1148,40 +1189,51 @@ export async function getCandidateProfileSetting(user = null) {
 export async function updateCandidateProfileSetting(body = {}, user = null) {
   if (!user?.uid) throw new AppError('Authentication required.', 401)
   const key = `profile_${user.uid}`
-  const cleanBody = stripId(body)
   const current = await getSetting(Setting, key, null) || await getCandidateProfileSetting(user)
 
   // Handle Aadhaar securely: only validate/encrypt when candidate supplies a new raw 12-digit number;
   // never overwrite existing encrypted Aadhaar when masked placeholder or empty string is posted.
-  const incomingAadhaar = cleanBody.aadhaarNumber !== undefined ? String(cleanBody.aadhaarNumber).trim() : ''
+  const incomingAadhaar = body.aadhaarNumber !== undefined ? String(body.aadhaarNumber).trim() : ''
   const nextPii = {}
-  if (incomingAadhaar) {
-    if (!/^XXXX-XXXX-\d{4}$/i.test(incomingAadhaar)) {
-      const digitsOnly = incomingAadhaar.replace(/\D/g, '')
-      if (!/^\d{12}$/.test(digitsOnly)) {
-        throw new AppError('Aadhaar number must be exactly 12 digits.', 400)
-      }
-      nextPii.aadhaarEncrypted = encryptPiiValue(digitsOnly)
-      nextPii.aadhaarMasked = maskAadhaarNumber(digitsOnly)
-      nextPii.aadhaarNumber = nextPii.aadhaarMasked
-      nextPii.hasAadhaar = true
-    } else {
-      delete cleanBody.aadhaarNumber
+  if (incomingAadhaar && !/^XXXX-XXXX-\d{4}$/i.test(incomingAadhaar)) {
+    const digitsOnly = incomingAadhaar.replace(/\D/g, '')
+    if (!/^\d{12}$/.test(digitsOnly)) {
+      throw new AppError('Aadhaar number must be exactly 12 digits.', 400)
     }
-  } else {
-    delete cleanBody.aadhaarNumber
+    nextPii.aadhaarEncrypted = encryptPiiValue(digitsOnly)
+    nextPii.aadhaarMasked = maskAadhaarNumber(digitsOnly)
+    nextPii.aadhaarNumber = nextPii.aadhaarMasked
+    nextPii.hasAadhaar = true
   }
-  delete cleanBody.aadhaarMasked
-  delete cleanBody.aadhaarEncrypted
-  delete cleanBody.hasAadhaar
 
-  const mergedName = cleanBody.name || current.name || user.name || 'Candidate'
-  const slugBase = cleanBody.publicSlug || current.publicSlug || mergedName
+  const allowedProfileFields = [
+    'name',
+    'email',
+    'headline',
+    'city',
+    'preferredLocations',
+    'mobile',
+    'phone',
+    'about',
+    'skills',
+    'education',
+    'links',
+    'projects',
+    'experience',
+    'publicSlug'
+  ]
+  const safeUpdates = {}
+  for (const field of allowedProfileFields) {
+    if (body[field] !== undefined) safeUpdates[field] = body[field]
+  }
+
+  const mergedName = safeUpdates.name || current.name || user.name || 'Candidate'
+  const slugBase = safeUpdates.publicSlug || current.publicSlug || mergedName
   const publicSlug = String(slugBase).toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
 
   const profileToSave = {
     ...current,
-    ...cleanBody,
+    ...safeUpdates,
     ...nextPii,
     ownerUid: user.uid,
     publicSlug

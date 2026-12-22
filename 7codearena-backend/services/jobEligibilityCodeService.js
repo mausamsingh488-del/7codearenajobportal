@@ -4,6 +4,27 @@ import { isConnected } from '../config/db.js'
 import { clean, cleanAll, NEWEST_FIRST, getLocalCollection, saveLocalCollection } from '../utils/helpers.js'
 import { AppError } from '../utils/errors.js'
 import { buildAnyIdFilter, normalizeIdValue, sameId } from './storageService.js'
+import { doesJobBelongToRecruiter, isPrivilegedAdmin } from '../utils/ownership.js'
+
+function assertCodeJobOwnership(job, user) {
+  if (!user) throw new AppError('Authentication required.', 401)
+  if (isPrivilegedAdmin(user)) return true
+  if (!job || !doesJobBelongToRecruiter(job, user)) {
+    throw new AppError('Access denied: job belongs to another company.', 403)
+  }
+  return true
+}
+
+async function assertCodeOwnership(codeDoc, user) {
+  if (!user) throw new AppError('Authentication required.', 401)
+  if (isPrivilegedAdmin(user)) return true
+  const userIds = [user.uid, user._id].filter(Boolean).map(String)
+  if (codeDoc.createdBy && userIds.includes(String(codeDoc.createdBy))) return true
+  if (user.companyId && codeDoc.companyId && sameId(codeDoc.companyId, user.companyId)) return true
+  const job = await findJobSafe(codeDoc.job)
+  if (job && doesJobBelongToRecruiter(job, user)) return true
+  throw new AppError('Access denied: eligibility code belongs to another company.', 403)
+}
 
 async function findJobSafe(rawJobId) {
   const key = normalizeIdValue(rawJobId)
@@ -121,9 +142,17 @@ export async function verifyEligibilityCode({ jobId, code, userId }) {
   return { valid: true, message: 'Eligibility code is valid!', code: effective }
 }
 
-export async function generateEligibilityCodes({ jobId, count = 1, expiresAt = null, notes = null, issuedTo = null }) {
+export async function generateEligibilityCodes({
+  jobId,
+  count = 1,
+  expiresAt = null,
+  notes = null,
+  issuedTo = null,
+  user = null
+}) {
   const job = await findJobSafe(jobId)
   if (!job) throw new AppError('Job not found', 404)
+  assertCodeJobOwnership(job, user)
 
   const qty = Math.min(200, Math.max(1, Number(count) || 1))
   const localCodes = getLocalCollection('jobEligibilityCodes')
@@ -135,6 +164,8 @@ export async function generateEligibilityCodes({ jobId, count = 1, expiresAt = n
     const entry = {
       id: `ELIG-${Date.now()}-${i}-${Math.floor(Math.random() * 1000)}`,
       job: job.id ?? job._id,
+      createdBy: user?.uid || user?._id || null,
+      companyId: job.companyId || user?.companyId || null,
       code: codeStr,
       issuedTo: issuedTo || null,
       expiresAt: expiresAt || null,
@@ -164,9 +195,13 @@ export async function generateEligibilityCodes({ jobId, count = 1, expiresAt = n
   return created
 }
 
-export async function getCodesByJob(rawJobId) {
+export async function getCodesByJob(rawJobId, user = null) {
   const key = normalizeIdValue(rawJobId)
   if (key === null) return []
+
+  const job = await findJobSafe(key)
+  if (!job) throw new AppError('Job not found', 404)
+  assertCodeJobOwnership(job, user)
 
   if (isConnected) {
     try {
@@ -178,7 +213,7 @@ export async function getCodesByJob(rawJobId) {
   return getLocalCollection('jobEligibilityCodes').filter((entry) => sameId(entry.job, key))
 }
 
-export async function getCodeById(codeId) {
+export async function getCodeById(codeId, user = null) {
   let codeDoc = null
   if (isConnected) {
     try {
@@ -192,10 +227,13 @@ export async function getCodeById(codeId) {
     ) || null
   }
   if (!codeDoc) throw new AppError('Eligibility code not found', 404)
+  await assertCodeOwnership(codeDoc, user)
   return codeDoc
 }
 
-export async function updateEligibilityCode(codeId, body = {}) {
+export async function updateEligibilityCode(codeId, body = {}, user = null) {
+  await getCodeById(codeId, user)
+
   const updates = {}
   if (body.expiresAt !== undefined) updates.expiresAt = body.expiresAt || null
   if (body.notes !== undefined) updates.notes = body.notes
@@ -221,7 +259,9 @@ export async function updateEligibilityCode(codeId, body = {}) {
   return localCodes[index]
 }
 
-export async function deleteEligibilityCode(codeId) {
+export async function deleteEligibilityCode(codeId, user = null) {
+  await getCodeById(codeId, user)
+
   let deleted = false
   if (isConnected) {
     try {
@@ -241,7 +281,8 @@ export async function deleteEligibilityCode(codeId) {
   return true
 }
 
-export async function setCodeStatus(codeId, status) {
+export async function setCodeStatus(codeId, status, user = null) {
+  await getCodeById(codeId, user)
   const updates = status === 'REVOKED'
     ? { status: 'REVOKED', isActive: false }
     : { status: 'ACTIVE', isActive: true }

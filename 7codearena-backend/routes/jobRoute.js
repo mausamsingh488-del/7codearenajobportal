@@ -14,6 +14,7 @@ import {
   renewJobSchema,
   updateJobStatusSchema
 } from '../validators/jobValidator.js'
+import { createApplicationSchema } from '../validators/applicationValidator.js'
 
 const jobRouter = express.Router()
 
@@ -36,10 +37,12 @@ jobRouter.post(
     { name: 'resume', maxCount: 1 },
     { name: 'currentPhoto', maxCount: 1 }
   ]),
-  (req, res, next) => {
+  (req, _res, next) => {
     req.body = { ...(req.body || {}), jobId: req.params.id }
-    return jobApplicationController.applyForJob(req, res, next)
-  }
+    return next()
+  },
+  validateBody(createApplicationSchema),
+  jobApplicationController.applyForJob
 )
 
 jobRouter.post('/save/:id', userMiddleware, jobController.saveJobMain)

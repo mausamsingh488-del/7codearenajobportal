@@ -35,7 +35,7 @@ export const getMySubmissions = wrap(async (req, res) => {
 
 // POST /api/assessments/submit
 export const submitAssessment = wrap(async (req, res) => {
-  const created = await submitAssessmentAttempt(req.body || {}, req.user)
+  const created = await submitAssessmentAttempt(req.validatedBody || req.body || {}, req.user)
   return res.status(201).json(created)
 })
 

@@ -1,7 +1,6 @@
 import { z } from 'zod'
 
 export const registerProfileSchema = z.object({
-  uid: z.string().min(1, 'UID is required').optional(),
   email: z.string().email('Invalid email address'),
   name: z.string().min(1, 'Name is required').max(120),
   username: z.string().min(3).max(40).optional(),
@@ -20,4 +19,8 @@ export const updateAuthProfileSchema = z.object({
   location: z.string().max(120).optional(),
   summary: z.string().max(2000).optional(),
   skills: z.array(z.string()).optional()
-}).passthrough()
+})
+
+export const passwordResetRequestSchema = z.object({
+  email: z.string().trim().email('Please enter a valid email address')
+})

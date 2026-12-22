@@ -1,5 +1,5 @@
 import { firebaseAuth, isFirebaseConfigured } from '../config/firebase.js'
-import { ALL_PERMISSIONS, RECRUITER_DEFAULT_PERMISSIONS } from '../config/permissions.js'
+import { ADMIN_DEFAULT_PERMISSIONS, ALL_PERMISSIONS, RECRUITER_DEFAULT_PERMISSIONS } from '../config/permissions.js'
 import { ROLES, isSuperAdminRole } from '../config/roles.js'
 import { Application, AuditLog, Candidate, Company, Job, JobReport, Notification, Setting, Ticket, User } from '../models/index.js'
 import { isConnected } from '../config/db.js'
@@ -30,6 +30,7 @@ import {
   resolveEffectiveJobStatus
 } from '../utils/jobExpiry.js'
 import { isPrivilegedAdmin } from '../utils/ownership.js'
+import { revokeUserTokens } from '../utils/tokenRevocation.js'
 import { sanitizeUserPii } from '../utils/piiMasking.js'
 import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, paginateItems } from '../utils/pagination.js'
 
@@ -316,7 +317,7 @@ export async function moderateAdminJob(jobId, payload = {}, actor = null, req = 
   updates.moderatedBy = actor?.email || actor?.name || 'Admin'
   updates.moderatedAt = new Date().toISOString()
 
-  const updated = await updateJobRecord(jobId, updates, actor)
+  const updated = await updateJobRecord(jobId, updates, actor, { allowSystemFields: true })
 
   if (updated?.createdBy && (updated.status === 'Active' || updated.status === 'Rejected')) {
     const modVerb = updated.status === 'Active' ? 'approved and published' : 'rejected'
@@ -628,6 +629,29 @@ export async function getPlatformAnalytics() {
   }
 }
 
+async function assertNotLastApprovedSuperAdmin(existing, { nextRole = null, nextStatus = null, deleting = false } = {}) {
+  const currentlyApprovedSuperAdmin =
+    isSuperAdminRole(existing?.role) && (existing?.status || 'approved') === 'approved'
+  if (!currentlyApprovedSuperAdmin) return
+
+  const removesSuperAdminPower =
+    deleting ||
+    (nextRole !== null && !isSuperAdminRole(nextRole)) ||
+    (nextStatus !== null && nextStatus !== 'approved')
+  if (!removesSuperAdminPower) return
+
+  const { users = [] } = await queryUsers(User, { limit: 1000 })
+  const otherApprovedSuperAdmins = users.filter(
+    (u) =>
+      String(u.uid || u._id) !== String(existing.uid || existing._id) &&
+      isSuperAdminRole(u.role) &&
+      (u.status || 'approved') === 'approved'
+  )
+  if (otherApprovedSuperAdmins.length === 0) {
+    throw new AppError('Cannot demote, suspend, or delete the last approved Super Admin account.', 400)
+  }
+}
+
 export async function changeUserRole(targetUid, nextRole, actor, req = null) {
   const existing = await getUserByUid(User, targetUid)
   if (!existing) throw new AppError('User not found', 404)
@@ -635,6 +659,7 @@ export async function changeUserRole(targetUid, nextRole, actor, req = null) {
   if (existing.uid === actor?.uid && !isSuperAdminRole(nextRole)) {
     throw new AppError('Cannot demote your own Super Admin account', 400)
   }
+  await assertNotLastApprovedSuperAdmin(existing, { nextRole })
 
   const updates = { role: nextRole }
   if (nextRole === ROLES.RECRUITER) {
@@ -642,12 +667,18 @@ export async function changeUserRole(targetUid, nextRole, actor, req = null) {
     if (!Array.isArray(existing.permissions) || existing.permissions.length === 0) {
       updates.permissions = [...RECRUITER_DEFAULT_PERMISSIONS]
     }
-  } else if (nextRole !== ROLES.ADMIN) {
+  } else if (nextRole === ROLES.ADMIN) {
+    updates.recruiterStatus = existing.status === 'pending' ? 'pending' : 'approved'
+    if (!Array.isArray(existing.permissions) || existing.permissions.length === 0) {
+      updates.permissions = [...ADMIN_DEFAULT_PERMISSIONS]
+    }
+  } else {
     updates.permissions = []
     updates.recruiterStatus = isSuperAdminRole(nextRole) ? 'approved' : 'none'
   }
 
   const updated = await upsertUser(User, existing.uid || targetUid, updates)
+  await revokeUserTokens(existing.uid || targetUid)
 
   if (isFirebaseConfigured && firebaseAuth && existing.uid) {
     firebaseAuth
@@ -700,6 +731,7 @@ export async function updateUserApprovalStatus(targetUid, status, actor, req = n
   if (existing.uid === actor?.uid && status !== 'approved') {
     throw new AppError('Cannot suspend or reject your own Super Admin account', 400)
   }
+  await assertNotLastApprovedSuperAdmin(existing, { nextStatus: status })
 
   const updates = { status }
   if (existing.role === 'recruiter' || existing.role === 'admin') {
@@ -707,6 +739,9 @@ export async function updateUserApprovalStatus(targetUid, status, actor, req = n
   }
 
   const updated = await upsertUser(User, existing.uid || targetUid, updates)
+  if (status !== 'approved') {
+    await revokeUserTokens(existing.uid || targetUid)
+  }
 
   if (existing.role === 'recruiter' || existing.role === 'admin') {
     const companyStatus =
@@ -749,7 +784,9 @@ export async function removeUserAccount(targetUid, actor, req = null) {
   if (existing.uid === actor?.uid) {
     throw new AppError('Cannot delete your own account', 400)
   }
+  await assertNotLastApprovedSuperAdmin(existing, { deleting: true })
 
+  await revokeUserTokens(existing.uid || targetUid)
   await removeUser(User, existing.uid || targetUid)
 
   if (isFirebaseConfigured && firebaseAuth && existing.uid) {

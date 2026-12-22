@@ -8,7 +8,7 @@ export const getSavedJobs = wrap(async (req, res) => {
 
 // POST /api/saved-jobs/toggle
 export const toggleSavedJob = wrap(async (req, res) => {
-  const { jobId } = req.body || {}
+  const { jobId } = req.validatedBody || req.body || {}
   const saved = await toggleSavedJobId(jobId, req.user)
   return res.json({ saved })
 })

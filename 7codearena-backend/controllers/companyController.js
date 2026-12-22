@@ -13,7 +13,7 @@ export const getCompany = wrap(async (req, res) => {
 
 // PUT /api/company
 export const updateCompany = wrap(async (req, res) => {
-  return res.json(await updateCompanyProfile(req.body || {}, req.user))
+  return res.json(await updateCompanyProfile(req.validatedBody || req.body || {}, req.user))
 })
 
 // POST /api/company/logo
@@ -25,5 +25,5 @@ export const uploadCompanyLogo = wrap(async (req, res) => {
 
 // POST /api/company/verify
 export const verifyCompany = wrap(async (req, res) => {
-  return res.json(await submitCompanyVerification(req.body || {}, req.user))
+  return res.json(await submitCompanyVerification(req.validatedBody || req.body || {}, req.user))
 })

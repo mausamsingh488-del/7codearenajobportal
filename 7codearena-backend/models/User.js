@@ -40,6 +40,7 @@ const userSchema = new Schema({
     allowRecruiterInvites: { type: Boolean, default: true }
   },
   emailVerified: { type: Boolean, default: false },
+  tokenRevokedAt: { type: Date, default: null },
   photoURL: { type: String, default: null },
   avatar: {
     public_id: { type: String, default: 'default_01' },

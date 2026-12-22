@@ -1,4 +1,5 @@
 import { Router } from 'express'
+import { optionalAuth } from '../middlewares/authMiddleware.js'
 import userMiddleware from '../middlewares/userMiddleware.js'
 import {
   getResumeProfiles,
@@ -19,6 +20,6 @@ router.delete('/resume-profiles/:id', userMiddleware, deleteResumeProfile)
 router.post('/resume-profiles/ai-generate', userMiddleware, aiGenerateResumeContent)
 
 router.post('/ats/analyze', userMiddleware, analyzeAtsResume)
-router.get('/public-profile/:slug', getPublicProfile)
+router.get('/public-profile/:slug', optionalAuth, getPublicProfile)
 
 export default router

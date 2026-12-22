@@ -23,8 +23,15 @@ export const generateCodesSchema = z.object({
   expiresAt: z.string().optional().nullable(),
   notes: z.string().max(500).optional().nullable(),
   issuedTo: z.string().optional().nullable()
-}).passthrough().refine((data) => Boolean(data.jobId || data.job), {
+}).refine((data) => Boolean(data.jobId || data.job), {
   message: 'jobId is required'
+})
+
+export const updateCodeSchema = z.object({
+  expiresAt: z.string().optional().nullable(),
+  notes: z.string().max(500).optional().nullable(),
+  issuedTo: z.string().optional().nullable(),
+  isActive: z.boolean().optional()
 })
 
 export const verifyCodeSchema = z.object({
@@ -33,30 +40,36 @@ export const verifyCodeSchema = z.object({
 })
 
 export const moderateJobSchema = z.object({
+  action: z.enum(['approve', 'reject', 'pause', 'close', 'expire', 'pending']).optional(),
   status: z.enum(['Active', 'Open', 'Pending', 'Paused', 'Rejected', 'Closed', 'Expired']).optional(),
+  expiryDurationDays: z.coerce.number().refine((v) => [15, 30, 45, 60].includes(v), {
+    message: 'expiryDurationDays must be 15, 30, 45, or 60'
+  }).optional(),
   isActive: z.boolean().optional(),
   reason: z.string().max(1000).optional(),
   deadline: z.string().optional(),
   verified: z.boolean().optional(),
-  featured: z.boolean().optional()
-}).passthrough()
+  featured: z.boolean().optional(),
+  override: z.boolean().optional()
+})
 
 export const moderateApplicationFlagSchema = z.object({
   reported: z.boolean().optional(),
   flaggedReason: z.string().max(1000).optional(),
   status: z.string().max(60).optional(),
-  adminNotes: z.string().max(2000).optional()
-}).passthrough()
+  adminNotes: z.string().max(2000).optional(),
+  override: z.boolean().optional()
+})
 
 export const moderateReportSchema = z.object({
   status: z.enum(['Under Review', 'Resolved', 'Dismissed']),
   resolutionNotes: z.string().max(1000).optional()
-}).passthrough()
+})
 
 export const updateTicketAdminSchema = z.object({
   status: z.enum(['Open', 'In Progress', 'Resolved', 'Closed']),
   adminNotes: z.string().trim().max(2000).optional()
-}).passthrough()
+})
 
 export const updatePlatformSettingsSchema = z.object({
   requireJobApproval: z.boolean().optional(),
@@ -67,4 +80,4 @@ export const updatePlatformSettingsSchema = z.object({
   maxActiveJobsPerRecruiter: z.coerce.number().int().min(1).max(500).optional(),
   allowPublicRegistration: z.boolean().optional(),
   maintenanceBanner: z.string().trim().max(500).optional()
-}).passthrough()
+})

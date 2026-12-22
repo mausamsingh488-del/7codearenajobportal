@@ -94,6 +94,18 @@ export const RECRUITER_DEFAULT_PERMISSIONS = [
   PERMISSIONS.ELIGIBILITY_CODE_MANAGE
 ]
 
+export const ADMIN_DEFAULT_PERMISSIONS = [
+  ...RECRUITER_DEFAULT_PERMISSIONS,
+  PERMISSIONS.APPLICATION_DELETE
+]
+
+export function getRoleDefaultPermissions(role) {
+  const normalized = String(role || '').trim().toLowerCase()
+  if (normalized === 'admin') return ADMIN_DEFAULT_PERMISSIONS
+  if (normalized === 'recruiter') return RECRUITER_DEFAULT_PERMISSIONS
+  return []
+}
+
 export const ADMIN_MANAGERS = {
   JOB_MANAGER: [
     PERMISSIONS.JOB_CREATE,

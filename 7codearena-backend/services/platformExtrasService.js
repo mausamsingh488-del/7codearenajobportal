@@ -131,7 +131,11 @@ export async function updateTeamMemberRecord(id, body = {}, user) {
   if (!isPrivilegedAdmin(user) && String(existing.ownerUid) !== String(user.uid) && !doesRecordBelongToCompany(existing, user)) {
     throw new AppError('Access denied: team member belongs to another company.', 403)
   }
-  return updateByAnyId(TeamMember, 'teamMembers', id, stripId(body))
+  const safeUpdates = {}
+  for (const field of ['role', 'access', 'inviteStatus']) {
+    if (body[field] !== undefined) safeUpdates[field] = body[field]
+  }
+  return updateByAnyId(TeamMember, 'teamMembers', id, safeUpdates)
 }
 
 export async function removeTeamMemberRecord(id, user) {
@@ -160,7 +164,11 @@ export async function getCompanySettings(user) {
 export async function updateCompanySettings(body = {}, user) {
   if (!user?.uid) throw new AppError('Authentication required.', 401)
   const current = await getCompanySettings(user)
-  const nextSettings = { ...current, ...stripId(body) }
+  const safeUpdates = {}
+  for (const field of ['workspaceName', 'autoShortlistThreshold', 'defaultExpiryDays', 'notifyOnApply', 'notifyOnExpiry', 'timezone']) {
+    if (body[field] !== undefined) safeUpdates[field] = body[field]
+  }
+  const nextSettings = { ...current, ...safeUpdates }
 
   if (isConnected) {
     try {
@@ -238,7 +246,11 @@ export async function getUserPreferences(user) {
 export async function updateUserPreferences(body = {}, user) {
   if (!user?.uid) throw new AppError('Authentication required.', 401)
   const current = await getUserPreferences(user)
-  const nextPrefs = { ...current, ...stripId(body) }
+  const safeUpdates = {}
+  for (const field of ['emailAlerts', 'inAppUpdates', 'interviewReminders', 'publicPortfolioVisible', 'allowRecruiterInvites']) {
+    if (body[field] !== undefined) safeUpdates[field] = body[field]
+  }
+  const nextPrefs = { ...current, ...safeUpdates }
 
   if (isConnected) {
     try {
@@ -371,10 +383,11 @@ export async function updateFaqRecord(id, body = {}, req = null) {
   await ensureFaqsPersisted()
   const existing = await findByAnyId(FAQ, 'faqs', id)
   if (!existing) throw new AppError('FAQ not found.', 404)
-  const updated = await updateByAnyId(FAQ, 'faqs', id, {
-    ...stripId(body),
-    updatedAt: new Date().toISOString()
-  })
+  const safeUpdates = { updatedAt: new Date().toISOString() }
+  for (const field of ['category', 'question', 'answer', 'audience', 'order', 'isActive']) {
+    if (body[field] !== undefined) safeUpdates[field] = body[field]
+  }
+  const updated = await updateByAnyId(FAQ, 'faqs', id, safeUpdates)
   await logAdminAction({
     action: 'FAQ_UPDATED',
     req,

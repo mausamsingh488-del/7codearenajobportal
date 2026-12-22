@@ -489,7 +489,11 @@ export async function getApplicationDetails(applicationId, user) {
   return sanitizeApplicationPii(appDoc)
 }
 
-export async function removeApplicationById(applicationId, user, { requireOwnership = false } = {}) {
+export async function removeApplicationById(
+  applicationId,
+  user,
+  { requireOwnership = false, requireCompanyOwnership = false } = {}
+) {
   const filter = buildAnyIdFilter(applicationId)
   let target = null
 
@@ -507,6 +511,9 @@ export async function removeApplicationById(applicationId, user, { requireOwners
 
   if (requireOwnership && !isApplicationOwner(target, user)) {
     throw new AppError('You can only delete your own application.', 403)
+  }
+  if (requireCompanyOwnership && !isPrivilegedAdmin(user)) {
+    await assertRecruiterOwnsApplication(target, user)
   }
 
   if (isConnected) {
@@ -582,7 +589,18 @@ export async function updateApplicationRecord(applicationId, body = {}, user = n
     usedOverride = Boolean(allowOverride && String(existing.status || 'Applied') !== String(cleanBody.status))
   }
 
-  const updates = { ...cleanBody, updated: 'Today' }
+  // Whitelist only valid mutable application workflow fields (blocks mass-assignment of userId/companyId/aadhaar)
+  const updates = { updated: 'Today' }
+  if (cleanBody.status !== undefined) updates.status = cleanBody.status
+  if (cleanBody.next !== undefined) updates.next = cleanBody.next
+  if (cleanBody.adminNotes !== undefined) updates.adminNotes = cleanBody.adminNotes
+  if (cleanBody.rejectionReason !== undefined) updates.rejectionReason = cleanBody.rejectionReason
+  if (cleanBody.interviewDate !== undefined) updates.interviewDate = cleanBody.interviewDate
+  if (isPrivilegedAdmin(user)) {
+    if (cleanBody.reported !== undefined) updates.reported = Boolean(cleanBody.reported)
+    if (cleanBody.flaggedReason !== undefined) updates.flaggedReason = String(cleanBody.flaggedReason || '')
+    if (cleanBody.reviewedBy !== undefined) updates.reviewedBy = String(cleanBody.reviewedBy || '')
+  }
   if (cleanBody.status && !cleanBody.next) {
     updates.next = STATUS_NEXT_STEP[cleanBody.status] || 'Application status updated'
   }

@@ -353,12 +353,17 @@ export async function getJobByIdAndIncrementViews(rawId, { user = null, visitorK
     user &&
       (isAdminRole(user.role) ||
         isSuperAdminRole(user.role) ||
-        (foundJob.createdBy && String(foundJob.createdBy) === String(user.uid || user._id)))
+        doesJobBelongToRecruiter(foundJob, user))
   )
 
   if (effectiveStatus === 'Expired' && normalizeJobStatus(foundJob.status, 'Active') !== 'Expired') {
     const expiredIso = new Date().toISOString()
-    foundJob = await updateJobRecord(rawId, { status: 'Expired', isActive: false, expiredAt: expiredIso }, null).catch(() => ({
+    foundJob = await updateJobRecord(
+      rawId,
+      { status: 'Expired', isActive: false, expiredAt: expiredIso },
+      null,
+      { allowSystemFields: true, systemExpiryUpdate: true }
+    ).catch(() => ({
       ...foundJob,
       status: 'Expired',
       isActive: false,
@@ -483,7 +488,7 @@ export async function createJobRecord(body = {}, user = null) {
   const isPublishingNow = targetStatus === 'Active'
   const publishedAt = isPublishingNow ? nowUtc.toISOString() : null
   const calculatedExpiry = isPublishingNow
-    ? (body.expiryDate ? new Date(body.expiryDate) : calculateExpiryDate(nowUtc, expiryDurationDays))
+    ? (isPrivilegedAdmin(user) && body.expiryDate ? new Date(body.expiryDate) : calculateExpiryDate(nowUtc, expiryDurationDays))
     : null
   const expiryDateIso = calculatedExpiry && !Number.isNaN(calculatedExpiry.getTime())
     ? calculatedExpiry.toISOString()
@@ -551,10 +556,12 @@ export async function createJobRecord(body = {}, user = null) {
     status: targetStatus,
     approvalStatus: targetStatus === 'Pending' ? 'Pending' : targetStatus === 'Rejected' ? 'Rejected' : 'Approved',
     isActive: targetStatus === 'Active',
-    featured: Boolean(body.featured),
+    featured: isPrivilegedAdmin(user) ? Boolean(body.featured) : false,
     match: Math.floor(75 + Math.random() * 20),
     why: 'Matches required technical criteria',
-    verified: body.verified !== undefined ? Boolean(body.verified) : true,
+    verified: isPrivilegedAdmin(user)
+      ? (body.verified !== undefined ? Boolean(body.verified) : true)
+      : Boolean(user?.recruiterStatus === 'approved' || user?.status === 'approved'),
     companyType: body.companyType || 'Startup',
     industry: body.industry || 'Product / SaaS',
     directEmployer: true,
@@ -595,16 +602,62 @@ export async function createJobRecord(body = {}, user = null) {
   return withExpiryMetadata(newJob)
 }
 
+const RESTRICTED_JOB_UPDATE_FIELDS = new Set([
+  'id',
+  '_id',
+  'role',
+  'createdBy',
+  'ownerUid',
+  'companyId',
+  'status',
+  'approvalStatus',
+  'isActive',
+  'verified',
+  'featured',
+  'apps',
+  'totalApplications',
+  'views',
+  'totalViews',
+  'expiredAt',
+  'pausedAt',
+  'closedAt',
+  'publishedAt',
+  'expiryDate',
+  'renewalCount',
+  'renewalHistory',
+  'expiryRemindersSent',
+  'moderatedBy',
+  'moderatedAt',
+  'rejectionReason'
+])
+
 function assertJobOwnership(existingJob, user) {
-  if (!user || isSuperAdminRole(user.role) || isAdminRole(user.role)) return
-  if (existingJob.createdBy && String(existingJob.createdBy) !== String(user.uid || user._id)) {
-    throw new AppError('Unauthorized: You can only modify your own job listings', 403)
+  if (!user) {
+    throw new AppError('Authentication required.', 401)
   }
+  if (isSuperAdminRole(user.role) || isAdminRole(user.role)) return true
+
+  const hasOwner = Boolean(existingJob.createdBy || existingJob.ownerUid || existingJob.companyId)
+  if (!hasOwner) {
+    throw new AppError('Unauthorized: Only administrators may modify unowned job listings', 403)
+  }
+
+  const userUids = [user.uid, user._id].filter(Boolean).map(String)
+  if (existingJob.createdBy && userUids.includes(String(existingJob.createdBy))) return true
+  if (existingJob.ownerUid && userUids.includes(String(existingJob.ownerUid))) return true
+  if (user.companyId && existingJob.companyId && sameId(existingJob.companyId, user.companyId)) return true
+
+  throw new AppError('Unauthorized: You can only modify your own job listings', 403)
 }
 
-export async function updateJobRecord(rawId, updates, user = null) {
+export async function updateJobRecord(rawId, updates, user = null, { allowSystemFields = false, systemExpiryUpdate = false } = {}) {
   const filter = buildAnyIdFilter(rawId)
-  const cleanUpdates = stripId(updates)
+  const stripped = stripId(updates)
+  const cleanUpdates = {}
+  for (const [k, v] of Object.entries(stripped)) {
+    if (!allowSystemFields && RESTRICTED_JOB_UPDATE_FIELDS.has(k)) continue
+    cleanUpdates[k] = v
+  }
   let existing = null
 
   if (isConnected) {
@@ -618,7 +671,9 @@ export async function updateJobRecord(rawId, updates, user = null) {
   }
   if (!existing) throw new AppError('Job not found', 404)
 
-  assertJobOwnership(existing, user)
+  if (!systemExpiryUpdate) {
+    assertJobOwnership(existing, user)
+  }
 
   if (isConnected) {
     try {
@@ -739,7 +794,7 @@ export async function changeJobStatusRecord(rawId, body = {}, user = null) {
     if (body.reason) updates.rejectionReason = body.reason
   }
 
-  const updated = await updateJobRecord(rawId, updates, user)
+  const updated = await updateJobRecord(rawId, updates, user, { allowSystemFields: true })
   if (isAdmin && currentStatus !== targetStatus && (!ALLOWED_RECRUITER_TRANSITIONS[currentStatus]?.has(targetStatus) || body.override)) {
     await logAdminAction({
       action: 'STATUS_TRANSITION_OVERRIDE',
@@ -834,7 +889,7 @@ export async function renewJobRecord(rawId, body = {}, user = null) {
     expiryRemindersSent: { threeDayReminderAt: null, expiryDayReminderAt: null }
   }
 
-  const updated = await updateJobRecord(rawId, updates, user)
+  const updated = await updateJobRecord(rawId, updates, user, { allowSystemFields: true })
 
   try {
     const existingNotifs = await listCollection(Notification, 'notifications', { newest: true })
@@ -861,10 +916,10 @@ export async function renewJobRecord(rawId, body = {}, user = null) {
 
 export async function getExpiringJobsSummary(user = null, { days = 7 } = {}) {
   const all = await loadAllJobs()
-  const isAdmin = !user || isAdminRole(user.role) || isSuperAdminRole(user.role)
+  const isAdmin = Boolean(user && (isAdminRole(user.role) || isSuperAdminRole(user.role)))
   const scoped = isAdmin
     ? all
-    : all.filter((j) => !j.createdBy || String(j.createdBy) === String(user.uid || user._id))
+    : all.filter((j) => doesJobBelongToRecruiter(j, user))
 
   const threshold = Math.max(1, Number(days) || 7)
   const expiringSoon = scoped.filter(

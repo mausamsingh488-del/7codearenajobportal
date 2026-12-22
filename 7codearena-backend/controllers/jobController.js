@@ -1,5 +1,5 @@
 import { wrap } from '../utils/response.js'
-import { isAdminRole, isRecruiterOrAdminRole, isSuperAdminRole } from '../config/roles.js'
+import { getApprovalState, isAdminRole, isRecruiterOrAdminRole, isSuperAdminRole } from '../config/roles.js'
 import { doesJobBelongToRecruiter, isPrivilegedAdmin } from '../utils/ownership.js'
 import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, paginateItems, sendPaginatedOrArray } from '../utils/pagination.js'
 import {
@@ -30,11 +30,15 @@ import { sameId } from '../services/storageService.js'
 export const getJobs = wrap(async (req, res) => {
   const allJobs = await loadAllJobs()
   const includeInactive =
-    req.query?.scope === 'recruiter' && Boolean(req.user && isRecruiterOrAdminRole(req.user.role))
+    req.query?.scope === 'recruiter' &&
+    Boolean(
+      req.user &&
+      isRecruiterOrAdminRole(req.user.role) &&
+      (isPrivilegedAdmin(req.user) || getApprovalState(req.user) === 'approved')
+    )
   let list = filterAndSortJobs(allJobs, req.query, { includeInactive })
   if (includeInactive && req.user && !isAdminRole(req.user.role) && !isSuperAdminRole(req.user.role)) {
-    const uid = String(req.user.uid || req.user._id || '')
-    list = list.filter((j) => !j.createdBy || j.createdBy === 'seed_company_uid' || String(j.createdBy) === uid)
+    list = list.filter((j) => doesJobBelongToRecruiter(j, req.user))
   }
   if (!includeInactive) {
     list = list.map(sanitizePublicJob)

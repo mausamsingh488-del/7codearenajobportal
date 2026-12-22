@@ -49,6 +49,18 @@ export const aiLimiter = createPerIpLimiter({
   message: 'AI assistant rate limit exceeded. Please wait a moment and try again.'
 })
 
+export const verificationResendLimiter = createPerIpLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: Number(process.env.VERIFICATION_RESEND_RATE_LIMIT || 5),
+  message: 'Too many verification email requests. Please wait before trying again.'
+})
+
+export const passwordResetLimiter = createPerIpLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: Number(process.env.PASSWORD_RESET_RATE_LIMIT || 5),
+  message: 'Too many password reset requests. Please try again later.'
+})
+
 /**
  * In-app per-IP rate limiter for public (logged-out) job discovery & company endpoints.
  */

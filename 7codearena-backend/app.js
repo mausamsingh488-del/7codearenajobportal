@@ -43,7 +43,10 @@ export function createApp() {
 
   app.use(cors({
     origin: (origin, callback) => {
-      if (!origin || ENV.CORS_ORIGINS.includes(origin) || ENV.CORS_ORIGINS.includes('*')) {
+      if (!origin) {
+        return callback(null, true)
+      }
+      if (origin !== '*' && ENV.CORS_ORIGINS.includes(origin)) {
         return callback(null, true)
       }
       return callback(new Error(`CORS blocked for origin: ${origin}`))

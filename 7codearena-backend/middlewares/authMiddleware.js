@@ -11,6 +11,7 @@ import {
 } from '../config/roles.js'
 import { User } from '../models/index.js'
 import { getUserByUid, upsertUser } from '../utils/helpers.js'
+import { isDecodedTokenRevoked, isTokenHashRevoked } from '../utils/tokenRevocation.js'
 import { redactSensitiveText } from './errorMiddleware.js'
 
 function parseCookies(cookieHeader = '') {
@@ -44,6 +45,11 @@ function verifyJwtHs256(token, secret) {
 }
 
 async function resolveDecodedToken(bearerToken, cookieToken) {
+  const activeToken = bearerToken || cookieToken
+  if (isTokenHashRevoked(activeToken)) {
+    return { error: 'Session has been revoked. Please sign in again.', status: 401 }
+  }
+
   if (cookieToken && !bearerToken && ENV.JWT_SECRET_KEY) {
     const jwtPayload = verifyJwtHs256(cookieToken, ENV.JWT_SECRET_KEY)
     if (!jwtPayload) {
@@ -55,7 +61,9 @@ async function resolveDecodedToken(bearerToken, cookieToken) {
         email: jwtPayload.emailId || jwtPayload.email || '',
         name: jwtPayload.username || jwtPayload.name || 'User',
         role: jwtPayload.role || ROLES.JOB_SEEKER,
-        email_verified: true
+        email_verified: Boolean(jwtPayload.email_verified === true),
+        iat: jwtPayload.iat,
+        auth_time: jwtPayload.auth_time
       }
     }
   }
@@ -63,11 +71,11 @@ async function resolveDecodedToken(bearerToken, cookieToken) {
   const token = bearerToken || cookieToken
   if (isFirebaseConfigured && firebaseAuth) {
     try {
-      const decoded = await firebaseAuth.verifyIdToken(token)
+      const decoded = await firebaseAuth.verifyIdToken(token, true)
       return { decoded }
     } catch (err) {
       return {
-        error: 'Invalid or expired Firebase ID token',
+        error: 'Invalid, expired, or revoked Firebase ID token',
         details: err.message,
         status: 401
       }
@@ -88,7 +96,8 @@ async function resolveDecodedToken(bearerToken, cookieToken) {
         decoded: {
           uid: parts[1] || 'mock-user-123',
           email: parts[2] || 'test@7codearena.com',
-          role: parts[3] || ROLES.JOB_SEEKER
+          role: parts[3] || ROLES.JOB_SEEKER,
+          email_verified: parts[4] === 'verified' ? true : (parts[4] === 'unverified' ? false : undefined)
         }
       }
     }
@@ -107,75 +116,98 @@ async function resolveDecodedToken(bearerToken, cookieToken) {
   }
 }
 
+async function authenticateRequest(req) {
+  const authHeader = req.headers.authorization || req.headers.Authorization
+  const cookies = parseCookies(req.headers.cookie)
+  const bearerToken = authHeader && authHeader.startsWith('Bearer ') ? authHeader.split('Bearer ')[1].trim() : null
+  const cookieToken = cookies.token || null
+
+  if (!bearerToken && !cookieToken) {
+    return {
+      ok: false,
+      status: 401,
+      error: 'Authentication required. Missing Authorization header or session token.'
+    }
+  }
+
+  const { decoded, error, details, status } = await resolveDecodedToken(bearerToken, cookieToken)
+  if (error || !decoded || !decoded.uid) {
+    return {
+      ok: false,
+      status: status || 401,
+      error: error || 'Could not resolve user identity from token',
+      ...(details ? { details } : {})
+    }
+  }
+
+  let dbUser = await getUserByUid(User, decoded.uid)
+  if (isDecodedTokenRevoked(decoded, dbUser)) {
+    return {
+      ok: false,
+      status: 401,
+      error: 'Session has been revoked. Please sign in again.'
+    }
+  }
+
+  const userEmail = String(decoded.email || dbUser?.email || dbUser?.emailId || '').trim().toLowerCase()
+  const isVerifiedEmail = decoded.email_verified === true
+
+  if (ENV.SUPERADMIN_EMAIL && userEmail === ENV.SUPERADMIN_EMAIL && isVerifiedEmail && dbUser && !isSuperAdminRole(dbUser.role)) {
+    dbUser = await upsertUser(User, decoded.uid, { role: 'superadmin', status: 'approved', emailVerified: true })
+    if (isFirebaseConfigured && firebaseAuth) {
+      firebaseAuth.setCustomUserClaims(decoded.uid, { role: 'superadmin', status: 'approved' }).catch(() => {})
+    }
+  }
+
+  if (dbUser) {
+    if (dbUser.status === 'suspended') {
+      return {
+        ok: false,
+        status: 403,
+        error: 'Account suspended. Please contact administrator.'
+      }
+    }
+    const hydrated = {
+      ...dbUser,
+      _id: dbUser._id || dbUser.uid,
+      normalizedRole: normalizeRole(dbUser.role)
+    }
+    return { ok: true, firebaseUser: decoded, user: hydrated, rawToken: bearerToken || cookieToken }
+  }
+
+  const hydrated = {
+    _id: decoded.uid,
+    uid: decoded.uid,
+    email: decoded.email || '',
+    name: decoded.name || 'User',
+    role: decoded.role || ROLES.JOB_SEEKER,
+    normalizedRole: normalizeRole(decoded.role || ROLES.JOB_SEEKER),
+    status: 'approved',
+    emailVerified: Boolean(decoded.email_verified),
+    battleArenaLevel: 1
+  }
+  return { ok: true, firebaseUser: decoded, user: hydrated, rawToken: bearerToken || cookieToken }
+}
+
 /**
  * Verifies Firebase Bearer ID tokens or Seven Code Arena HTTP-only JWT session cookies.
  * Populates `req.firebaseUser`, `req.user`, and `req.result`.
  */
 export const verifyAuthToken = async (req, res, next) => {
   try {
-    const authHeader = req.headers.authorization || req.headers.Authorization
-    const cookies = parseCookies(req.headers.cookie)
-    const bearerToken = authHeader && authHeader.startsWith('Bearer ') ? authHeader.split('Bearer ')[1].trim() : null
-    const cookieToken = cookies.token || null
-
-    if (!bearerToken && !cookieToken) {
-      return res.status(401).json({
+    const authRes = await authenticateRequest(req)
+    if (!authRes.ok) {
+      return res.status(authRes.status || 401).json({
         success: false,
-        error: 'Authentication required. Missing Authorization header or session token.'
+        error: authRes.error,
+        ...(authRes.details ? { details: authRes.details } : {})
       })
     }
 
-    const { decoded, error, details, status } = await resolveDecodedToken(bearerToken, cookieToken)
-    if (error || !decoded || !decoded.uid) {
-      return res.status(status || 401).json({
-        success: false,
-        error: error || 'Could not resolve user identity from token',
-        ...(details ? { details } : {})
-      })
-    }
-
-    req.firebaseUser = decoded
-
-    let dbUser = await getUserByUid(User, decoded.uid)
-    const userEmail = String(decoded.email || dbUser?.email || dbUser?.emailId || '').trim().toLowerCase()
-
-    if (ENV.SUPERADMIN_EMAIL && userEmail === ENV.SUPERADMIN_EMAIL && dbUser && !isSuperAdminRole(dbUser.role)) {
-      dbUser = await upsertUser(User, decoded.uid, { role: 'superadmin', status: 'approved' })
-      if (isFirebaseConfigured && firebaseAuth) {
-        firebaseAuth.setCustomUserClaims(decoded.uid, { role: 'superadmin', status: 'approved' }).catch(() => {})
-      }
-    }
-
-    if (dbUser) {
-      if (dbUser.status === 'suspended') {
-        return res.status(403).json({
-          success: false,
-          error: 'Account suspended. Please contact administrator.'
-        })
-      }
-      const hydrated = {
-        ...dbUser,
-        _id: dbUser._id || dbUser.uid,
-        normalizedRole: normalizeRole(dbUser.role)
-      }
-      req.user = hydrated
-      req.result = hydrated
-    } else {
-      const hydrated = {
-        _id: decoded.uid,
-        uid: decoded.uid,
-        email: decoded.email || '',
-        name: decoded.name || 'User',
-        role: decoded.role || ROLES.JOB_SEEKER,
-        normalizedRole: normalizeRole(decoded.role || ROLES.JOB_SEEKER),
-        status: 'approved',
-        emailVerified: Boolean(decoded.email_verified),
-        battleArenaLevel: 1
-      }
-      req.user = hydrated
-      req.result = hydrated
-    }
-
+    req.firebaseUser = authRes.firebaseUser
+    req.user = authRes.user
+    req.result = authRes.user
+    req.rawAuthToken = authRes.rawToken
     return next()
   } catch (err) {
     console.error('[Auth Error] verifyAuthToken failure:', redactSensitiveText(err?.message || err))
@@ -260,20 +292,34 @@ export const requireApprovedRecruiter = (req, res, next) => {
 export const requireApprovedAdmin = requireApprovedRecruiter
 
 /**
- * Populates req.user if a token/cookie is present; continues anonymously otherwise.
+ * Populates req.user if a valid token/cookie is present; continues anonymously on missing,
+ * invalid, expired, revoked, or disabled tokens.
  */
-export const optionalAuth = async (req, res, next) => {
-  const authHeader = req.headers.authorization || req.headers.Authorization
-  const cookies = parseCookies(req.headers.cookie)
-  if ((!authHeader || !authHeader.startsWith('Bearer ')) && !cookies.token) {
-    return next()
-  }
+export const optionalAuth = async (req, _res, next) => {
+  try {
+    const authHeader = req.headers.authorization || req.headers.Authorization
+    const cookies = parseCookies(req.headers.cookie)
+    if ((!authHeader || !authHeader.startsWith('Bearer ')) && !cookies.token) {
+      return next()
+    }
 
-  return verifyAuthToken(req, res, (err) => {
-    if (err) {
+    const authRes = await authenticateRequest(req)
+    if (authRes.ok) {
+      req.firebaseUser = authRes.firebaseUser
+      req.user = authRes.user
+      req.result = authRes.user
+      req.rawAuthToken = authRes.rawToken
+    } else {
+      req.firebaseUser = null
       req.user = null
       req.result = null
+      req.rawAuthToken = null
     }
-    return next()
-  })
+  } catch {
+    req.firebaseUser = null
+    req.user = null
+    req.result = null
+    req.rawAuthToken = null
+  }
+  return next()
 }

@@ -33,12 +33,22 @@ export function doesJobBelongToRecruiter(job, user) {
   if (job.createdBy && userUids.includes(String(job.createdBy))) {
     return true
   }
+  if (job.ownerUid && userUids.includes(String(job.ownerUid))) {
+    return true
+  }
   if (user.companyId && job.companyId && sameId(job.companyId, user.companyId)) {
     return true
   }
+  // Only fall back to companyName when neither UID nor companyId distinguishes another owner
+  if (!job.createdBy && !job.ownerUid && !job.companyId) {
+    return false
+  }
+  if (user.companyId && job.companyId && !sameId(job.companyId, user.companyId)) {
+    return false
+  }
   const userCompany = normalizeCompanyName(user.companyName)
   const jobCompany = normalizeCompanyName(job.company)
-  if (userCompany && jobCompany && userCompany === jobCompany) {
+  if (!job.createdBy && userCompany && jobCompany && userCompany === jobCompany) {
     return true
   }
   return false
