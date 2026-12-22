@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useNavigate, useOutletContext } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext.jsx'
+import { FEATURE_FLAGS } from '../config/featureFlags.js'
 import { Card, PageHead, Progress, Tabs, Toggle, Field, Btn, Status, Table, Empty } from '../components/UI.jsx'
 import { api } from '../utils/api.js'
 
@@ -35,7 +36,9 @@ export function Guidance() {
   const roadmapSteps = [
     'Complete your profile details',
     'Add 2+ verified portfolio projects',
-    'Analyze & optimize resume ATS score',
+    FEATURE_FLAGS.SHOW_RESUME_STUDIO
+      ? 'Analyze & optimize resume ATS score'
+      : 'Upload your latest resume in Documents & Files',
     'Apply to matching verified roles'
   ]
 
@@ -88,7 +91,9 @@ export function Guidance() {
       <Card title="Preparation tools">
         <div className="row wrap" style={{ gap: 8 }}>
           <Btn v="primary" onClick={() => navigate('/smart-matches')}>AI Career &amp; Mock Interview</Btn>
-          <Btn onClick={() => navigate('/resume-studio')}>ATS Resume Analyzer</Btn>
+          {FEATURE_FLAGS.SHOW_RESUME_STUDIO && (
+            <Btn onClick={() => navigate('/resume-studio')}>ATS Resume Analyzer</Btn>
+          )}
           <Btn onClick={() => navigate('/certificates')}>Verified Skill Assessments</Btn>
           <Btn onClick={() => navigate('/jobs')}>Browse Matching Jobs</Btn>
         </div>

@@ -33,12 +33,37 @@ import { buildAnyIdFilter, createInCollection, listCollection, normalizeIdValue,
 import { markOrphansForDeletedJob } from './integrityService.js'
 
 const DEFAULT_JOB_FILTERS = {
-  categories: ['Engineering', 'Data & AI', 'Product', 'Design', 'QA & Testing', 'DevOps & Cloud'],
+  categories: [
+    'Engineering',
+    'Design',
+    'Product',
+    'Marketing',
+    'Sales',
+    'Data',
+    'Software Development',
+    'Web Development',
+    'AI & ML',
+    'DevOps & Cloud',
+    'QA & Testing'
+  ],
   workModes: ['Remote', 'Hybrid', 'On-site'],
-  jobTypes: ['Full-time', 'Intern', 'Part-time', 'Contract'],
-  expLevels: ['Fresher', '0–1 yrs', '1–3 yrs', '3–5 yrs', '5+ yrs'],
-  popularSkills: ['React', 'Node.js', 'JavaScript', 'TypeScript', 'Python', 'Java', 'SQL', 'MongoDB'],
-  popularCities: ['Bengaluru', 'Hyderabad', 'Pune', 'Mumbai', 'Delhi NCR', 'Kolkata', 'Chennai', 'Remote']
+  jobTypes: ['Full-time', 'Part-time', 'Internship', 'Contract', 'Freelance'],
+  expLevels: ['Fresher/Entry', '1-3 years', '3-5 years', '5+ years'],
+  popularSkills: ['React', 'Node.js', 'JavaScript', 'TypeScript', 'Python', 'Java', 'SQL', 'MongoDB', 'AWS', 'Docker'],
+  popularCities: ['Bengaluru', 'Hyderabad', 'Pune', 'Mumbai', 'Delhi NCR', 'Kolkata', 'Chennai', 'Noida', 'Gurgaon', 'Remote'],
+  educationOptions: ['B.Tech / B.E.', 'BCA', 'MCA', 'B.Sc', 'M.Sc', 'MBA', 'Any Graduate'],
+  companyTypes: ['Startup', 'MNC', 'Medium Company', 'Large Company'],
+  industries: ['Product / SaaS', 'FinTech', 'EdTech', 'E-Commerce', 'IT Services', 'DeepTech / AI']
+}
+
+function normalizeFilterText(val = '') {
+  return String(val || '')
+    .toLowerCase()
+    .replace(/[–—]/g, '-')
+    .replace(/\byears\b/g, 'yrs')
+    .replace(/\byear\b/g, 'yr')
+    .replace(/on-site/g, 'onsite')
+    .trim()
 }
 
 const VIEW_DEDUP_CACHE = new Map()
@@ -212,9 +237,9 @@ export function filterAndSortJobs(rawJobs, query = {}, { includeInactive = false
 
   const rawMode = mode || workMode
   if (rawMode && rawMode !== 'All') {
-    const modes = String(rawMode).split(',').map((item) => item.trim().toLowerCase()).filter(Boolean)
+    const modes = String(rawMode).split(',').map((item) => normalizeFilterText(item)).filter(Boolean)
     if (modes.length) {
-      jobs = jobs.filter((job) => modes.includes((job.mode || job.workMode || '').toLowerCase()))
+      jobs = jobs.filter((job) => modes.includes(normalizeFilterText(job.mode || job.workMode || '')))
     }
   }
 
@@ -231,11 +256,16 @@ export function filterAndSortJobs(rawJobs, query = {}, { includeInactive = false
 
   const rawExp = exp || experience || experienceLevel
   if (rawExp && rawExp !== 'All') {
-    const exps = String(rawExp).split(',').map((item) => item.trim().toLowerCase()).filter(Boolean)
+    const exps = String(rawExp).split(',').map((item) => normalizeFilterText(item)).filter(Boolean)
     if (exps.length) {
       jobs = jobs.filter((job) => {
-        const expVal = (job.expLevel || job.experienceLevel || job.exp || '').toLowerCase()
-        return exps.some((item) => expVal.includes(item) || item.includes(expVal))
+        const expVal = normalizeFilterText(job.expLevel || job.experienceLevel || job.exp || '')
+        return exps.some((item) => {
+          if (item.includes('fresher') && (expVal.includes('fresher') || expVal.includes('0-1') || expVal.includes('entry'))) {
+            return true
+          }
+          return expVal && (expVal.includes(item) || item.includes(expVal))
+        })
       })
     }
   }
@@ -946,7 +976,15 @@ export async function getExpiringJobsSummary(user = null, { days = 7 } = {}) {
 }
 
 export async function getJobFilterMetadata() {
-  return getSetting(Setting, 'jobFilters', DEFAULT_JOB_FILTERS)
+  const stored = await getSetting(Setting, 'jobFilters', {})
+  const safeStored = stored && typeof stored === 'object' && !Array.isArray(stored) ? stored : {}
+  const merged = { ...DEFAULT_JOB_FILTERS, ...safeStored }
+  for (const [key, fallbackList] of Object.entries(DEFAULT_JOB_FILTERS)) {
+    if (!Array.isArray(merged[key]) || merged[key].length === 0) {
+      merged[key] = fallbackList
+    }
+  }
+  return merged
 }
 
 export async function updateJobFilterMetadata(updates = {}) {

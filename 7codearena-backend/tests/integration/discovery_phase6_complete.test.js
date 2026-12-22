@@ -527,3 +527,66 @@ test('9. No write operation is reachable without authentication on any optionalA
     assert.ok([401, 403, 404, 405].includes(r.status), `Expected blocked status for ${method} ${endpoint}, got ${r.status}`)
   }
 })
+
+test('Find Jobs filter metadata merges complete defaults when stored jobFilters is empty and normalizes mode/exp filters', async () => {
+  const before = fs.readFileSync(TEMP_DB_JSON, 'utf8')
+  try {
+    const parsed = JSON.parse(before)
+    parsed.jobFilters = { workModes: [], categories: ['Security'] }
+    parsed.jobs = [
+      ...(parsed.jobs || []),
+      {
+        id: 6109,
+        title: 'Graduate Cloud Support Engineer',
+        company: 'Orion Quantum Systems',
+        companyId: 601,
+        createdBy: 'p6_rec_secret',
+        ownerUid: 'p6_rec_secret',
+        category: 'Engineering',
+        loc: 'Bengaluru',
+        location: 'Bengaluru',
+        mode: 'Onsite',
+        workMode: 'On-site',
+        type: 'Full-time',
+        employmentType: 'Full-time',
+        expLevel: 'Fresher',
+        skills: ['Linux', 'SQL'],
+        postedHours: 1,
+        status: 'Active',
+        approvalStatus: 'Approved',
+        isActive: true,
+        verified: true,
+        expiryDate: new Date(Date.now() + 10 * 86400000).toISOString(),
+        desc: 'Entry-level cloud engineering role.'
+      }
+    ]
+    fs.writeFileSync(TEMP_DB_JSON, JSON.stringify(parsed, null, 2))
+
+    for (const endpoint of ['/api/jobs/filters', '/api/jobs/metadata']) {
+      const res = await fetch(`${baseUrl}${endpoint}`)
+      assert.equal(res.status, 200)
+      const data = await res.json()
+      assert.deepEqual(data.workModes, ['Remote', 'Hybrid', 'On-site'])
+      assert.deepEqual(data.jobTypes, ['Full-time', 'Part-time', 'Internship', 'Contract', 'Freelance'])
+      assert.deepEqual(data.expLevels, ['Fresher/Entry', '1-3 years', '3-5 years', '5+ years'])
+      assert.deepEqual(data.categories, ['Security'])
+      assert.ok(Array.isArray(data.popularCities) && data.popularCities.length > 0)
+      assert.ok(Array.isArray(data.popularSkills) && data.popularSkills.length > 0)
+      assert.ok(Array.isArray(data.educationOptions) && data.educationOptions.length > 0)
+      assert.ok(Array.isArray(data.companyTypes) && data.companyTypes.length > 0)
+      assert.ok(Array.isArray(data.industries) && data.industries.length > 0)
+    }
+
+    const expRemoteRes = await fetch(`${baseUrl}/api/jobs?exp=${encodeURIComponent('1-3 years')}&mode=Remote&page=1`)
+    assert.equal(expRemoteRes.status, 200)
+    const expRemoteBody = await expRemoteRes.json()
+    assert.ok(expRemoteBody.jobs.some((j) => Number(j.id) === 6102), 'Expected 1-3 years + Remote filter to match 1–3 yrs Remote job')
+
+    const fresherOnsiteRes = await fetch(`${baseUrl}/api/jobs?exp=${encodeURIComponent('Fresher/Entry')}&mode=${encodeURIComponent('On-site')}&page=1`)
+    assert.equal(fresherOnsiteRes.status, 200)
+    const fresherOnsiteBody = await fresherOnsiteRes.json()
+    assert.ok(fresherOnsiteBody.jobs.some((j) => Number(j.id) === 6109), 'Expected Fresher/Entry + On-site filter to match Fresher Onsite job')
+  } finally {
+    fs.writeFileSync(TEMP_DB_JSON, before)
+  }
+})

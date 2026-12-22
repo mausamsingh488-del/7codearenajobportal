@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Card, Tabs, Field, Btn, PageHead, Progress } from '../components/UI.jsx'
 import { api } from '../utils/api.js'
+import { FEATURE_FLAGS } from '../config/featureFlags.js'
 
 const F = ({ label, ch, ...p }) => <Field label={label}><input {...p} onChange={ch} /></Field>
 const SECTIONS = ['Personal', 'Education', 'Skills', 'Experience', 'Projects', 'Links']
@@ -215,11 +216,20 @@ export default function Profile() {
 
   return (
     <div className="rc-animate-in" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <PageHead title="My profile & Developer Portfolio" sub="Everything you add here powers your Resume Studio, ATS scores & Public Profile URL">
+      <PageHead
+        title="My profile & Developer Portfolio"
+        sub={
+          FEATURE_FLAGS.SHOW_RESUME_STUDIO
+            ? 'Everything you add here powers your Resume Studio, ATS scores & Public Profile URL'
+            : 'Everything you add here powers your Smart Matches & Public Profile URL'
+        }
+      >
         <span className="muted" role="status">{dirty ? 'Unsaved changes' : msg || 'All changes saved'}</span>
         <Btn onClick={() => navigate(`/u/${slug}`)}>Preview public profile</Btn>
         <Btn onClick={copyPublicUrl}>{copiedUrl ? '✓ URL Copied' : 'Copy Public URL'}</Btn>
-        <Link to="/resume-studio" className="btn">Open Resume Studio</Link>
+        {FEATURE_FLAGS.SHOW_RESUME_STUDIO && (
+          <Link to="/resume-studio" className="btn">Open Resume Studio</Link>
+        )}
         <Btn v="primary" disabled={saving || loading} onClick={handleSave}>{saving ? 'Saving...' : 'Save profile'}</Btn>
       </PageHead>
 

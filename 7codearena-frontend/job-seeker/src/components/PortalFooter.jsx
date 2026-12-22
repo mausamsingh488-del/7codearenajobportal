@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import { isSeekerNavVisible } from '../config/featureFlags.js'
 
 export default function PortalFooter({ mode = 'seeker', basePath = '/recruiter' }) {
   const year = new Date().getFullYear()
@@ -16,7 +17,7 @@ export default function PortalFooter({ mode = 'seeker', basePath = '/recruiter' 
         { to: '/applications', label: 'Applications' },
         { to: '/resume-studio', label: 'Resume Studio' },
         { to: '/help', label: 'Help & Trust' }
-      ]
+      ].filter((item) => isSeekerNavVisible(item.to))
 
   return (
     <footer className="portal-footer no-print" aria-label="7CodeArena Footer">

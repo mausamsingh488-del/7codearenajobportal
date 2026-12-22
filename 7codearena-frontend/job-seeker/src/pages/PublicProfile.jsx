@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { api } from '../utils/api.js'
+import { FEATURE_FLAGS } from '../config/featureFlags.js'
 import { RIcon } from '../components/recruiter/RecruiterIcons.jsx'
 
 export default function PublicProfile() {
@@ -68,7 +69,9 @@ export default function PublicProfile() {
           <button type="button" className="rc-btn sm accent" onClick={copyUrl}>
             {copied ? '✓ Portfolio Link Copied' : 'Share Portfolio URL'}
           </button>
-          <Link to="/resume-studio" className="rc-btn sm primary">Open Resume Studio</Link>
+          {FEATURE_FLAGS.SHOW_RESUME_STUDIO && (
+            <Link to="/resume-studio" className="rc-btn sm primary">Open Resume Studio</Link>
+          )}
         </div>
       </section>
 

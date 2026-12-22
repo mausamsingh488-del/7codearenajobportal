@@ -43,6 +43,88 @@ function getMonthlyStipendNumber(j) {
   return 0
 }
 
+const DEFAULT_WORK_MODES = ['Remote', 'Hybrid', 'On-site']
+const DEFAULT_JOB_TYPES = ['Full-time', 'Part-time', 'Internship', 'Contract', 'Freelance']
+const DEFAULT_EXPERIENCE_LEVELS = ['Fresher/Entry', '1-3 years', '3-5 years', '5+ years']
+const DEFAULT_CATEGORIES = [
+  'Engineering',
+  'Design',
+  'Product',
+  'Marketing',
+  'Sales',
+  'Data',
+  'Software Development',
+  'Web Development',
+  'AI & ML',
+  'DevOps & Cloud',
+  'QA & Testing'
+]
+const DEFAULT_POPULAR_CITIES = [
+  'Bengaluru',
+  'Hyderabad',
+  'Pune',
+  'Mumbai',
+  'Delhi NCR',
+  'Kolkata',
+  'Chennai',
+  'Noida',
+  'Gurgaon',
+  'Remote'
+]
+const DEFAULT_POPULAR_SKILLS = [
+  'React',
+  'Node.js',
+  'JavaScript',
+  'TypeScript',
+  'Python',
+  'Java',
+  'SQL',
+  'MongoDB',
+  'AWS',
+  'Docker'
+]
+const DEFAULT_EDUCATION_OPTIONS = [
+  'B.Tech / B.E.',
+  'BCA',
+  'MCA',
+  'B.Sc',
+  'M.Sc',
+  'MBA',
+  'Any Graduate'
+]
+const DEFAULT_COMPANY_TYPES = ['Startup', 'MNC', 'Medium Company', 'Large Company']
+const DEFAULT_INDUSTRIES = [
+  'Product / SaaS',
+  'FinTech',
+  'EdTech',
+  'E-Commerce',
+  'IT Services',
+  'DeepTech / AI'
+]
+
+function resolveFilterOptions(metaValues, derivedFromJobs, staticDefaults) {
+  if (Array.isArray(metaValues) && metaValues.length > 0) {
+    return metaValues
+  }
+  const combined = [...staticDefaults]
+  for (const val of derivedFromJobs || []) {
+    if (val && !combined.some((item) => String(item).toLowerCase() === String(val).toLowerCase())) {
+      combined.push(val)
+    }
+  }
+  return combined
+}
+
+function normalizeClientFilterToken(val = '') {
+  return String(val || '')
+    .toLowerCase()
+    .replace(/[–—]/g, '-')
+    .replace(/\byears\b/g, 'yrs')
+    .replace(/\byear\b/g, 'yr')
+    .replace(/on-site/g, 'onsite')
+    .trim()
+}
+
 // Default filter state
 const initialFilters = {
   keyword: '',
@@ -834,8 +916,10 @@ export function FindJobs() {
   useEffect(() => {
     let active = true
     api.getJobFilters().then(data => {
-      if (active && data) {
+      if (active && data && typeof data === 'object' && !Array.isArray(data)) {
         setFilterMeta(data)
+        setLoadingMeta(false)
+      } else if (active) {
         setLoadingMeta(false)
       }
     }).catch(err => {
@@ -845,51 +929,51 @@ export function FindJobs() {
     return () => { active = false }
   }, [])
 
-  // Dynamic filter lists fetched from database, enriched with current DB jobs
-  const categoriesList = useMemo(() => {
-    if (filterMeta?.categories?.length) return filterMeta.categories
-    return [...new Set(jobs.map(j => j.category || j.dept).filter(Boolean))]
-  }, [filterMeta, jobs])
+  // Filter lists use backend metadata when available and always fall back to static defaults (never empty on 0 jobs)
+  const categoriesList = useMemo(
+    () => resolveFilterOptions(filterMeta?.categories, jobs.map(j => j.category || j.dept).filter(Boolean), DEFAULT_CATEGORIES),
+    [filterMeta, jobs]
+  )
 
-  const workModesList = useMemo(() => {
-    if (filterMeta?.workModes?.length) return filterMeta.workModes
-    return [...new Set(jobs.map(j => j.mode).filter(Boolean))]
-  }, [filterMeta, jobs])
+  const workModesList = useMemo(
+    () => resolveFilterOptions(filterMeta?.workModes, jobs.map(j => j.mode || j.workMode).filter(Boolean), DEFAULT_WORK_MODES),
+    [filterMeta, jobs]
+  )
 
-  const jobTypesList = useMemo(() => {
-    if (filterMeta?.jobTypes?.length) return filterMeta.jobTypes
-    return [...new Set(jobs.map(j => j.type).filter(Boolean))]
-  }, [filterMeta, jobs])
+  const jobTypesList = useMemo(
+    () => resolveFilterOptions(filterMeta?.jobTypes, jobs.map(j => j.type || j.employmentType).filter(Boolean), DEFAULT_JOB_TYPES),
+    [filterMeta, jobs]
+  )
 
-  const expLevelsList = useMemo(() => {
-    if (filterMeta?.expLevels?.length) return filterMeta.expLevels
-    return [...new Set(jobs.map(j => j.expLevel || j.exp).filter(Boolean))]
-  }, [filterMeta, jobs])
+  const expLevelsList = useMemo(
+    () => resolveFilterOptions(filterMeta?.expLevels, jobs.map(j => j.expLevel || j.exp).filter(Boolean), DEFAULT_EXPERIENCE_LEVELS),
+    [filterMeta, jobs]
+  )
 
-  const popularSkillsList = useMemo(() => {
-    if (filterMeta?.popularSkills?.length) return filterMeta.popularSkills
-    return [...new Set(jobs.flatMap(j => j.skills || []).filter(Boolean))]
-  }, [filterMeta, jobs])
+  const popularSkillsList = useMemo(
+    () => resolveFilterOptions(filterMeta?.popularSkills, jobs.flatMap(j => j.skills || []).filter(Boolean), DEFAULT_POPULAR_SKILLS),
+    [filterMeta, jobs]
+  )
 
-  const popularCitiesList = useMemo(() => {
-    if (filterMeta?.popularCities?.length) return filterMeta.popularCities
-    return [...new Set(jobs.map(j => j.loc).filter(Boolean))]
-  }, [filterMeta, jobs])
+  const popularCitiesList = useMemo(
+    () => resolveFilterOptions(filterMeta?.popularCities, jobs.map(j => j.loc || j.location).filter(Boolean), DEFAULT_POPULAR_CITIES),
+    [filterMeta, jobs]
+  )
 
-  const educationOptionsList = useMemo(() => {
-    if (filterMeta?.educationOptions?.length) return filterMeta.educationOptions
-    return [...new Set(jobs.map(j => j.education).filter(Boolean))]
-  }, [filterMeta, jobs])
+  const educationOptionsList = useMemo(
+    () => resolveFilterOptions(filterMeta?.educationOptions, jobs.map(j => j.education).filter(Boolean), DEFAULT_EDUCATION_OPTIONS),
+    [filterMeta, jobs]
+  )
 
-  const companyTypesList = useMemo(() => {
-    if (filterMeta?.companyTypes?.length) return filterMeta.companyTypes
-    return [...new Set(jobs.map(j => j.companyType).filter(Boolean))]
-  }, [filterMeta, jobs])
+  const companyTypesList = useMemo(
+    () => resolveFilterOptions(filterMeta?.companyTypes, jobs.map(j => j.companyType).filter(Boolean), DEFAULT_COMPANY_TYPES),
+    [filterMeta, jobs]
+  )
 
-  const industriesList = useMemo(() => {
-    if (filterMeta?.industries?.length) return filterMeta.industries
-    return [...new Set(jobs.map(j => j.industry).filter(Boolean))]
-  }, [filterMeta, jobs])
+  const industriesList = useMemo(
+    () => resolveFilterOptions(filterMeta?.industries, jobs.map(j => j.industry).filter(Boolean), DEFAULT_INDUSTRIES),
+    [filterMeta, jobs]
+  )
 
   const popularSearchesList = useMemo(() => {
     if (filterMeta?.popularSearches?.length) return filterMeta.popularSearches
@@ -1228,16 +1312,19 @@ export function FindJobs() {
 
     // 4. Work Mode filter (Remote, Hybrid, On-site)
     if (filters.workModes.length > 0) {
-      list = list.filter(j => filters.workModes.includes(j.mode))
+      list = list.filter(j => {
+        const jMode = normalizeClientFilterToken(j.mode || j.workMode || '')
+        return filters.workModes.some(m => normalizeClientFilterToken(m) === jMode)
+      })
     }
 
     // 5. Job Type filter (Full-time, Internship, etc.)
     if (filters.jobTypes.length > 0) {
       list = list.filter(j => {
-        const jType = (j.type || '').toLowerCase()
+        const jType = (j.type || j.employmentType || '').toLowerCase()
         return filters.jobTypes.some(t => {
           const target = t.toLowerCase()
-          return jType.includes(target) || (target === 'internship' && jType.includes('intern'))
+          return jType.includes(target) || (target.includes('intern') && jType.includes('intern'))
         })
       })
     }
@@ -1245,10 +1332,13 @@ export function FindJobs() {
     // 6. Experience Level filter
     if (filters.experienceLevels.length > 0) {
       list = list.filter(j => {
-        const jExp = (j.expLevel || j.exp || '').toLowerCase()
+        const jExp = normalizeClientFilterToken(j.expLevel || j.experienceLevel || j.exp || '')
         return filters.experienceLevels.some(e => {
-          const reqExp = e.toLowerCase()
-          return jExp.includes(reqExp) || reqExp.includes(jExp)
+          const reqExp = normalizeClientFilterToken(e)
+          if (reqExp.includes('fresher') && (jExp.includes('fresher') || jExp.includes('0-1') || jExp.includes('entry'))) {
+            return true
+          }
+          return jExp && (jExp.includes(reqExp) || reqExp.includes(jExp))
         })
       })
     }
@@ -2522,9 +2612,9 @@ export function FindJobs() {
           ) : paginatedJobs.length > 0 ? (
             <>
               <div className={viewMode === 'grid' ? 'jobs-grid-container' : 'jobs-compact-container'}>
-                {paginatedJobs.map(j => (
+                {paginatedJobs.map((j, idx) => (
                   <JobCard
-                    key={j.id}
+                    key={j.id || j._id || idx}
                     j={j}
                     openDetails={setSelectedJob}
                     onApply={(job) => setSelectedJob(job)}

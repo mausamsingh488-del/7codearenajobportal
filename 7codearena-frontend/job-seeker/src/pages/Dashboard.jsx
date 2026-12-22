@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext.jsx'
+import { FEATURE_FLAGS } from '../config/featureFlags.js'
 import { api } from '../utils/api.js'
 import { RIcon } from '../components/recruiter/RecruiterIcons.jsx'
 
@@ -151,16 +152,20 @@ export default function Dashboard() {
       icon: 'award',
       to: '/saved'
     },
-    {
-      label: 'Resume Score',
-      value: prof.hasResumeData === false || prof.resumeScore === null || prof.resumeScore === undefined ? '—' : `${prof.resumeScore}%`,
-      note: prof.hasResumeData === false || prof.resumeScore === null || prof.resumeScore === undefined
-        ? 'Add resume or skills'
-        : `${prof.resumesCount || 0} uploaded`,
-      tone: (prof.resumeScore || 0) >= 70 ? 'ok' : 'warn',
-      icon: 'layers',
-      to: '/documents'
-    },
+    ...(FEATURE_FLAGS.SHOW_RESUME_STUDIO
+      ? [
+          {
+            label: 'Resume Score',
+            value: prof.hasResumeData === false || prof.resumeScore === null || prof.resumeScore === undefined ? '—' : `${prof.resumeScore}%`,
+            note: prof.hasResumeData === false || prof.resumeScore === null || prof.resumeScore === undefined
+              ? 'Add resume or skills'
+              : `${prof.resumesCount || 0} uploaded`,
+            tone: (prof.resumeScore || 0) >= 70 ? 'ok' : 'warn',
+            icon: 'layers',
+            to: '/documents'
+          }
+        ]
+      : []),
     {
       label: 'Active Job Alerts',
       value: overview?.alertsCount ?? overview?.alertsSummary?.activeAlerts ?? 0,
@@ -411,16 +416,26 @@ export default function Dashboard() {
 
           <section className="rc-card">
             <div className="rc-card-head">
-              <h2 className="rc-card-title">Resume Readiness &amp; Alerts</h2>
-              <Link to="/resume-studio" className="rc-btn sm">Resume Studio</Link>
+              <h2 className="rc-card-title">
+                {FEATURE_FLAGS.SHOW_RESUME_STUDIO ? 'Resume Readiness & Alerts' : 'Documents & Career Alerts'}
+              </h2>
+              {FEATURE_FLAGS.SHOW_RESUME_STUDIO ? (
+                <Link to="/resume-studio" className="rc-btn sm">Resume Studio</Link>
+              ) : (
+                <Link to="/documents" className="rc-btn sm">Documents</Link>
+              )}
             </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5 }}>
-              <span>Current Resume Score</span>
-              <strong style={{ color: '#3A0F34' }}>{prof.resumeScore}/100</strong>
-            </div>
-            <div className="sk-progress-track">
-              <div className="sk-progress-fill accent" style={{ width: `${prof.resumeScore}%` }} />
-            </div>
+            {FEATURE_FLAGS.SHOW_RESUME_STUDIO && (
+              <>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5 }}>
+                  <span>Current Resume Score</span>
+                  <strong style={{ color: '#3A0F34' }}>{prof.resumeScore}/100</strong>
+                </div>
+                <div className="sk-progress-track">
+                  <div className="sk-progress-fill accent" style={{ width: `${prof.resumeScore}%` }} />
+                </div>
+              </>
+            )}
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               <Link to="/job-alerts" className="rc-btn sm accent">
                 <RIcon name="bell" size={13} /> {overview?.alertsCount ?? overview?.alertsSummary?.activeAlerts ?? 0} Job Alerts

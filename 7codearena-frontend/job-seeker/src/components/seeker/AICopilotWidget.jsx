@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { FEATURE_FLAGS } from '../../config/featureFlags.js'
 
 /* ==========================================================================
    Constants & Mock Interview Bank
@@ -9,7 +10,7 @@ export const COPILOT_STORAGE_KEY = '7ca_copilot_state_v1'
 
 export const QUICK_PROMPTS = [
   'Find React & Node.js jobs',
-  'Check my resume ATS score',
+  ...(FEATURE_FLAGS.SHOW_RESUME_STUDIO ? ['Check my resume ATS score'] : []),
   'Generate recruiter pitch',
   'Start mock interview'
 ]
@@ -98,7 +99,10 @@ function resolveAssistantProfileName(profile = null) {
 export function buildCopilotGreeting(profile = null) {
   const name = resolveAssistantProfileName(profile)
   const prefix = name ? `Hi ${name}!` : 'Welcome!'
-  return `${prefix} I am the **7CodeArena Rule-Based Assistant** (deterministic matching, no external LLM). Try a quick prompt below for job matches, data-driven ATS checks, recruiter pitches, or mock interviews.`
+  const capabilities = FEATURE_FLAGS.SHOW_RESUME_STUDIO
+    ? 'job matches, data-driven ATS checks, recruiter pitches, or mock interviews'
+    : 'job matches, recruiter pitches, or mock interviews'
+  return `${prefix} I am the **7CodeArena Rule-Based Assistant** (deterministic matching, no external LLM). Try a quick prompt below for ${capabilities}.`
 }
 
 export function computeRuleBasedAtsFromProfile(profile = null, jobs = [], resumesCount = 0) {
@@ -375,7 +379,9 @@ export function buildCopilotReply(rawText, copilotState, jobs = [], profile = nu
 
   return makeResult(
     buildBotMessage('text', {
-      text: 'Try asking me to **"Find React & Node.js jobs"**, **"Check my resume ATS score"**, **"Generate recruiter pitch"**, or **"Start mock interview"**!'
+      text: FEATURE_FLAGS.SHOW_RESUME_STUDIO
+        ? 'Try asking me to **"Find React & Node.js jobs"**, **"Check my resume ATS score"**, **"Generate recruiter pitch"**, or **"Start mock interview"**!'
+        : 'Try asking me to **"Find React & Node.js jobs"**, **"Generate recruiter pitch"**, or **"Start mock interview"**!'
     })
   )
 }
@@ -512,9 +518,15 @@ function CopilotMessageBubble({ message, apps, copiedId, onCopy, onApplyJob, onA
             </div>
           </>
         )}
-        <button type="button" className="rc-btn sm primary" onClick={() => navigate('/resume-studio')}>
-          Open Resume Studio &amp; ATS
-        </button>
+        {FEATURE_FLAGS.SHOW_RESUME_STUDIO ? (
+          <button type="button" className="rc-btn sm primary" onClick={() => navigate('/resume-studio')}>
+            Open Resume Studio &amp; ATS
+          </button>
+        ) : (
+          <button type="button" className="rc-btn sm primary" onClick={() => navigate('/profile')}>
+            Open My Profile
+          </button>
+        )}
       </div>
     )
   }

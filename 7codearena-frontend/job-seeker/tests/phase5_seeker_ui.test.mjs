@@ -264,3 +264,87 @@ test('Phase 5 Job Seeker pages render signed-out / empty / masked Aadhaar / asse
   const smartHtml = renderWithOutlet(smartMod.default, sampleCtx, '/smart-matches')
   assert.match(smartHtml, /Smart Job/)
 })
+
+test('Option B Feature Flag: hides Resume Studio & ATS across sidebar, footer, dashboard, profile, guidance & AI widget and redirects /resume-studio', async () => {
+  const seekerAuth = {
+    currentUser: { uid: 'sk_1', email: 'priya@campus.io', emailVerified: true },
+    userProfile: { name: 'Priya Sharma', role: 'user', status: 'approved' },
+    role: 'user',
+    status: 'approved',
+    isRecruiter: false,
+    isAdmin: false,
+    isSuperAdmin: false,
+    loading: false
+  }
+  const sampleCtx = {
+    jobs: [{ id: 101, title: 'Frontend React Engineer', company: 'Alpha Labs', loc: 'Bengaluru', mode: 'Remote', pay: '₹12 LPA', status: 'Active', skills: ['React'] }],
+    apps: [],
+    saved: [],
+    interviews: [],
+    profile: { name: 'Priya Sharma', email: 'priya@campus.io', publicSlug: 'priya-sharma', skills: ['React'] },
+    unread: 0,
+    setUnread: () => {},
+    apply: async () => 'APP-1',
+    toggleSave: async () => {}
+  }
+
+  const [flagsMod, layoutMod, dashMod, profMod, moreMod, pubMod, copilotMod] = await Promise.all([
+    bundleAndImport(path.join(srcDir, 'config/featureFlags.js')),
+    bundleAndImport(path.join(srcDir, 'components/Layout.jsx'), seekerAuth),
+    bundleAndImport(path.join(srcDir, 'pages/Dashboard.jsx'), seekerAuth),
+    bundleAndImport(path.join(srcDir, 'pages/Profile.jsx'), seekerAuth),
+    bundleAndImport(path.join(srcDir, 'pages/More.jsx'), seekerAuth),
+    bundleAndImport(path.join(srcDir, 'pages/PublicProfile.jsx'), seekerAuth),
+    bundleAndImport(path.join(srcDir, 'components/seeker/AICopilotWidget.jsx'), seekerAuth)
+  ])
+
+  assert.equal(flagsMod.FEATURE_FLAGS.SHOW_RESUME_STUDIO, false)
+  assert.equal(flagsMod.isSeekerNavVisible('/resume-studio'), false)
+  assert.equal(flagsMod.isSeekerNavVisible('/profile'), true)
+
+  // Sidebar & Footer: PORTFOLIO & RESUME stays visible with the remaining 4 items, without Resume Studio & ATS
+  const shellHtml = renderToStaticMarkup(
+    React.createElement(
+      MemoryRouter,
+      { initialEntries: ['/'] },
+      React.createElement(
+        Routes,
+        null,
+        React.createElement(
+          Route,
+          { element: React.createElement(layoutMod.default, { ctx: sampleCtx }) },
+          React.createElement(Route, { path: '*', element: React.createElement('div', null, 'Home') })
+        )
+      )
+    )
+  )
+  assert.ok(shellHtml.includes('PORTFOLIO &amp; RESUME'))
+  assert.ok(shellHtml.includes('My Profile'))
+  assert.ok(shellHtml.includes('Public Portfolio'))
+  assert.ok(shellHtml.includes('Documents &amp; Files'))
+  assert.ok(shellHtml.includes('Certificates'))
+  assert.ok(!shellHtml.includes('Resume Studio'))
+  assert.ok(!shellHtml.includes('/resume-studio'))
+
+  // Dashboard, Profile, Career Guidance, Public Portfolio: no dead links to /resume-studio or Resume Score
+  const dashHtml = renderWithOutlet(dashMod.default, sampleCtx, '/')
+  assert.ok(!dashHtml.includes('/resume-studio'))
+  assert.ok(!dashHtml.includes('Resume Score'))
+  assert.ok(dashHtml.includes('Documents &amp; Career Alerts'))
+
+  const profHtml = renderWithOutlet(profMod.default, sampleCtx, '/profile')
+  assert.ok(!profHtml.includes('/resume-studio'))
+
+  const guidHtml = renderWithOutlet(moreMod.Guidance, sampleCtx, '/guidance')
+  assert.ok(!guidHtml.includes('ATS Resume Analyzer'))
+
+  const pubHtml = renderWithOutlet(pubMod.default, sampleCtx, '/portfolio')
+  assert.ok(!pubHtml.includes('/resume-studio'))
+
+  // AI Copilot quick prompts omit hidden ATS check
+  assert.ok(!copilotMod.QUICK_PROMPTS.includes('Check my resume ATS score'))
+
+  // App route /resume-studio redirects directly to /dashboard instead of rendering ResumeStudio
+  const appSource = fs.readFileSync(path.join(srcDir, 'App.jsx'), 'utf8')
+  assert.match(appSource, /path="resume-studio"[\s\S]*?<Navigate to="\/dashboard" replace \/>/)
+})

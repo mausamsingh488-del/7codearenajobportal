@@ -246,3 +246,54 @@ test('Phase 6 Companies directory, individual Company page, and SmartMatches rul
   )
   assert.match(navHtml, /href="\/companies"/)
 })
+
+test('FindJobs renders static default filter options even when jobs list is empty and filterMeta has not loaded', async () => {
+  const guestAuth = {
+    currentUser: null,
+    userProfile: null,
+    role: 'user',
+    status: 'approved',
+    isRecruiter: false,
+    isAdmin: false,
+    isSuperAdmin: false,
+    loading: false
+  }
+  const jobsMod = await bundleAndImport(path.join(srcDir, 'pages/Jobs.jsx'), guestAuth)
+  const html = renderRoute(
+    jobsMod.FindJobs,
+    { jobs: [], apps: [], saved: [], profile: null, apply: async () => '', toggleSave: async () => {} },
+    '/jobs'
+  )
+
+  for (const label of [
+    'Remote',
+    'Hybrid',
+    'On-site',
+    'Full-time',
+    'Part-time',
+    'Internship',
+    'Contract',
+    'Freelance',
+    'Fresher/Entry',
+    '1-3 years',
+    '3-5 years',
+    '5+ years',
+    'Engineering',
+    'Design',
+    'Product',
+    'Marketing',
+    'Sales',
+    'Data',
+    'Bengaluru',
+    'Hyderabad',
+    'Pune',
+    'Mumbai',
+    'React',
+    'TypeScript',
+    'B.Tech / B.E.',
+    'Startup'
+  ]) {
+    assert.ok(html.includes(label), `Expected filter option "${label}" to render with 0 jobs and no backend metadata`)
+  }
+  assert.match(html, /Showing\s*<strong>0<\/strong>\s*jobs/)
+})

@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from 'react'
 import { NavLink, Link, useNavigate } from 'react-router-dom'
 import { api } from '../../utils/api.js'
+import { isSeekerNavVisible } from '../../config/featureFlags.js'
 import { RIcon } from '../recruiter/RecruiterIcons.jsx'
 import AICopilotWidget from './AICopilotWidget.jsx'
 import PortalFooter from '../PortalFooter.jsx'
@@ -168,7 +169,10 @@ export default function SeekerShell({
 
         <nav className="rc-sidebar-scroll" aria-label="Job Seeker Navigation">
           {SEEKER_NAV_GROUPS.map((group) => {
-            const visibleItems = group.items.filter(item => !item.recruiterOnly || canAccessRecruiter)
+            const visibleItems = group.items.filter(
+              (item) => (!item.recruiterOnly || canAccessRecruiter) && isSeekerNavVisible(item.to)
+            )
+            if (visibleItems.length === 0) return null
             return (
             <div key={group.label} className="rc-nav-group">
               <div className="rc-nav-group-label">{collapsed ? group.label.slice(0, 4) : group.label}</div>

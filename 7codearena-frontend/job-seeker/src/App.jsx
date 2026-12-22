@@ -1,6 +1,7 @@
 import { Suspense, lazy, useState, useEffect } from 'react'
-import { Routes, Route } from 'react-router-dom'
+import { Routes, Route, Navigate } from 'react-router-dom'
 import ErrorBoundary from './components/ErrorBoundary.jsx'
+import { FEATURE_FLAGS } from './config/featureFlags.js'
 import Layout from './components/Layout.jsx'
 import ProtectedRoute from './components/ProtectedRoute.jsx'
 import { useAuth } from './context/AuthContext.jsx'
@@ -273,7 +274,14 @@ export default function App() {
             <Route path="explore" element={<FindJobs />} />
             <Route path="dashboard" element={<Dashboard />} />
             <Route path="profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
-            <Route path="resume-studio" element={<ProtectedRoute><ResumeStudio /></ProtectedRoute>} />
+            <Route
+              path="resume-studio"
+              element={
+                FEATURE_FLAGS.SHOW_RESUME_STUDIO
+                  ? <ProtectedRoute><ResumeStudio /></ProtectedRoute>
+                  : <Navigate to="/dashboard" replace />
+              }
+            />
             <Route path="portfolio" element={<PublicProfile />} />
             <Route path="u/:slug" element={<PublicProfile />} />
             <Route path="jobs" element={<FindJobs />} />
