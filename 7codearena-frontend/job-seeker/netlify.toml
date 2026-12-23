@@ -2,6 +2,9 @@
   publish = "dist"
   command = "npm run build"
 
+[build.environment]
+  VITE_PREVIEW_OPEN_UI = "true"
+
 # SPA Fallback: Route all client-side navigation to index.html
 [[redirects]]
   from = "/*"

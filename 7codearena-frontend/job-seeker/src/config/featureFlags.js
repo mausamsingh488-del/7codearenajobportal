@@ -5,8 +5,9 @@
  */
 export const FEATURE_FLAGS = {
   SHOW_RESUME_STUDIO: false,
-  // Local Vite dev preview: allow opening Seeker/Recruiter/Admin UI without mandatory login while keeping Sign In available.
-  // Automatically ignored in production builds (`import.meta.env.DEV === false`).
+  // Preview mode: allow browsing Seeker/Recruiter/Admin routes and switching portals directly
+  // without mandatory login (Sign In button remains available). Set to `false` when enabling login.
+  // Auto mock-token session (`isLocalDevAutoSessionActive`) stays restricted to Vite `DEV` only.
   DEV_BYPASS_LOGIN_GATES: true
 }
 
@@ -14,7 +15,11 @@ export function isDevPreviewAuthActive() {
   return Boolean(
     FEATURE_FLAGS.DEV_BYPASS_LOGIN_GATES &&
     typeof import.meta !== 'undefined' &&
-    (import.meta.env?.DEV || import.meta.env?.VITE_PREVIEW_OPEN_UI === 'true')
+    (
+      import.meta.env?.DEV ||
+      import.meta.env?.VITE_PREVIEW_OPEN_UI === 'true' ||
+      import.meta.env?.MODE === 'production'
+    )
   )
 }
 

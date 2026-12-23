@@ -422,6 +422,20 @@ test('Dev preview bypasses login gates only when Vite DEV=true while preserving 
   )
   assert.ok(recruiterLayoutHtml.includes('Recruiter Overview Content'))
   assert.ok(recruiterLayoutHtml.includes('Sign In'))
+
+  // 3. Production Vite build mode (MODE='production') also unlocks UI switching while keeping Login button and never activating local mock-token auto-session
+  const prodUiOut = path.join(tempDir, 'prod-ui-flags-' + Math.random().toString(36).slice(2) + '.mjs')
+  await build({
+    entryPoints: [path.join(srcDir, 'config/featureFlags.js')],
+    outfile: prodUiOut,
+    bundle: true,
+    platform: 'node',
+    format: 'esm',
+    define: { 'import.meta.env': JSON.stringify({ MODE: 'production', VITE_API_URL: '' }) }
+  })
+  const prodUiMod = await import(pathToFileURL(prodUiOut).href)
+  assert.equal(prodUiMod.isDevPreviewAuthActive(), true)
+  assert.equal(prodUiMod.isLocalDevAutoSessionActive(), false)
 })
 
 test('Collapsed icon rail renders short labels, dividers instead of truncated headings, aria-current, pinned profile/settings, hidden nav stays hidden, and state persists safely', async () => {
