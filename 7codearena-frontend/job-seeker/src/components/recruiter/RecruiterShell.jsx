@@ -5,6 +5,7 @@ import { readSidebarCollapsed, writeSidebarCollapsed } from '../../utils/sidebar
 import { getSidebarMode, useViewportWidth } from '../../utils/breakpoints.js'
 import { useScrollLock } from '../../utils/scrollLock.js'
 import { RIcon } from './RecruiterIcons.jsx'
+import { BrandMark } from '../BrandMark.jsx'
 import PortalFooter from '../PortalFooter.jsx'
 
 export function getNavGroups(basePath = '/recruiter', isSuperAdmin = false, isAdmin = false) {
@@ -172,7 +173,7 @@ export default function RecruiterShell({
       <aside className={`rc-sidebar ${collapsed ? 'collapsed' : ''} ${mobileOpen ? 'mobile-open' : ''}`}>
         <div className="rc-sidebar-head">
           <Link to={basePath || '/'} className="rc-brand" title="7CodeArena Recruiter">
-            <span className="rc-brand-mark">7C</span>
+            <BrandMark size={34} alt="" />
             <div className="rc-brand-text">
               <span className="rc-brand-name">7CodeArena</span>
               <span className="rc-brand-sub">Recruiter Suite</span>

@@ -75,6 +75,7 @@ async function bundleAndImport(entryFile, { stubAuthValue = null, captureNavigat
     platform: 'node',
     format: 'esm',
     jsx: 'automatic',
+    loader: { '.png': 'dataurl' },
     define: {
       'import.meta.env': JSON.stringify({ VITE_API_URL: '' })
     },

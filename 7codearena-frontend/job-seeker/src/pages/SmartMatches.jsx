@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
 import { api } from '../utils/api.js'
 import { RIcon } from '../components/recruiter/RecruiterIcons.jsx'
+import { BrandMark } from '../components/BrandMark.jsx'
 import { JobModal } from './Jobs.jsx'
 import {
   CopilotThread,
@@ -173,7 +174,7 @@ export default function SmartMatches() {
         >
           <div style={{ background: 'linear-gradient(135deg, #3B1835 0%, #58254F 100%)', color: '#FFFFFF', padding: '12px 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <span style={{ width: 30, height: 30, borderRadius: 9, background: 'rgba(255,255,255,0.16)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800, fontSize: 12 }}>7C</span>
+              <BrandMark size={30} rounded={8} surface="dark" alt="" />
               <div>
                 <div style={{ fontWeight: 750, fontSize: 13.5 }}>7CodeArena AI Copilot</div>
                 <div style={{ fontSize: 11, opacity: 0.8 }}>Synced with 7C AI Assistant</div>

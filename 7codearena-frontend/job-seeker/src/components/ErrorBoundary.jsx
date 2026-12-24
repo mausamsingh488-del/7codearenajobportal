@@ -1,4 +1,5 @@
 import React from 'react'
+import { BrandLockup } from './BrandMark.jsx'
 
 /**
  * App-level ErrorBoundary catching unexpected render errors cleanly without exposing stack traces.
@@ -38,6 +39,9 @@ export default class ErrorBoundary extends React.Component {
             boxShadow: '0 8px 24px rgba(16, 24, 40, 0.08)'
           }}
         >
+          <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 14 }}>
+            <BrandLockup size={36} subtitle="Career Platform" center />
+          </div>
           <span className="rc-badge bad" style={{ marginBottom: 12 }}>Something went wrong</span>
           <h1 style={{ margin: '0 0 8px', fontSize: 20, color: '#101828' }}>Unable to render this view</h1>
           <p className="muted" style={{ margin: '0 0 18px', fontSize: 13.5, lineHeight: 1.55 }}>

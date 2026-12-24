@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 import { isSeekerNavVisible } from '../config/featureFlags.js'
+import { BrandMark } from './BrandMark.jsx'
 
 export default function PortalFooter({ mode = 'seeker', basePath = '/recruiter' }) {
   const year = new Date().getFullYear()
@@ -23,7 +24,7 @@ export default function PortalFooter({ mode = 'seeker', basePath = '/recruiter' 
     <footer className="portal-footer no-print" aria-label="7CodeArena Footer">
       <div className="portal-footer-inner">
         <div className="portal-footer-brand">
-          <span className="rc-brand-mark" style={{ width: 26, height: 26, fontSize: 12 }}>7C</span>
+          <BrandMark size={28} rounded={7} alt="" />
           <div>
             <strong>7CodeArena Career &amp; Recruitment Suite</strong>
             <span className="portal-footer-copy">

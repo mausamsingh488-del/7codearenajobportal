@@ -34,6 +34,7 @@ async function bundleAndImport(entryFile) {
     format: 'esm',
     platform: 'browser',
     jsx: 'automatic',
+    loader: { '.png': 'dataurl' },
     define: { 'import.meta.env': '{}' },
     external: ['react', 'react-dom', 'react-router-dom']
   })

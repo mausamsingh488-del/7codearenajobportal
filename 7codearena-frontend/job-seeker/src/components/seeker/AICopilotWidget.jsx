@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { FEATURE_FLAGS } from '../../config/featureFlags.js'
+import { BrandMark } from '../BrandMark.jsx'
 
 /* ==========================================================================
    Constants & Mock Interview Bank
@@ -813,20 +814,7 @@ export default function AICopilotWidget({ jobs = [], apps = [], apply, profile, 
           fontSize: 12.5
         }}
       >
-        <span
-          style={{
-            width: 24,
-            height: 24,
-            borderRadius: 999,
-            background: 'rgba(255,255,255,0.16)',
-            display: 'inline-flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            fontSize: 11
-          }}
-        >
-          7C
-        </span>
+        <BrandMark size={26} rounded={999} surface="dark" alt="" />
         <span>7C AI Assistant</span>
       </button>
     )
@@ -859,21 +847,7 @@ export default function AICopilotWidget({ jobs = [], apps = [], apply, profile, 
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
-          <span
-            style={{
-              width: 30,
-              height: 30,
-              borderRadius: 9,
-              background: 'rgba(255,255,255,0.16)',
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontWeight: 800,
-              fontSize: 12
-            }}
-          >
-            7C
-          </span>
+          <BrandMark size={30} rounded={8} surface="dark" alt="" />
           <div>
             <div style={{ fontSize: 13, fontWeight: 750 }}>7C AI Assistant</div>
             <div style={{ fontSize: 10.5, opacity: 0.8 }}>Rule-based Assistant · No external LLM</div>

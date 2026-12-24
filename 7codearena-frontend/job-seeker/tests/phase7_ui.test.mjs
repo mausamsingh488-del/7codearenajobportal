@@ -38,6 +38,7 @@ async function bundleAndImport(entryFile, authMockSource) {
     format: 'esm',
     platform: 'browser',
     jsx: 'automatic',
+    loader: { '.png': 'dataurl' },
     define: { 'import.meta.env': '{}' },
     external: ['react', 'react-dom', 'react-router-dom'],
     plugins: [

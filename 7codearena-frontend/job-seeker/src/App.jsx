@@ -4,6 +4,7 @@ import ErrorBoundary from './components/ErrorBoundary.jsx'
 import { FEATURE_FLAGS } from './config/featureFlags.js'
 import Layout from './components/Layout.jsx'
 import ProtectedRoute from './components/ProtectedRoute.jsx'
+import { BrandLockup } from './components/BrandMark.jsx'
 import { useAuth } from './context/AuthContext.jsx'
 import { api, getAuthToken } from './utils/api.js'
 
@@ -52,8 +53,8 @@ const RecruiterHelp = lazy(() => import('./pages/recruiter/Admin.jsx').then((m) 
 
 function RouteLoadingFallback() {
   return (
-    <div className="rc-card" role="status" aria-live="polite" style={{ padding: 28, textAlign: 'center' }}>
-      <p className="muted" style={{ margin: 0 }}>Loading workspace...</p>
+    <div className="rc-card" role="status" aria-live="polite" style={{ padding: 28, textAlign: 'center', alignItems: 'center' }}>
+      <BrandLockup size={34} subtitle="Loading workspace..." center />
     </div>
   )
 }

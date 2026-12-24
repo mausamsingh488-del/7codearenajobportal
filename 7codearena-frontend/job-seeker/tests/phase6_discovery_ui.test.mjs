@@ -48,6 +48,7 @@ async function bundleAndImport(entryFile, stubAuthValue) {
     platform: 'node',
     format: 'esm',
     jsx: 'automatic',
+    loader: { '.png': 'dataurl' },
     define: {
       'import.meta.env': JSON.stringify({ VITE_API_URL: '' })
     },

@@ -48,6 +48,7 @@ async function bundleAndImport(entryFile, stubAuthValue) {
     platform: 'node',
     format: 'esm',
     jsx: 'automatic',
+    loader: { '.png': 'dataurl' },
     define: {
       'import.meta.env': JSON.stringify({ VITE_API_URL: '' })
     },
@@ -364,6 +365,7 @@ test('Dev preview bypasses login gates only when Vite DEV=true while preserving 
       platform: 'node',
       format: 'esm',
       jsx: 'automatic',
+      loader: { '.png': 'dataurl' },
       define: { 'import.meta.env': JSON.stringify({ DEV: true, VITE_API_URL: '' }) },
       plugins: [{
         name: 'stub-auth',
@@ -769,4 +771,63 @@ test('Shared responsive utilities, sidebar modes (expanded/rail/drawer), and fix
     })
   }
   assert.deepEqual(violations, [], `Found unsafe fixed widths that can overflow narrow viewports: ${violations.join(', ')}`)
+})
+
+test('Branding: official logo asset replaces 7C placeholders across shells, auth modal, footer, error/404, AI assistant & favicon', async () => {
+  const brandPng = path.join(srcDir, 'assets/brand/logo-icon.png')
+  const faviconPng = path.resolve(__dirname, '../public/favicon.png')
+  assert.ok(fs.existsSync(brandPng) && fs.statSync(brandPng).size > 1000, 'Expected src/assets/brand/logo-icon.png')
+  assert.ok(fs.existsSync(faviconPng) && fs.statSync(faviconPng).size > 1000, 'Expected public/favicon.png')
+
+  const indexHtml = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8')
+  assert.match(indexHtml, /<link[^>]*rel="icon"[^>]*href="\/favicon\.png"/)
+  assert.match(indexHtml, /<link[^>]*rel="apple-touch-icon"[^>]*href="\/favicon\.png"/)
+
+  const stubAuth = {
+    currentUser: null,
+    userProfile: null,
+    role: 'user',
+    status: 'approved',
+    isRecruiter: false,
+    isAdmin: false,
+    isSuperAdmin: false,
+    loading: false,
+    login: async () => {},
+    signup: async () => {},
+    loginWithGoogle: async () => {},
+    resetPassword: async () => {},
+    authError: ''
+  }
+
+  const [seekerMod, recruiterMod, authMod, footerMod, aiMod, smartMod, nfMod, ebMod] = await Promise.all([
+    bundleAndImport(path.join(srcDir, 'components/seeker/SeekerShell.jsx'), stubAuth),
+    bundleAndImport(path.join(srcDir, 'components/recruiter/RecruiterShell.jsx'), stubAuth),
+    bundleAndImport(path.join(srcDir, 'components/AuthModal.jsx'), stubAuth),
+    bundleAndImport(path.join(srcDir, 'components/PortalFooter.jsx')),
+    bundleAndImport(path.join(srcDir, 'components/seeker/AICopilotWidget.jsx'), stubAuth),
+    bundleAndImport(path.join(srcDir, 'pages/SmartMatches.jsx'), stubAuth),
+    bundleAndImport(path.join(srcDir, 'pages/NotFound.jsx')),
+    bundleAndImport(path.join(srcDir, 'components/ErrorBoundary.jsx'))
+  ])
+
+  const outputs = [
+    renderToStaticMarkup(React.createElement(MemoryRouter, { initialEntries: ['/'] }, React.createElement(seekerMod.default, { jobs: [], apps: [] }, React.createElement('div', null, 'Body')))),
+    renderToStaticMarkup(React.createElement(MemoryRouter, { initialEntries: ['/recruiter'] }, React.createElement(recruiterMod.default, { basePath: '/recruiter', candidates: [], jobs: [] }, React.createElement('div', null, 'Body')))),
+    renderToStaticMarkup(React.createElement(authMod.default, { isOpen: true, onClose: () => {} })),
+    renderToStaticMarkup(React.createElement(MemoryRouter, null, React.createElement(footerMod.default, { mode: 'seeker' }))),
+    renderToStaticMarkup(React.createElement(MemoryRouter, null, React.createElement(aiMod.default, { jobs: [], apps: [] }))),
+    renderToStaticMarkup(React.createElement(MemoryRouter, null, React.createElement(smartMod.default))),
+    renderToStaticMarkup(React.createElement(MemoryRouter, { initialEntries: ['/missing'] }, React.createElement(nfMod.default))),
+    renderToStaticMarkup(React.createElement(() => {
+      const EB = ebMod.default
+      const inst = new EB({})
+      inst.state = { hasError: true, errorMessage: 'Safe fallback test' }
+      return inst.render()
+    }))
+  ]
+
+  for (const html of outputs) {
+    assert.match(html, /class="brand-logo-img"/, 'Expected official BrandMark <img> in output')
+    assert.equal(html.includes('>7C<'), false, 'Old "7C" placeholder box must not render')
+  }
 })

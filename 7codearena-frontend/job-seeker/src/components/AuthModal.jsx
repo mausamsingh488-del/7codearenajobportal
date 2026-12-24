@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { useAuth } from '../context/AuthContext.jsx'
 import { useScrollLock } from '../utils/scrollLock.js'
+import { BrandMark } from './BrandMark.jsx'
 
 export default function AuthModal({ isOpen, onClose, initialMode = 'login', defaultRole = 'user' }) {
   const { login, signup, loginWithGoogle, resetPassword, authError } = useAuth()
@@ -113,7 +114,7 @@ export default function AuthModal({ isOpen, onClose, initialMode = 'login', defa
 
         <div className="auth-modal-header">
           <div className="auth-eyebrow">
-            <span className="rc-brand-mark" style={{ width: 22, height: 22, fontSize: 11 }}>7C</span>
+            <BrandMark size={26} rounded={7} alt="" />
             <span>7CODEARENA AUTHENTICATION</span>
           </div>
           <h2>
