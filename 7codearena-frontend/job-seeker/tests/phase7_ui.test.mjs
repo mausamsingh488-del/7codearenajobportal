@@ -135,16 +135,63 @@ test('Phase 7 AICopilotWidget defaults collapsed (not hiding Profile Completion)
   assert.ok(!initialState.messages[0].text.includes('Hi Candidate!'))
   assert.ok(!initialState.messages[0].text.includes('86%'))
 
-  // Collapsed button renders unobtrusively
+  // Compact round button renders without text by default and does not obscure Profile Completeness card
   const closedHtml = renderToStaticMarkup(
     React.createElement(
       MemoryRouter,
-      null,
+      { initialEntries: ['/dashboard'] },
       React.createElement(widgetMod.default, { jobs: [], apps: [], profile: { name: 'Priya Nair', skills: [] } })
     )
   )
-  assert.ok(closedHtml.includes('Open 7C AI Assistant'))
+  assert.match(closedHtml, /class="ai-fab-btn"/)
+  assert.match(closedHtml, /aria-label="Open AI assistant"/)
+  assert.match(closedHtml, /aria-expanded="false"/)
+  assert.match(closedHtml, /data-hover-label="AI Assistant"/)
+  assert.match(closedHtml, /class="brand-logo-img"/, 'Compact AI launcher must render BrandMark logo image')
+  assert.equal(closedHtml.includes('brand-logo-wrap'), false, 'Compact AI launcher must not render white circle wrapper around logo')
+  assert.equal(closedHtml.includes('background:#FFFFFF'), false, 'Compact AI launcher must not have white background behind logo')
+  const buttonText = closedHtml.replace(/<[^>]*>/g, '').trim()
+  assert.equal(buttonText, '', 'Compact AI launcher must render icon only without visible text by default')
   assert.ok(!closedHtml.includes('86%'))
+
+  // Open chat panel header & launcher both use frameless BrandMark without white circle/square wrapper
+  const brandMod = await bundleAndImport(path.join(srcDir, 'components/BrandMark.jsx'), seekerRealAuth)
+  const panelHeaderCheckHtml = renderToStaticMarkup(
+    React.createElement(brandMod.BrandMark, { size: 30, frameless: true, alt: '' })
+  )
+  assert.match(panelHeaderCheckHtml, /class="brand-logo-img"/)
+  assert.equal(panelHeaderCheckHtml.includes('brand-logo-wrap'), false)
+  assert.equal(panelHeaderCheckHtml.includes('#FFFFFF'), false)
+  const widgetSrc = fs.readFileSync(path.join(srcDir, 'components/seeker/AICopilotWidget.jsx'), 'utf8')
+  assert.match(widgetSrc, /<BrandMark\s+size=\{28\}\s+frameless\s+alt=""\s*\/>/)
+  assert.match(widgetSrc, /<BrandMark\s+size=\{30\}\s+frameless\s+alt=""\s*\/>/)
+
+  // Widget hides on Post Job route and when mobile full-screen job detail sheet (?detail=1) is open
+  const postJobHtml = renderToStaticMarkup(
+    React.createElement(
+      MemoryRouter,
+      { initialEntries: ['/recruiter/post-job'] },
+      React.createElement(widgetMod.default, { jobs: [], apps: [], profile: { name: 'Priya Nair', skills: [] } })
+    )
+  )
+  assert.equal(postJobHtml, '', 'Floating AI launcher must hide on Post Job form')
+
+  const mobileSheetHtml = renderToStaticMarkup(
+    React.createElement(
+      MemoryRouter,
+      { initialEntries: ['/jobs?job=1&detail=1'] },
+      React.createElement(widgetMod.default, { jobs: [], apps: [], profile: { name: 'Priya Nair', skills: [] } })
+    )
+  )
+  assert.equal(mobileSheetHtml, '', 'Floating AI launcher must hide on mobile full-screen job detail sheet')
+
+  // Verify compact sizing, dark purple background without white border, 1.05 hover scale, 150ms hover slide-out, touch hide, and drawer CSS
+  const skCss = fs.readFileSync(path.join(srcDir, 'styles/seeker-command.css'), 'utf8')
+  assert.match(skCss, /\.ai-fab-btn\s*\{[^}]*width:\s*48px;[^}]*height:\s*48px;[^}]*border-radius:\s*999px;[^}]*background:\s*var\(--rc-primary,\s*var\(--pri,\s*#3A0F34\)\);[^}]*border:\s*none;/)
+  assert.match(skCss, /\.ai-fab-btn:hover\s*\{[^}]*transform:\s*scale\(1\.05\);/)
+  assert.match(skCss, /@media\s*\(max-width:\s*767px\)[\s\S]*\.ai-fab-btn\s*\{[^}]*width:\s*44px;[^}]*height:\s*44px;/)
+  assert.match(skCss, /@media\s*\(hover:\s*hover\)\s*and\s*\(pointer:\s*fine\)\s*and\s*\(min-width:\s*768px\)\s*\{[\s\S]*150ms/)
+  assert.match(skCss, /\.ai-panel-drawer\s*\{[^}]*width:\s*min\(92vw,\s*380px\);[^}]*max-height:\s*70dvh;/)
 
   // Empty profile ATS reply produces null score (No Data), never fake 86%
   const noDataRes = widgetMod.buildCopilotReply('Check my resume ATS score', initialState, [], { name: 'Priya Nair', skills: [] }, 0)

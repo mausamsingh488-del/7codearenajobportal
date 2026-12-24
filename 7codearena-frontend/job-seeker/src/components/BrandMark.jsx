@@ -9,8 +9,26 @@ export function BrandMark({
   surface = 'light',
   alt = '',
   rounded = 9,
-  className = ''
+  className = '',
+  frameless = true
 }) {
+  if (frameless) {
+    return (
+      <img
+        src={logoIconUrl}
+        alt={alt}
+        aria-hidden={alt === '' ? 'true' : undefined}
+        className={['brand-logo-img', className].filter(Boolean).join(' ')}
+        style={{
+          width: size,
+          height: size,
+          objectFit: 'contain',
+          display: 'block',
+          flexShrink: 0
+        }}
+      />
+    )
+  }
   const isDark = surface === 'dark'
   return (
     <span

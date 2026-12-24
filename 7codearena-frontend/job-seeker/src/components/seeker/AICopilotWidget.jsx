@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { FEATURE_FLAGS } from '../../config/featureFlags.js'
 import { BrandMark } from '../BrandMark.jsx'
 
@@ -646,6 +646,7 @@ export function CopilotThread({ copilotState, onSendPrompt, apps = [], onApplyJo
         style={{
           flex: 1,
           overflowY: 'auto',
+          overscrollBehavior: 'contain',
           padding: 14,
           background: '#F9FAFB',
           display: 'flex',
@@ -736,7 +737,15 @@ export function CopilotThread({ copilotState, onSendPrompt, apps = [], onApplyJo
 
 export default function AICopilotWidget({ jobs = [], apps = [], apply, profile, resumesCount = 0 }) {
   const navigate = useNavigate()
+  const location = useLocation()
+  const fabRef = useRef(null)
+  const panelRef = useRef(null)
+  const closeBtnRef = useRef(null)
+  const prevOpenRef = useRef(false)
   const [copilotState, setCopilotState] = useState(() => loadCopilotState(profile))
+  const [hasBlockingOverlay, setHasBlockingOverlay] = useState(() =>
+    typeof document !== 'undefined' && document.body ? document.body.classList.contains('rc-scroll-locked') : false
+  )
 
   useEffect(() => {
     setCopilotState((prev) => ({
@@ -753,6 +762,17 @@ export default function AICopilotWidget({ jobs = [], apps = [], apply, profile, 
     return () => window.removeEventListener('7ca-copilot-sync', handleSync)
   }, [])
 
+  useEffect(() => {
+    if (typeof document === 'undefined' || !document.body || typeof MutationObserver === 'undefined') return undefined
+    const checkOverlay = () => {
+      setHasBlockingOverlay(document.body.classList.contains('rc-scroll-locked'))
+    }
+    checkOverlay()
+    const observer = new MutationObserver(checkOverlay)
+    observer.observe(document.body, { attributes: true, attributeFilter: ['class'] })
+    return () => observer.disconnect()
+  }, [])
+
   const updateAndSync = (updater) => {
     setCopilotState((prevState) => {
       const nextState = typeof updater === 'function' ? updater(prevState) : updater
@@ -760,6 +780,33 @@ export default function AICopilotWidget({ jobs = [], apps = [], apply, profile, 
       return nextState
     })
   }
+
+  useEffect(() => {
+    if (!copilotState.open) return undefined
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        updateAndSync((prev) => ({ ...prev, open: false }))
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [copilotState.open])
+
+  useEffect(() => {
+    const wasOpen = prevOpenRef.current
+    prevOpenRef.current = copilotState.open
+    if (!wasOpen && copilotState.open) {
+      const target = closeBtnRef.current || panelRef.current
+      if (target && typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(() => target.focus())
+      } else {
+        target?.focus()
+      }
+    } else if (wasOpen && !copilotState.open) {
+      fabRef.current?.focus()
+    }
+  }, [copilotState.open])
 
   const handleSendPrompt = (promptText) => {
     const userMessage = { id: 'u-' + Date.now(), sender: 'user', type: 'text', text: promptText }
@@ -791,50 +838,39 @@ export default function AICopilotWidget({ jobs = [], apps = [], apply, profile, 
     }))
   }
 
+  const currentPath = (location?.pathname || '').toLowerCase()
+  const isPostJobForm = currentPath.includes('/post-job')
+  const isMobileDetailSheet = new URLSearchParams(location?.search || '').get('detail') === '1'
+  const shouldHideWidget = isPostJobForm || isMobileDetailSheet || hasBlockingOverlay
+
+  if (shouldHideWidget) {
+    return null
+  }
+
   if (!copilotState.open) {
     return (
       <button
+        ref={fabRef}
         type="button"
+        className="ai-fab-btn"
         onClick={() => updateAndSync((prev) => ({ ...prev, open: true }))}
-        aria-label="Open 7C AI Assistant"
-        style={{
-          ...WIDGET_OFFSET,
-          maxWidth: 'calc(100vw - 32px)',
-          display: 'flex',
-          alignItems: 'center',
-          gap: 10,
-          padding: '10px 16px',
-          borderRadius: 999,
-          background: '#3B1835',
-          color: '#FFFFFF',
-          border: 'none',
-          boxShadow: '0 14px 30px rgba(59,24,53,0.28)',
-          cursor: 'pointer',
-          fontWeight: 700,
-          fontSize: 12.5
-        }}
+        aria-label="Open AI assistant"
+        aria-expanded={false}
+        data-hover-label="AI Assistant"
+        title="AI Assistant"
       >
-        <BrandMark size={26} rounded={999} surface="dark" alt="" />
-        <span>7C AI Assistant</span>
+        <BrandMark size={28} frameless alt="" />
       </button>
     )
   }
 
   return (
     <aside
-      aria-label="7C AI Assistant"
-      style={{
-        ...WIDGET_OFFSET,
-        width: 'min(380px, calc(100vw - 32px))',
-        height: 'min(500px, calc(100vh - 128px))',
-        background: '#FFFFFF',
-        border: '1px solid #E5E7EB',
-        borderRadius: 18,
-        boxShadow: '0 22px 48px rgba(15,23,42,0.22)',
-        display: 'flex',
-        flexDirection: 'column',
-        overflow: 'hidden'
-      }}
+      ref={panelRef}
+      tabIndex={-1}
+      role="dialog"
+      aria-label="AI Assistant"
+      className="ai-panel-drawer"
     >
       <div
         style={{
@@ -843,17 +879,19 @@ export default function AICopilotWidget({ jobs = [], apps = [], apply, profile, 
           padding: '11px 14px',
           display: 'flex',
           alignItems: 'center',
-          justifyContent: 'space-between'
+          justifyContent: 'space-between',
+          gap: 8,
+          flexShrink: 0
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
-          <BrandMark size={30} rounded={8} surface="dark" alt="" />
-          <div>
-            <div style={{ fontSize: 13, fontWeight: 750 }}>7C AI Assistant</div>
-            <div style={{ fontSize: 10.5, opacity: 0.8 }}>Rule-based Assistant · No external LLM</div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 9, minWidth: 0 }}>
+          <BrandMark size={30} frameless alt="" />
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontSize: 13, fontWeight: 750 }}>7CodeArena AI Assistant</div>
+            <div style={{ fontSize: 10.5, opacity: 0.82 }}>Rule-based Assistant · No external LLM</div>
           </div>
         </div>
-        <div style={{ display: 'flex', gap: 6 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
           <button
             type="button"
             onClick={() => navigate('/smart-matches')}
@@ -863,31 +901,38 @@ export default function AICopilotWidget({ jobs = [], apps = [], apply, profile, 
               border: 'none',
               color: '#FFFFFF',
               borderRadius: 7,
-              padding: '4px 8px',
+              padding: '5px 9px',
               fontSize: 11,
               fontWeight: 600,
-              cursor: 'pointer'
+              cursor: 'pointer',
+              whiteSpace: 'nowrap'
             }}
           >
             Split View
           </button>
           <button
+            ref={closeBtnRef}
             type="button"
             onClick={() => updateAndSync((prev) => ({ ...prev, open: false }))}
-            aria-label="Minimize 7C AI Assistant"
+            aria-label="Close AI assistant"
+            title="Close (Esc)"
             style={{
-              background: 'rgba(255,255,255,0.14)',
-              border: 'none',
+              background: 'rgba(255,255,255,0.18)',
+              border: '1px solid rgba(255,255,255,0.22)',
               color: '#FFFFFF',
               borderRadius: 7,
-              width: 26,
-              height: 26,
+              width: 30,
+              height: 30,
               fontSize: 14,
               fontWeight: 700,
+              lineHeight: 1,
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
               cursor: 'pointer'
             }}
           >
-            −
+            ✕
           </button>
         </div>
       </div>

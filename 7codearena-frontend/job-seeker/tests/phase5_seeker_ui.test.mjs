@@ -828,6 +828,7 @@ test('Branding: official logo asset replaces 7C placeholders across shells, auth
 
   for (const html of outputs) {
     assert.match(html, /class="brand-logo-img"/, 'Expected official BrandMark <img> in output')
+    assert.equal(html.includes('brand-logo-wrap'), false, 'Expected frameless BrandMark without white bordered box')
     assert.equal(html.includes('>7C<'), false, 'Old "7C" placeholder box must not render')
   }
 })
