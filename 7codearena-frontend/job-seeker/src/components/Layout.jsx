@@ -92,7 +92,7 @@ export default function Layout({ ctx = {} }) {
           <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
           <circle cx="12" cy="7" r="4" />
         </svg>
-        <span>For Job Seekers</span>
+        <span><span className="role-tab-prefix">For </span>Job Seekers</span>
       </button>
 
       <button
@@ -112,7 +112,7 @@ export default function Layout({ ctx = {} }) {
           <rect width="20" height="14" x="2" y="7" rx="2" ry="2" />
           <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" />
         </svg>
-        <span>{canAccessRecruiter ? 'For Recruiters' : 'Recruiter Portal'}</span>
+        <span>{canAccessRecruiter ? <><span className="role-tab-prefix">For </span>Recruiters</> : 'Recruiter Portal'}</span>
       </button>
     </div>
   ) : null
@@ -155,7 +155,7 @@ export default function Layout({ ctx = {} }) {
       </button>
 
       {profileDropdownOpen && (
-        <div className="rc-popover" style={{ width: 230, padding: 8 }}>
+        <div className="rc-popover" style={{ width: 'min(230px, calc(100vw - 24px))', padding: 8 }}>
           <div style={{ padding: '8px 10px', borderBottom: '1px solid #EAEEF2', marginBottom: 6 }}>
             <div style={{ fontSize: 12.5, fontWeight: 700, color: '#101828' }}>{displayName}</div>
             <div style={{ fontSize: 11, color: '#667085', overflow: 'hidden', textOverflow: 'ellipsis' }}>{currentUser.email}</div>

@@ -148,7 +148,7 @@ export function Interviews() {
                           onChange={(e) => setRescheduleNote(e.target.value)}
                           placeholder="Preferred date/time or reason (optional)"
                           aria-label="Reschedule reason"
-                          style={{ flex: 1, minWidth: 200, padding: '6px 10px', borderRadius: 8, border: '1px solid #D0D5DD', fontSize: 12.5 }}
+                          style={{ flex: '1 1 180px', minWidth: 'min(200px, 100%)', padding: '6px 10px', borderRadius: 8, border: '1px solid #D0D5DD', fontSize: 12.5 }}
                         />
                         <Btn v="sm primary" onClick={() => updateStatus(item, 'Reschedule requested', rescheduleNote)}>Submit Request</Btn>
                         <Btn v="sm" onClick={() => setRescheduleTarget(null)}>Cancel</Btn>

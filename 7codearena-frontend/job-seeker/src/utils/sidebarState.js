@@ -1,6 +1,8 @@
+import { BREAKPOINTS, getSidebarMode } from './breakpoints.js'
+
 /**
  * Reads persisted sidebar collapsed state safely, defaulting to expanded on
- * desktop (> 1200px) and collapsed icon rail on tablet (981px..1200px).
+ * wide desktop (>= 1280px) and collapsed icon rail on medium viewports (768px..1279px).
  */
 export function readSidebarCollapsed(storageKey) {
   try {
@@ -11,11 +13,13 @@ export function readSidebarCollapsed(storageKey) {
     // Ignore storage access errors in restricted/SSR environments
   }
 
-  if (typeof window !== 'undefined' && window.innerWidth >= 981 && window.innerWidth <= 1200) {
-    return true
+  if (typeof window !== 'undefined' && Number.isFinite(window.innerWidth)) {
+    return getSidebarMode(window.innerWidth) === 'rail'
   }
   return false
 }
+
+export { BREAKPOINTS, getSidebarMode }
 
 /**
  * Persists sidebar collapsed state in localStorage safely.

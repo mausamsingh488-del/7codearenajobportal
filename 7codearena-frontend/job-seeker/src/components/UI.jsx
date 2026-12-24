@@ -33,8 +33,10 @@ export const Status = ({ s }) => {
   )
 }
 
-export const Badge = ({ tone = 'n', children }) => (
-  <span className={'badge ' + tone}>{children}</span>
+export const Badge = ({ tone = 'n', className = '', children, ...props }) => (
+  <span className={['badge', tone, className].filter(Boolean).join(' ')} {...props}>
+    {children}
+  </span>
 )
 
 export const Avatar = ({ name = 'User' }) => (
@@ -48,8 +50,8 @@ export const Avatar = ({ name = 'User' }) => (
   </span>
 )
 
-export const Btn = ({ v = '', ...props }) => (
-  <button className={'btn ' + v} {...props} />
+export const Btn = ({ v = '', className = '', ...props }) => (
+  <button className={['btn', v, className].filter(Boolean).join(' ')} {...props} />
 )
 
 export const Empty = ({ children }) => <p className="empty">{children}</p>

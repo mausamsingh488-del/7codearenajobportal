@@ -1,7 +1,8 @@
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import { NavLink, Link, useNavigate } from 'react-router-dom'
 import { api } from '../../utils/api.js'
 import { readSidebarCollapsed, writeSidebarCollapsed } from '../../utils/sidebarState.js'
+import { getSidebarMode, useViewportWidth } from '../../utils/breakpoints.js'
 import { useScrollLock } from '../../utils/scrollLock.js'
 import { RIcon } from './RecruiterIcons.jsx'
 import PortalFooter from '../PortalFooter.jsx'
@@ -76,6 +77,9 @@ export default function RecruiterShell({
   initialCollapsed = null
 }) {
   const navigate = useNavigate()
+  const viewportWidth = useViewportWidth()
+  const sidebarMode = getSidebarMode(viewportWidth)
+  const prevModeRef = useRef(sidebarMode)
   const [collapsed, setCollapsed] = useState(() =>
     typeof initialCollapsed === 'boolean' ? initialCollapsed : readSidebarCollapsed('7ca_sidebar_collapsed')
   )
@@ -90,8 +94,22 @@ export default function RecruiterShell({
   const navGroups = useMemo(() => getNavGroups(basePath, isSuperAdmin, isAdmin), [basePath, isSuperAdmin, isAdmin])
 
   useEffect(() => {
-    writeSidebarCollapsed('7ca_sidebar_collapsed', collapsed)
-  }, [collapsed])
+    if (typeof initialCollapsed === 'boolean') return
+    if (prevModeRef.current !== sidebarMode) {
+      prevModeRef.current = sidebarMode
+      if (sidebarMode === 'rail') setCollapsed(true)
+      else if (sidebarMode === 'expanded') setCollapsed(false)
+      if (sidebarMode !== 'drawer') setMobileOpen(false)
+    }
+  }, [sidebarMode, initialCollapsed])
+
+  const toggleCollapsed = () => {
+    setCollapsed((prev) => {
+      const next = !prev
+      writeSidebarCollapsed('7ca_sidebar_collapsed', next)
+      return next
+    })
+  }
 
   useScrollLock(mobileOpen)
 
@@ -163,7 +181,7 @@ export default function RecruiterShell({
           <button
             type="button"
             className="rc-collapse-btn rc-hide-sm"
-            onClick={() => setCollapsed(!collapsed)}
+            onClick={toggleCollapsed}
             aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
             title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           >
@@ -304,7 +322,7 @@ export default function RecruiterShell({
             </div>
           </div>
 
-          {centerSlot && <div className="rc-topbar-center rc-hide-sm">{centerSlot}</div>}
+          {centerSlot && <div className="rc-topbar-center">{centerSlot}</div>}
 
           <div className="rc-topbar-right">
             {/* Company Profile Switcher */}
@@ -323,7 +341,7 @@ export default function RecruiterShell({
               </button>
 
               {companyOpen && (
-                <div className="rc-popover" style={{ width: 260 }}>
+                <div className="rc-popover" style={{ width: 'min(260px, calc(100vw - 24px))' }}>
                   <div className="rc-popover-head">
                     <span>Company Workspace</span>
                     <span className={`rc-badge ${workspaces[0].status === 'Verified' || workspaces[0].status === 'Approved' ? 'ok' : 'warn'}`}>{workspaces[0].status}</span>

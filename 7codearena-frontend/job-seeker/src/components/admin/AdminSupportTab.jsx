@@ -159,7 +159,7 @@ export default function AdminSupportTab({ onNotify, onRequestConfirm, onRefreshD
             value={tSearch}
             onChange={(e) => { setTSearch(e.target.value); setTPage(1) }}
             placeholder="Search ticket ID, subject, user email..."
-            style={{ flex: 1, minWidth: 200, padding: '7px 10px', borderRadius: 8, border: '1px solid #D0D5DD' }}
+            style={{ flex: 1, minWidth: 'min(200px, 100%)', padding: '7px 10px', borderRadius: 8, border: '1px solid #D0D5DD' }}
           />
           <select
             value={tStatus}
@@ -222,7 +222,7 @@ export default function AdminSupportTab({ onNotify, onRequestConfirm, onRefreshD
             value={rSearch}
             onChange={(e) => { setRSearch(e.target.value); setRPage(1) }}
             placeholder="Search reported job, company, reason..."
-            style={{ flex: 1, minWidth: 200, padding: '7px 10px', borderRadius: 8, border: '1px solid #D0D5DD' }}
+            style={{ flex: 1, minWidth: 'min(200px, 100%)', padding: '7px 10px', borderRadius: 8, border: '1px solid #D0D5DD' }}
           />
           <select
             value={rStatus}

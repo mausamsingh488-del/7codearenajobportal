@@ -600,16 +600,173 @@ test('App shells render independent sidebar and main scroll containers and body 
   const baseCss = fs.readFileSync(path.join(srcDir, 'styles/styles.css'), 'utf8')
 
   assert.match(baseCss, /html,\s*body,\s*#root\s*\{[^}]*height:\s*100%;/)
-  assert.match(baseCss, /@media\s*\(min-width:\s*1024px\)\s*\{\s*html,\s*body\s*\{\s*overflow:\s*hidden;\s*\}\s*\}/)
+  assert.match(baseCss, /@media\s*\(min-width:\s*768px\)\s*\{\s*html,\s*body\s*\{\s*overflow:\s*hidden;\s*\}\s*\}/)
   assert.match(baseCss, /body\.rc-scroll-locked\s*\{[^}]*overflow:\s*hidden\s*!important;[^}]*overscroll-behavior:\s*none;/)
 
   assert.match(rcCss, /\.rc-shell\s*\{[^}]*height:\s*100dvh;[^}]*overflow:\s*hidden;/)
   assert.match(rcCss, /\.rc-main\s*\{[^}]*min-height:\s*0;[^}]*height:\s*100%;[^}]*overflow:\s*hidden;/)
   assert.match(rcCss, /\.rc-sidebar-scroll\s*\{[^}]*min-height:\s*0;[^}]*overflow-y:\s*auto;[^}]*overscroll-behavior:\s*contain;/)
   assert.match(rcCss, /\.rc-main-scroll\s*\{[^}]*min-height:\s*0;[^}]*overflow-y:\s*auto;[^}]*overscroll-behavior:\s*contain;/)
-  assert.match(rcCss, /@media\s*\(max-width:\s*1023px\)\s*\{[\s\S]*\.rc-shell\s*\{[\s\S]*overflow:\s*visible;/)
+  assert.match(rcCss, /@media\s*\(max-width:\s*767px\)\s*\{[\s\S]*\.rc-shell\s*\{[\s\S]*overflow:\s*visible;/)
 
   assert.match(baseCss, /\.desktop-filter-sidebar\s*\{[^}]*overscroll-behavior:\s*contain;/)
   assert.match(baseCss, /\.job-results-column\s*\{[^}]*overflow-y:\s*auto;[^}]*overscroll-behavior:\s*contain;/)
   assert.match(baseCss, /\.detail-panel-body\s*\{[^}]*overflow-y:\s*auto;[^}]*overscroll-behavior:\s*contain;/)
+})
+
+test('Shared button, chip, badge, tab, and toolbar rules prevent awkward wrapping and enforce consistent sizing', async () => {
+  const baseCss = fs.readFileSync(path.join(srcDir, 'styles/styles.css'), 'utf8')
+  const rcCss = fs.readFileSync(path.join(srcDir, 'styles/recruiter-command.css'), 'utf8')
+  const skCss = fs.readFileSync(path.join(srcDir, 'styles/seeker-command.css'), 'utf8')
+
+  // 1. Shared .btn rules + sm/lg sizes
+  assert.match(baseCss, /\.btn\s*\{[^}]*display:\s*inline-flex;[^}]*align-items:\s*center;[^}]*justify-content:\s*center;[^}]*min-height:\s*40px;[^}]*white-space:\s*nowrap;[^}]*flex-shrink:\s*0;/)
+  assert.match(baseCss, /\.btn\.sm\s*\{[^}]*min-height:\s*34px;/)
+  assert.match(baseCss, /\.btn\.lg\s*\{[^}]*min-height:\s*46px;/)
+
+  // 2. Shared .rc-btn rules + sm/lg sizes + icon shrink protection
+  assert.match(rcCss, /\.rc-btn\s*\{[^}]*display:\s*inline-flex;[^}]*align-items:\s*center;[^}]*justify-content:\s*center;[^}]*min-height:\s*36px;[^}]*white-space:\s*nowrap;[^}]*flex-shrink:\s*0;/)
+  assert.match(rcCss, /\.rc-btn\.sm\s*\{[^}]*min-height:\s*30px;/)
+  assert.match(rcCss, /\.rc-btn\.lg\s*\{[^}]*min-height:\s*42px;/)
+
+  // 3. Save as Job Alert & Find Jobs toolbar wrapping
+  assert.match(skCss, /\.sk-save-alert-btn\s*\{[^}]*display:\s*inline-flex;[^}]*align-items:\s*center;[^}]*justify-content:\s*center;[^}]*min-height:\s*36px;[^}]*white-space:\s*nowrap;[^}]*flex-shrink:\s*0;/)
+  assert.match(skCss, /\.sk-alert-label-short\s*\{\s*display:\s*none;\s*\}/)
+  assert.match(baseCss, /\.results-right-controls\s*\{[^}]*flex-wrap:\s*wrap;/)
+  assert.match(baseCss, /\.desktop-filter-toggle-btn\s*\{[^}]*min-height:\s*36px;[^}]*white-space:\s*nowrap;[^}]*flex-shrink:\s*0;/)
+  assert.match(baseCss, /\.sort-label\s*\{[^}]*white-space:\s*nowrap;[^}]*flex-shrink:\s*0;/)
+
+  // 4. Shared chips, badges, tabs & overflow safety
+  assert.match(baseCss, /\.chip\s*\{[^}]*display:\s*inline-flex;[^}]*white-space:\s*nowrap;[^}]*text-overflow:\s*ellipsis;/)
+  assert.match(baseCss, /\.tabs button\s*\{[^}]*display:\s*inline-flex;[^}]*white-space:\s*nowrap;[^}]*flex-shrink:\s*0;/)
+  assert.match(baseCss, /\.badge\s*\{[^}]*display:\s*inline-flex;[^}]*white-space:\s*nowrap;[^}]*text-overflow:\s*ellipsis;/)
+  assert.match(rcCss, /\.rc-badge\s*\{[^}]*display:\s*inline-flex;[^}]*white-space:\s*nowrap;[^}]*text-overflow:\s*ellipsis;/)
+  assert.match(rcCss, /\.rc-badge\[role="alert"\]/)
+  assert.match(baseCss, /\.badge-chip\s*\{[^}]*white-space:\s*nowrap;[^}]*text-overflow:\s*ellipsis;/)
+  assert.match(baseCss, /\.skill-pill\s*\{[^}]*white-space:\s*nowrap;[^}]*text-overflow:\s*ellipsis;/)
+  assert.match(rcCss, /\.rc-skill-chip\s*\{[^}]*white-space:\s*nowrap;[^}]*text-overflow:\s*ellipsis;/)
+  assert.match(baseCss, /\.grid2\s*\{[^}]*minmax\(min\(320px,\s*100%\),\s*1fr\)/)
+
+  // 5. Render UI.jsx primitives & FindJobs alert button markup
+  const uiMod = await bundleAndImport(path.join(srcDir, 'components/UI.jsx'))
+  const uiHtml = renderToStaticMarkup(
+    React.createElement(
+      'div',
+      null,
+      React.createElement(uiMod.Btn, { v: 'primary sm' }, 'Save'),
+      React.createElement(uiMod.Btn, { v: 'lg' }, 'Continue'),
+      React.createElement(uiMod.Badge, { tone: 'ok' }, 'Verified'),
+      React.createElement(uiMod.Chips, { items: ['React', 'Node.js'], initial: ['React'] }),
+      React.createElement(uiMod.Tabs, { items: ['Overview', 'Platform Settings'], value: 'Overview', onChange: () => {} })
+    )
+  )
+  assert.match(uiHtml, /class="btn primary sm"/)
+  assert.match(uiHtml, /class="btn lg"/)
+  assert.match(uiHtml, /class="badge ok"/)
+  assert.match(uiHtml, /class="chip on"/)
+  assert.match(uiHtml, /class="tabs"/)
+
+  const jobsMod = await bundleAndImport(path.join(srcDir, 'pages/Jobs.jsx'), {
+    currentUser: null,
+    userProfile: null,
+    role: 'user',
+    loading: false,
+    isAuthenticated: false,
+    isAdmin: false,
+    isSuperAdmin: false,
+    isRecruiter: false,
+    isApprovedRecruiter: false
+  })
+  const JobsComp = jobsMod.FindJobs || jobsMod.default
+  const jobsHtml = renderToStaticMarkup(
+    React.createElement(
+      MemoryRouter,
+      { initialEntries: ['/jobs'] },
+      React.createElement(JobsComp, { jobs: [], filterMeta: null, apps: [], savedIds: [], apply: () => {}, toggleSave: () => {} })
+    )
+  )
+  assert.match(jobsHtml, /class="sk-save-alert-btn"[^>]*aria-label="Save as Job Alert"/)
+  assert.match(jobsHtml, /class="sk-alert-label-full">Save as Job Alert</)
+  assert.match(jobsHtml, /class="sk-alert-label-short">Save Alert</)
+})
+
+test('Shared responsive utilities, sidebar modes (expanded/rail/drawer), and fixed-width overflow guards', async () => {
+  const bpMod = await bundleAndImport(path.join(srcDir, 'utils/breakpoints.js'))
+  const stateMod = await bundleAndImport(path.join(srcDir, 'utils/sidebarState.js'))
+
+  // 1. Standard breakpoints & sidebar mode mapping across half-screen, phone & desktop widths
+  assert.deepEqual(bpMod.BREAKPOINTS, { xs: 480, sm: 640, md: 768, lg: 1024, xl: 1280 })
+
+  for (const w of [1440, 1280]) {
+    assert.equal(bpMod.getSidebarMode(w), 'expanded', `Expected expanded sidebar at ${w}px`)
+    assert.equal(bpMod.getFindJobsMode(w), 'three-zone', `Expected three-zone Find Jobs at ${w}px`)
+  }
+  for (const w of [1279, 1100, 1024, 960, 820, 768]) {
+    assert.equal(bpMod.getSidebarMode(w), 'rail', `Expected collapsed rail sidebar at ${w}px`)
+    assert.equal(bpMod.getFindJobsMode(w), 'split', `Expected 2-col split Find Jobs at ${w}px`)
+  }
+  for (const w of [767, 700, 600, 480, 375, 320]) {
+    assert.equal(bpMod.getSidebarMode(w), 'drawer', `Expected drawer sidebar at ${w}px`)
+    assert.equal(bpMod.getFindJobsMode(w), 'sheet', `Expected single-col sheet Find Jobs at ${w}px`)
+  }
+
+  // Verify readSidebarCollapsed respects rail mode for half-screen laptops (768..1279)
+  const testKey = '7ca_test_bp_sidebar'
+  localStorage.removeItem(testKey)
+  const origWindow = globalThis.window
+  try {
+    for (const w of [1280, 1440]) {
+      globalThis.window = { innerWidth: w }
+      assert.equal(stateMod.readSidebarCollapsed(testKey), false, `Expected expanded default at ${w}px`)
+    }
+    for (const w of [768, 820, 960, 1024, 1100, 1279]) {
+      globalThis.window = { innerWidth: w }
+      assert.equal(stateMod.readSidebarCollapsed(testKey), true, `Expected collapsed rail default at ${w}px`)
+    }
+  } finally {
+    if (origWindow === undefined) delete globalThis.window
+    else globalThis.window = origWindow
+    localStorage.removeItem(testKey)
+  }
+
+  // 2. Viewport meta tag & fluid CSS rules
+  const indexHtml = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8')
+  assert.match(indexHtml, /name="viewport"\s+content="width=device-width,\s*initial-scale=1,\s*viewport-fit=cover"/)
+
+  const baseCss = fs.readFileSync(path.join(srcDir, 'styles/styles.css'), 'utf8')
+  const rcCss = fs.readFileSync(path.join(srcDir, 'styles/recruiter-command.css'), 'utf8')
+  assert.match(baseCss, /overflow-x:\s*clip/)
+  assert.match(baseCss, /\.modal\s*\{[^}]*width:\s*min\(92vw,\s*640px\);/)
+  assert.match(rcCss, /\.rc-popover\s*\{[^}]*width:\s*min\(320px,\s*calc\(100vw - 24px\)\);/)
+  assert.match(rcCss, /\.rc-kpi-grid\.cols-4/)
+  assert.match(rcCss, /@media\s*\(max-width:\s*767px\)[\s\S]*\.rc-sidebar/)
+
+  // 3. Static safety sweep: no JSX component hardcodes inline width >= 300px or raw minWidth >= 200px without min(...)
+  const walkFiles = (dir) => {
+    const out = []
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name)
+      if (entry.isDirectory()) out.push(...walkFiles(full))
+      else if (/\.(jsx|js)$/.test(entry.name)) out.push(full)
+    }
+    return out
+  }
+  const sourceFiles = [...walkFiles(path.join(srcDir, 'components')), ...walkFiles(path.join(srcDir, 'pages'))]
+  const violations = []
+  for (const file of sourceFiles) {
+    const content = fs.readFileSync(file, 'utf8')
+    const lines = content.split(/\r?\n/)
+    lines.forEach((line, idx) => {
+      if (line.includes('<style>') || line.includes('print')) return
+      const widthMatch = line.match(/\bwidth:\s*(\d+)\b/)
+      if (widthMatch && Number(widthMatch[1]) >= 280) {
+        violations.push(`${path.relative(srcDir, file)}:${idx + 1} raw width:${widthMatch[1]}`)
+      }
+      const minWMatch = line.match(/\bminWidth:\s*(\d+)\b/)
+      if (minWMatch && Number(minWMatch[1]) >= 200) {
+        violations.push(`${path.relative(srcDir, file)}:${idx + 1} raw minWidth:${minWMatch[1]}`)
+      }
+    })
+  }
+  assert.deepEqual(violations, [], `Found unsafe fixed widths that can overflow narrow viewports: ${violations.join(', ')}`)
 })

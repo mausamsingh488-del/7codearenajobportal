@@ -3,6 +3,7 @@ import { Link, useNavigate, useOutletContext, useParams, useSearchParams } from 
 import { Card, PageHead, Btn, Status, Modal, Field, Empty } from '../components/UI.jsx'
 import JobDetailPanel from '../components/seeker/JobDetailPanel.jsx'
 import { api, getAuthToken } from '../utils/api.js'
+import { BREAKPOINTS, getFindJobsMode, useViewportWidth } from '../utils/breakpoints.js'
 import { useScrollLock } from '../utils/scrollLock.js'
 
 function slugifyCompany(name = '') {
@@ -1661,7 +1662,7 @@ export function FindJobs() {
       setExpiredNoticeJob(null)
     }
     setSelectedJob(job)
-    const isMobileViewport = typeof window !== 'undefined' && window.innerWidth < 1024
+    const isMobileViewport = typeof window !== 'undefined' && window.innerWidth < BREAKPOINTS.md
     updateJobParam(job, {
       replace: !isMobileViewport && !userClicked,
       mobileSheet: Boolean(userClicked && isMobileViewport)
@@ -2603,12 +2604,20 @@ export function FindJobs() {
 
             {/* Right side controls: Save Alert, Sort By and View Toggle */}
             <div className="results-right-controls">
-              <button type="button" className="sk-save-alert-btn" onClick={handleSaveSearchAlert} title="Save current search filters as a Job Alert">
-                🔔 Save as Job Alert
+              <button
+                type="button"
+                className="sk-save-alert-btn"
+                onClick={handleSaveSearchAlert}
+                aria-label="Save as Job Alert"
+                title="Save current search filters as a Job Alert"
+              >
+                <span aria-hidden="true">🔔</span>
+                <span className="sk-alert-label-full">Save as Job Alert</span>
+                <span className="sk-alert-label-short">Save Alert</span>
               </button>
               <div className="sort-select-wrapper">
                 <span className="sort-label">Sort By:</span>
-                <select value={sort} onChange={(e) => setSort(e.target.value)} className="sort-dropdown">
+                <select value={sort} onChange={(e) => setSort(e.target.value)} className="sort-dropdown" aria-label="Sort Jobs By">
                   {sortOptionsList.map(opt => (
                     <option key={opt.id} value={opt.id}>{opt.label}</option>
                   ))}
@@ -2621,6 +2630,7 @@ export function FindJobs() {
                   className={viewMode === 'grid' ? 'active' : ''}
                   onClick={() => setViewMode('grid')}
                   title="Grid Cards View"
+                  aria-label="Grid Cards View"
                 >
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                     <rect x="3" y="3" width="7" height="7" />

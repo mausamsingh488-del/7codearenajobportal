@@ -157,7 +157,7 @@ export default function AdminSettingsTab({ isSuperAdmin = false, onNotify }) {
             value={subSearch}
             onChange={(e) => { setSubSearch(e.target.value); setSubPage(1) }}
             placeholder="Search company, recruiter email, plan..."
-            style={{ flex: 1, minWidth: 220, padding: '7px 10px', borderRadius: 8, border: '1px solid #D0D5DD' }}
+            style={{ flex: 1, minWidth: 'min(220px, 100%)', padding: '7px 10px', borderRadius: 8, border: '1px solid #D0D5DD' }}
           />
           <Badge tone="info">Admin Plan Controls · Payment Gateway Pending</Badge>
         </div>

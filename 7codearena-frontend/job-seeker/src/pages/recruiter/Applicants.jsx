@@ -278,7 +278,7 @@ export default function Applicants({ basePath = '/recruiter' }) {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search name, college, email..."
-            style={{ minWidth: 200 }}
+            style={{ flex: '1 1 180px', minWidth: 'min(200px, 100%)' }}
           />
         </div>
       </PageHead>

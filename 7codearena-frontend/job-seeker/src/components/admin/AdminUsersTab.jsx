@@ -130,7 +130,7 @@ export default function AdminUsersTab({ isSuperAdmin = false, onNotify, onReques
           value={search}
           onChange={(e) => { setSearch(e.target.value); setPage(1) }}
           placeholder="Search name, email, username, company..."
-          style={{ flex: 1, minWidth: 220, padding: '7px 10px', borderRadius: 8, border: '1px solid #D0D5DD' }}
+          style={{ flex: 1, minWidth: 'min(220px, 100%)', padding: '7px 10px', borderRadius: 8, border: '1px solid #D0D5DD' }}
         />
         <select
           value={roleFilter}

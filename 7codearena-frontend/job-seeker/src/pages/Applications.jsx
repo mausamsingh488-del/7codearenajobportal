@@ -80,7 +80,7 @@ export default function Applications() {
             aria-label="Search applications"
             value={q}
             onChange={(e) => { setQ(e.target.value); setPage(1) }}
-            style={{ minWidth: 240 }}
+            style={{ flex: '1 1 200px', minWidth: 'min(220px, 100%)' }}
           />
         </div>
 

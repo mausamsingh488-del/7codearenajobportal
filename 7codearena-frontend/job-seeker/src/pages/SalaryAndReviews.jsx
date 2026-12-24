@@ -123,7 +123,7 @@ export default function SalaryAndReviews() {
 
       {tab === 'salary' && (
         <>
-          <section className="rc-kpi-grid" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>
+          <section className="rc-kpi-grid cols-4">
             <div className="rc-kpi-card">
               <span className="rc-kpi-label">Jobs Analyzed</span>
               <div className="rc-kpi-val">{insights?.summary?.jobsAnalyzed || 0}</div>

@@ -124,7 +124,7 @@ export default function Referrals() {
 
       <Card style={{ background: '#3A0F34', color: '#FFFFFF', borderColor: '#3A0F34', padding: 24 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16 }}>
-          <div style={{ flex: 1, minWidth: 240 }}>
+          <div style={{ flex: 1, minWidth: 'min(240px, 100%)' }}>
             <span className="rc-badge info" style={{ marginBottom: 8 }}>
               7CODEARENA REFERRAL PROGRAM
             </span>
@@ -149,7 +149,9 @@ export default function Referrals() {
                 padding: '9px 12px',
                 fontSize: 12.5,
                 fontFamily: 'monospace',
-                minWidth: 240
+                flex: '1 1 200px',
+                minWidth: 'min(220px, 100%)',
+                maxWidth: '100%'
               }}
             />
             <Btn v="sm" onClick={copyLink} style={{ background: '#BFE9FF', borderColor: '#BFE9FF', color: '#0B557A', minHeight: 38 }}>

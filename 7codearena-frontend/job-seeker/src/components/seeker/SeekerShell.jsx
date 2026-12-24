@@ -1,8 +1,9 @@
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import { NavLink, Link, useNavigate } from 'react-router-dom'
 import { api } from '../../utils/api.js'
 import { isSeekerNavVisible } from '../../config/featureFlags.js'
 import { readSidebarCollapsed, writeSidebarCollapsed } from '../../utils/sidebarState.js'
+import { getSidebarMode, useViewportWidth } from '../../utils/breakpoints.js'
 import { useScrollLock } from '../../utils/scrollLock.js'
 import { RIcon } from '../recruiter/RecruiterIcons.jsx'
 import AICopilotWidget from './AICopilotWidget.jsx'
@@ -69,6 +70,9 @@ export default function SeekerShell({
   initialCollapsed = null
 }) {
   const navigate = useNavigate()
+  const viewportWidth = useViewportWidth()
+  const sidebarMode = getSidebarMode(viewportWidth)
+  const prevModeRef = useRef(sidebarMode)
   const [collapsed, setCollapsed] = useState(() =>
     typeof initialCollapsed === 'boolean' ? initialCollapsed : readSidebarCollapsed('7ca_seeker_collapsed')
   )
@@ -81,8 +85,22 @@ export default function SeekerShell({
   const hasAuthToken = Boolean(api.getAuthToken?.())
 
   useEffect(() => {
-    writeSidebarCollapsed('7ca_seeker_collapsed', collapsed)
-  }, [collapsed])
+    if (typeof initialCollapsed === 'boolean') return
+    if (prevModeRef.current !== sidebarMode) {
+      prevModeRef.current = sidebarMode
+      if (sidebarMode === 'rail') setCollapsed(true)
+      else if (sidebarMode === 'expanded') setCollapsed(false)
+      if (sidebarMode !== 'drawer') setMobileOpen(false)
+    }
+  }, [sidebarMode, initialCollapsed])
+
+  const toggleCollapsed = () => {
+    setCollapsed((prev) => {
+      const next = !prev
+      writeSidebarCollapsed('7ca_seeker_collapsed', next)
+      return next
+    })
+  }
 
   useScrollLock(mobileOpen)
 
@@ -166,7 +184,7 @@ export default function SeekerShell({
           <button
             type="button"
             className="rc-collapse-btn rc-hide-sm"
-            onClick={() => setCollapsed(!collapsed)}
+            onClick={toggleCollapsed}
             aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
             title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           >
@@ -286,7 +304,7 @@ export default function SeekerShell({
             </div>
           </div>
 
-          {centerSlot && <div className="rc-topbar-center rc-hide-sm">{centerSlot}</div>}
+          {centerSlot && <div className="rc-topbar-center">{centerSlot}</div>}
 
           <div className="rc-topbar-right">
             <div className="rc-company-wrap">
