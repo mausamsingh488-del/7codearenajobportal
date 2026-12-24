@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ICONS, TONE } from '../utils/data.js'
+import { useScrollLock } from '../utils/scrollLock.js'
 
 const STATUS_GLYPHS = { ok: '✓', warn: '!', info: '●', bad: '✕', n: '○' }
 
@@ -223,6 +224,8 @@ export const Table = ({ cols, rows }) => (
 /* --- Overlay Modal --- */
 
 export const Modal = ({ title, onClose, children }) => {
+  useScrollLock(true)
+
   useEffect(() => {
     const handleEscapeKey = (event) => {
       if (event.key === 'Escape') onClose()

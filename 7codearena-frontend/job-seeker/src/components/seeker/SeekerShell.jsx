@@ -3,6 +3,7 @@ import { NavLink, Link, useNavigate } from 'react-router-dom'
 import { api } from '../../utils/api.js'
 import { isSeekerNavVisible } from '../../config/featureFlags.js'
 import { readSidebarCollapsed, writeSidebarCollapsed } from '../../utils/sidebarState.js'
+import { useScrollLock } from '../../utils/scrollLock.js'
 import { RIcon } from '../recruiter/RecruiterIcons.jsx'
 import AICopilotWidget from './AICopilotWidget.jsx'
 import PortalFooter from '../PortalFooter.jsx'
@@ -82,6 +83,8 @@ export default function SeekerShell({
   useEffect(() => {
     writeSidebarCollapsed('7ca_seeker_collapsed', collapsed)
   }, [collapsed])
+
+  useScrollLock(mobileOpen)
 
   useEffect(() => {
     if (!api.getAuthToken?.()) {
@@ -171,7 +174,7 @@ export default function SeekerShell({
           </button>
         </div>
 
-        <nav className="rc-sidebar-scroll" aria-label="Job Seeker Navigation">
+        <nav className="rc-sidebar-scroll" data-scroll-container="sidebar" aria-label="Job Seeker Navigation">
           {SEEKER_NAV_GROUPS.map((group, groupIdx) => {
             const visibleItems = group.items.filter(
               (item) => (!item.recruiterOnly || canAccessRecruiter) && isSeekerNavVisible(item.to) && !item.pinBottom
@@ -376,8 +379,10 @@ export default function SeekerShell({
 
         {statusBanners}
 
-        <main className="rc-content">{children}</main>
-        <PortalFooter mode="seeker" />
+        <div className="rc-main-scroll" data-scroll-container="main">
+          <main className="rc-content">{children}</main>
+          <PortalFooter mode="seeker" />
+        </div>
       </div>
       <AICopilotWidget jobs={jobs} apps={apps} apply={apply} profile={profile} />
     </div>

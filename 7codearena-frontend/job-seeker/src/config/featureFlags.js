@@ -5,6 +5,7 @@
  */
 export const FEATURE_FLAGS = {
   SHOW_RESUME_STUDIO: false,
+  SHOW_SIDEBAR_RECRUITER_SWITCH: false,
   // Preview mode: allow browsing Seeker/Recruiter/Admin routes and switching portals directly
   // without mandatory login (Sign In button remains available). Set to `false` when enabling login.
   // Auto mock-token session (`isLocalDevAutoSessionActive`) stays restricted to Vite `DEV` only.
@@ -31,9 +32,10 @@ export function isLocalDevAutoSessionActive() {
   )
 }
 
-export const HIDDEN_SEEKER_NAV = FEATURE_FLAGS.SHOW_RESUME_STUDIO
-  ? []
-  : ['/resume-studio']
+export const HIDDEN_SEEKER_NAV = [
+  ...(FEATURE_FLAGS.SHOW_RESUME_STUDIO ? [] : ['/resume-studio']),
+  ...(FEATURE_FLAGS.SHOW_SIDEBAR_RECRUITER_SWITCH ? [] : ['/recruiter'])
+]
 
 export function isSeekerNavVisible(to) {
   return !HIDDEN_SEEKER_NAV.includes(to)

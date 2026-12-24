@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { api } from '../../utils/api.js'
+import { useScrollLock } from '../../utils/scrollLock.js'
 import { RIcon } from './RecruiterIcons.jsx'
 
 const STATUS_TONE = {
@@ -29,6 +30,7 @@ export default function RecentApplicationsList({
   const [msgTarget, setMsgTarget] = useState(null)
   const [msgText, setMsgText] = useState('')
   const [sending, setSending] = useState(false)
+  useScrollLock(Boolean(msgTarget))
   const [toast, setToast] = useState('')
 
   const notify = (text) => {

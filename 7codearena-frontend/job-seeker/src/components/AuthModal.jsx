@@ -1,8 +1,10 @@
 import React, { useState, useEffect } from 'react'
 import { useAuth } from '../context/AuthContext.jsx'
+import { useScrollLock } from '../utils/scrollLock.js'
 
 export default function AuthModal({ isOpen, onClose, initialMode = 'login', defaultRole = 'user' }) {
   const { login, signup, loginWithGoogle, resetPassword, authError } = useAuth()
+  useScrollLock(isOpen)
 
   const [mode, setMode] = useState(initialMode) // 'login' | 'signup' | 'forgot'
   const [role, setRole] = useState(defaultRole) // 'user' | 'recruiter'

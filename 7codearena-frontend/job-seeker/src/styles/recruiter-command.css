@@ -44,7 +44,9 @@
    ============================================================================ */
 .rc-shell {
   display: flex;
-  min-height: 100vh;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
   background: var(--rc-bg);
   color: var(--rc-ink);
   font-family: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, sans-serif;
@@ -57,9 +59,8 @@
   border-right: 1px solid var(--rc-secondary);
   display: flex;
   flex-direction: column;
-  position: sticky;
-  top: 0;
-  height: 100vh;
+  height: 100%;
+  min-height: 0;
   z-index: 30;
   transition: width 0.22s cubic-bezier(0.22, 1, 0.36, 1);
   overflow: hidden;
@@ -158,12 +159,39 @@
 
 .rc-sidebar-scroll {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(152, 162, 179, 0.55) transparent;
   padding: 12px 10px 14px;
   display: flex;
   flex-direction: column;
   gap: 14px;
+}
+
+.rc-sidebar-scroll::-webkit-scrollbar,
+.rc-main-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.rc-sidebar-scroll::-webkit-scrollbar-track,
+.rc-main-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.rc-sidebar-scroll::-webkit-scrollbar-thumb,
+.rc-main-scroll::-webkit-scrollbar-thumb {
+  background: rgba(152, 162, 179, 0.5);
+  border-radius: 999px;
+}
+
+.rc-sidebar-scroll::-webkit-scrollbar-thumb:hover,
+.rc-main-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(102, 112, 133, 0.72);
 }
 
 .rc-sidebar.collapsed .rc-sidebar-scroll {
@@ -358,12 +386,15 @@
 .rc-main {
   flex: 1;
   min-width: 0;
+  min-height: 0;
+  height: 100%;
   display: flex;
   flex-direction: column;
-  min-height: 100vh;
+  overflow: hidden;
 }
 
 .rc-topbar {
+  flex-shrink: 0;
   height: 64px;
   background: rgba(255, 255, 255, 0.94);
   backdrop-filter: blur(8px);
@@ -373,8 +404,6 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  position: sticky;
-  top: 0;
   z-index: 25;
 }
 
@@ -712,7 +741,21 @@
 /* ============================================================================
    MAIN COMMAND CONTENT CANVAS
    ============================================================================ */
+.rc-main-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(152, 162, 179, 0.55) transparent;
+  display: flex;
+  flex-direction: column;
+}
+
 .rc-content {
+  flex: 1 0 auto;
   padding: 24px 28px 40px;
   max-width: 1420px;
   width: 100%;
@@ -1419,7 +1462,25 @@
   }
 }
 
-@media (max-width: 980px) {
+@media (max-width: 1023px) {
+  .rc-shell {
+    height: auto;
+    min-height: 100vh;
+    min-height: 100dvh;
+    overflow: visible;
+  }
+  .rc-main {
+    height: auto;
+    min-height: 100vh;
+    min-height: 100dvh;
+    overflow: visible;
+  }
+  .rc-main-scroll {
+    flex: 1 0 auto;
+    overflow-y: visible;
+    overflow-x: clip;
+    overscroll-behavior: auto;
+  }
   .rc-grid-main,
   .rc-grid-2 {
     grid-template-columns: 1fr;
@@ -1429,6 +1490,8 @@
     left: -270px;
     top: 0;
     bottom: 0;
+    height: 100vh;
+    height: 100dvh;
     width: 256px !important;
     transition: left 0.22s ease;
     box-shadow: var(--rc-shadow-md);
@@ -1465,6 +1528,8 @@
     display: inline-flex;
   }
   .rc-topbar {
+    position: sticky;
+    top: 0;
     padding: 0 16px;
   }
   .rc-content {

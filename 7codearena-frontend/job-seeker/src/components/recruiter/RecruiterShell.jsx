@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo } from 'react'
 import { NavLink, Link, useNavigate } from 'react-router-dom'
 import { api } from '../../utils/api.js'
 import { readSidebarCollapsed, writeSidebarCollapsed } from '../../utils/sidebarState.js'
+import { useScrollLock } from '../../utils/scrollLock.js'
 import { RIcon } from './RecruiterIcons.jsx'
 import PortalFooter from '../PortalFooter.jsx'
 
@@ -92,6 +93,8 @@ export default function RecruiterShell({
     writeSidebarCollapsed('7ca_sidebar_collapsed', collapsed)
   }, [collapsed])
 
+  useScrollLock(mobileOpen)
+
   useEffect(() => {
     api.getNotifications().then(data => {
       if (Array.isArray(data)) setNotifications(data)
@@ -168,7 +171,7 @@ export default function RecruiterShell({
           </button>
         </div>
 
-        <nav className="rc-sidebar-scroll" aria-label="Recruiter Navigation">
+        <nav className="rc-sidebar-scroll" data-scroll-container="sidebar" aria-label="Recruiter Navigation">
           {navGroups.map((group, groupIdx) => {
             const scrollItems = group.items.filter((item) => !item.pinBottom)
             if (scrollItems.length === 0) return null
@@ -419,8 +422,10 @@ export default function RecruiterShell({
 
         {companyStatusBanner}
 
-        <main className="rc-content">{children}</main>
-        <PortalFooter mode="recruiter" basePath={basePath} />
+        <div className="rc-main-scroll" data-scroll-container="main">
+          <main className="rc-content">{children}</main>
+          <PortalFooter mode="recruiter" basePath={basePath} />
+        </div>
       </div>
     </div>
   )

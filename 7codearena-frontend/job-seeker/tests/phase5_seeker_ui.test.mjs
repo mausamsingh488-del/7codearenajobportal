@@ -462,7 +462,7 @@ test('Collapsed icon rail renders short labels, dividers instead of truncated he
       { initialEntries: ['/'] },
       React.createElement(
         seekerMod.default,
-        { initialCollapsed: true, jobs: [], apps: [], profile: null },
+        { initialCollapsed: true, canAccessRecruiter: true, jobs: [], apps: [], profile: null },
         React.createElement('div', null, 'Dashboard Body')
       )
     )
@@ -480,6 +480,23 @@ test('Collapsed icon rail renders short labels, dividers instead of truncated he
   }
   assert.equal(seekerCollapsedHtml.includes('/resume-studio'), false)
   assert.equal(seekerCollapsedHtml.includes('>Resume<'), false)
+  assert.equal(seekerCollapsedHtml.includes('Recruiter Suite'), false)
+  assert.equal(seekerCollapsedHtml.includes('>Recruiter<'), false)
+  assert.equal(seekerCollapsedHtml.includes('href="/recruiter"'), false)
+
+  const seekerExpandedHtml = renderToStaticMarkup(
+    React.createElement(
+      MemoryRouter,
+      { initialEntries: ['/'] },
+      React.createElement(
+        seekerMod.default,
+        { initialCollapsed: false, canAccessRecruiter: true, jobs: [], apps: [], profile: null },
+        React.createElement('div', null, 'Dashboard Body')
+      )
+    )
+  )
+  assert.equal(seekerExpandedHtml.includes('Recruiter Suite'), false)
+  assert.equal(seekerExpandedHtml.includes('href="/recruiter"'), false)
 
   // 2. RecruiterShell collapsed rail with active /recruiter/jobs and Governance Admin item
   const recruiterCollapsedHtml = renderToStaticMarkup(
@@ -522,4 +539,77 @@ test('Collapsed icon rail renders short labels, dividers instead of truncated he
     else globalThis.window = origWindow
     localStorage.removeItem(testKey)
   }
+})
+
+test('App shells render independent sidebar and main scroll containers and body does not scroll on desktop', async () => {
+  const seekerStub = {
+    user: { uid: 'u-scroll', name: 'Aarav Mehta', email: 'aarav@7codearena.dev', role: 'seeker' },
+    role: 'seeker',
+    loading: false,
+    isAuthenticated: true,
+    isAdmin: false,
+    isSuperAdmin: false,
+    isRecruiter: false,
+    isApprovedRecruiter: false,
+    logout: () => {},
+    openAuthModal: () => {}
+  }
+
+  const seekerMod = await bundleAndImport(path.join(srcDir, 'components/seeker/SeekerShell.jsx'), seekerStub)
+  const seekerHtml = renderToStaticMarkup(
+    React.createElement(
+      MemoryRouter,
+      { initialEntries: ['/dashboard'] },
+      React.createElement(seekerMod.default, null, React.createElement('div', null, 'Seeker Content'))
+    )
+  )
+  assert.match(seekerHtml, /class="rc-sidebar-scroll"[^>]*data-scroll-container="sidebar"/)
+  assert.match(seekerHtml, /class="rc-main-scroll"[^>]*data-scroll-container="main"/)
+  assert.ok(seekerHtml.indexOf('class="rc-sidebar-scroll"') < seekerHtml.indexOf('class="rc-sidebar-foot"'))
+  assert.ok(seekerHtml.indexOf('class="rc-topbar"') < seekerHtml.indexOf('class="rc-main-scroll"'))
+  assert.ok(seekerHtml.indexOf('class="rc-main-scroll"') < seekerHtml.indexOf('class="rc-content"'))
+  assert.ok(seekerHtml.indexOf('class="rc-content"') < seekerHtml.indexOf('class="portal-footer'))
+
+  const recruiterMod = await bundleAndImport(path.join(srcDir, 'components/recruiter/RecruiterShell.jsx'), {
+    ...seekerStub,
+    role: 'recruiter',
+    isRecruiter: true,
+    isApprovedRecruiter: true,
+    isSuperAdmin: true,
+    isAdmin: true
+  })
+  const recruiterHtml = renderToStaticMarkup(
+    React.createElement(
+      MemoryRouter,
+      { initialEntries: ['/recruiter/team'] },
+      React.createElement(
+        recruiterMod.default,
+        { basePath: '/recruiter', isSuperAdmin: true, isAdmin: true, candidates: [], jobs: [] },
+        React.createElement('div', null, 'Team Members Content')
+      )
+    )
+  )
+  assert.match(recruiterHtml, /class="rc-sidebar-scroll"[^>]*data-scroll-container="sidebar"/)
+  assert.match(recruiterHtml, /class="rc-main-scroll"[^>]*data-scroll-container="main"/)
+  assert.ok(recruiterHtml.indexOf('class="rc-sidebar-scroll"') < recruiterHtml.indexOf('class="rc-sidebar-foot"'))
+  assert.ok(recruiterHtml.indexOf('class="rc-topbar"') < recruiterHtml.indexOf('class="rc-main-scroll"'))
+  assert.ok(recruiterHtml.indexOf('class="rc-main-scroll"') < recruiterHtml.indexOf('class="rc-content"'))
+  assert.ok(recruiterHtml.indexOf('class="rc-content"') < recruiterHtml.indexOf('class="portal-footer'))
+
+  const rcCss = fs.readFileSync(path.join(srcDir, 'styles/recruiter-command.css'), 'utf8')
+  const baseCss = fs.readFileSync(path.join(srcDir, 'styles/styles.css'), 'utf8')
+
+  assert.match(baseCss, /html,\s*body,\s*#root\s*\{[^}]*height:\s*100%;/)
+  assert.match(baseCss, /@media\s*\(min-width:\s*1024px\)\s*\{\s*html,\s*body\s*\{\s*overflow:\s*hidden;\s*\}\s*\}/)
+  assert.match(baseCss, /body\.rc-scroll-locked\s*\{[^}]*overflow:\s*hidden\s*!important;[^}]*overscroll-behavior:\s*none;/)
+
+  assert.match(rcCss, /\.rc-shell\s*\{[^}]*height:\s*100dvh;[^}]*overflow:\s*hidden;/)
+  assert.match(rcCss, /\.rc-main\s*\{[^}]*min-height:\s*0;[^}]*height:\s*100%;[^}]*overflow:\s*hidden;/)
+  assert.match(rcCss, /\.rc-sidebar-scroll\s*\{[^}]*min-height:\s*0;[^}]*overflow-y:\s*auto;[^}]*overscroll-behavior:\s*contain;/)
+  assert.match(rcCss, /\.rc-main-scroll\s*\{[^}]*min-height:\s*0;[^}]*overflow-y:\s*auto;[^}]*overscroll-behavior:\s*contain;/)
+  assert.match(rcCss, /@media\s*\(max-width:\s*1023px\)\s*\{[\s\S]*\.rc-shell\s*\{[\s\S]*overflow:\s*visible;/)
+
+  assert.match(baseCss, /\.desktop-filter-sidebar\s*\{[^}]*overscroll-behavior:\s*contain;/)
+  assert.match(baseCss, /\.job-results-column\s*\{[^}]*overflow-y:\s*auto;[^}]*overscroll-behavior:\s*contain;/)
+  assert.match(baseCss, /\.detail-panel-body\s*\{[^}]*overflow-y:\s*auto;[^}]*overscroll-behavior:\s*contain;/)
 })

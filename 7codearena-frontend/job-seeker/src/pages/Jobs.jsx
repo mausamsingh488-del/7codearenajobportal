@@ -3,6 +3,7 @@ import { Link, useNavigate, useOutletContext, useParams, useSearchParams } from 
 import { Card, PageHead, Btn, Status, Modal, Field, Empty } from '../components/UI.jsx'
 import JobDetailPanel from '../components/seeker/JobDetailPanel.jsx'
 import { api, getAuthToken } from '../utils/api.js'
+import { useScrollLock } from '../utils/scrollLock.js'
 
 function slugifyCompany(name = '') {
   return String(name || '')
@@ -1122,15 +1123,7 @@ export function FindJobs() {
     return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [])
 
-  // Lock body scroll when mobile filter drawer is open
-  useEffect(() => {
-    if (mobileDrawerOpen) {
-      document.body.style.overflow = 'hidden'
-    } else {
-      document.body.style.overflow = ''
-    }
-    return () => { document.body.style.overflow = '' }
-  }, [mobileDrawerOpen])
+  // Lock background scroll when mobile filter drawer is open
 
   // Save recent search
   const saveRecentSearch = (text) => {
@@ -1656,14 +1649,8 @@ export function FindJobs() {
     return () => { active = false }
   }, [effectiveSelectedJob?.id, effectiveSelectedJob?._id, jobs])
 
-  // Prevent background page scroll when mobile detail sheet is open
-  useEffect(() => {
-    if (mobileDetailOpen && typeof document !== 'undefined') {
-      document.body.style.overflow = 'hidden'
-    } else if (!mobileDrawerOpen && typeof document !== 'undefined') {
-      document.body.style.overflow = ''
-    }
-  }, [mobileDetailOpen, mobileDrawerOpen])
+  // Lock background scroll cleanly when mobile filter drawer or mobile detail sheet is open
+  useScrollLock(mobileDrawerOpen || mobileDetailOpen)
 
   const handleSelectJob = (job, { userClicked = true } = {}) => {
     if (!job) return

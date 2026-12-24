@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 import { RIcon } from './RecruiterIcons.jsx'
+import { useScrollLock } from '../../utils/scrollLock.js'
 
 function maskAadhaarDisplay(val) {
   if (!val) return ''
@@ -17,6 +18,7 @@ export default function CandidateProfileModal({
   onClose,
   onUpdateStatus
 }) {
+  useScrollLock(Boolean(candidate))
   if (!candidate) return null
 
   const candSubs = submissions.filter(
